@@ -31,6 +31,7 @@ class BootReceiver : BroadcastReceiver() {
         if (!isBoot && !isUpdate) return
 
         val app = context.applicationContext as? CoreGovernorApp ?: return
+        if (isBoot) MemoryBoot.maybeApply(context) { app.engine.log(LogLevel.INFO, "Memory", it) }
         val lastRunning = BootState.wasRunning(context)
         val restore = BootState.restoreEnabled(context)
         val startOnBoot = app.engine.config.value.startOnBoot

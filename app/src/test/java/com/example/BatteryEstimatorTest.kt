@@ -216,10 +216,47 @@ class BatteryEstimatorTest {
         est.resetEstimate()
         assertEquals(0, est.snapshot.value.totalValidSegments)
 
-        // Corrupt JSON does not crash load()
+        // Corrupt JSON does not crash load(), and the backup of the last good file is used (v4.5.0)
         modelFile.writeText("{not valid json")
         val corruptLoader = BatteryEstimator(modelFile)
         corruptLoader.load()
-        assertEquals(0, corruptLoader.snapshot.value.totalValidSegments)
+        assertEquals(1, corruptLoader.snapshot.value.totalValidSegments)
+
+        // With the backup gone as well there is simply nothing to load
+        File(tempDir, "battery_model.json.bak").delete()
+        val emptyLoader = BatteryEstimator(modelFile)
+        emptyLoader.load()
+        assertEquals(0, emptyLoader.snapshot.value.totalValidSegments)
+    }
+
+    @Test
+    fun shortGapIsBridgedAndTheSegmentStillCompletes() {
+        est.updateConfig(estimationEnabled = true, designCapacityOverrideMah = 5000)
+        var t = 1_000_000L
+        est.recordTick(t, BatteryState.DISCHARGING, 2000f, 4000f, 8f, 0f, 80, 500L, true)
+        t += 500L
+        est.recordTick(t, BatteryState.DISCHARGING, 2000f, 4000f, 8f, 0f, 79, 500L, true)
+        // 4 minutes of readings, then the screen is off for 5 minutes (one big gap), then readings again
+        t = runTicks(t, 480, 500L, BatteryState.DISCHARGING, 2000f) { 79 }
+        t += 5 * 60_000L
+        est.recordTick(t, BatteryState.DISCHARGING, 2000f, 4000f, 8f, 0f, 77, 500L, true)
+        t = runTicks(t, 480, 500L, BatteryState.DISCHARGING, 2000f) { idx -> if (idx == 479) 71 else 77 }
+        val snap = est.snapshot.value
+        // 79 -> 71 = 8%: before 4.5.0 the gap threw the whole segment away
+        assertEquals(1, snap.totalValidSegments)
+        assertTrue(snap.combinedCapacityMah in 4000f..6500f)
+    }
+
+    @Test
+    fun cutShortSegmentIsKeptWhenBigEnough() {
+        est.updateConfig(estimationEnabled = true, designCapacityOverrideMah = 5000)
+        var t = 1_000_000L
+        est.recordTick(t, BatteryState.CHARGING, 2000f, 4000f, 0f, 8f, 40, 500L, true)
+        t += 500L
+        est.recordTick(t, BatteryState.CHARGING, 2000f, 4000f, 0f, 8f, 41, 500L, true)
+        // 41 -> 47 (6%) over 6 minutes, then the charger is pulled
+        t = runTicks(t, 720, 500L, BatteryState.CHARGING, 2000f) { idx -> 41 + (idx * 6) / 719 }
+        t = runTicks(t, 10, 500L, BatteryState.DISCHARGING, 500f) { 47 }
+        assertEquals(1, est.snapshot.value.chargeSegmentCount)
     }
 }

@@ -28,8 +28,8 @@ android {
     applicationId = "com.aistudio.coregovernor.mt6789"
     minSdk = 24
     targetSdk = 36
-    versionCode = 76
-    versionName = "4.3.0"
+    versionCode = 96
+    versionName = "5.0.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -55,7 +55,11 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // v5.0.3: R8 shrinks and optimizes the release build (renaming stays off, see proguard-rules.pro).
+      // Safety switch: add `noR8=true` to gradle.properties (or build with -PnoR8=true) for a build without R8.
+      val r8Enabled = providers.gradleProperty("noR8").orNull != "true"
+      isMinifyEnabled = r8Enabled
+      isShrinkResources = r8Enabled
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.

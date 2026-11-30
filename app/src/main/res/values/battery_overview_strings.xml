@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v4.2.0 Battery overview on the Energy screen. English only for now; other languages fall back to this. -->
+<!-- v4.2.0 Battery overview on the Energy screen. Translated for every shipped language since 4.5.1 (values-xx/battery_overview_strings.xml). -->
 <resources>
     <string name="bo_state_charging">Charging</string>
     <string name="bo_state_full">Full</string>
@@ -13,6 +13,10 @@
     <string name="bo_fact_charging_at">Charging speed</string>
     <string name="bo_fact_using">Using now</string>
     <string name="bo_fact_temp">Battery temperature</string>
+    <string name="bo_fact_current">Battery current</string>
+    <string name="bo_fact_voltage">Battery voltage</string>
+    <string name="bo_current_note_in">into battery</string>
+    <string name="bo_current_note_out">from battery</string>
     <string name="bo_power_light">light</string>
     <string name="bo_power_normal">normal</string>
     <string name="bo_power_heavy">heavy</string>

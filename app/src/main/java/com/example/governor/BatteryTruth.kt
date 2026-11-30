@@ -51,7 +51,13 @@ data class BatteryTruthState(
     /** True when that charge was mostly slow (under 15 W), which the fuel gauge tracks most faithfully. */
     val calCapacitySlow: Boolean = false,
     /** True when truePct was graded while charging (voltage minus current x resistance). Less trustworthy: decisions such as Afterburn ignore it. */
-    val charging: Boolean = false
+    val charging: Boolean = false,
+    /** v4.5.0: how many of the 16 needed discharge-curve steps are learned so far (kept between unplugs and restarts). */
+    val calDischargeSteps: Int = 0,
+    /** v4.5.0: gauge level of the charge calibration run in progress, -1 when none. */
+    val calChargeRunPct: Int = -1,
+    /** v4.5.0: 1.0 for a full taper charge, lower when the charge was stopped early or had gaps. */
+    val calQuality: Float = 1f
 )
 
 /** v3.1.0 pure maths: open-circuit voltage curves and interpolation. */
@@ -137,6 +143,8 @@ class BatteryTruthModel {
     private var chargeHighMs = 0L
     private val learnedMv = FloatArray(21)
     private var dirty = false
+    private var calQuality = 1f
+    private var calCount = 0
 
     // calibration run trackers
     private var lastCalMs = 0L
@@ -149,39 +157,70 @@ class BatteryTruthModel {
     private var dischargeRun = false
     private val bucketSum = FloatArray(21)
     private val bucketN = IntArray(21)
+    // v4.5.0: calibration keeps its progress through gaps, short unplugs and restarts
+    private var runLastPct = 0
+    private var runBridgedMs = 0L
+    private var runLastMa = 0f
+    private var runTopMa = 0f
+    private var nearFullMs = 0L
+    private var unplugSinceMs = 0L
+    private var lastCalMa = 0f
+    private var lastDisPct = -1
 
     fun reset() {
         rOhm = 0.10f; rSamples = 0; prevV = 0f; prevIdisA = 0f; prevMs = 0L
         smoothedOcvV = 0f; lastMs = 0L; settledTicks = 0; hvLatched = false; evidence = 0f
         chgOcvV = 0f; chgSettledTicks = 0
-        abortRuns(); lastCalMs = 0L
+        // v4.5.0: a governor restart no longer throws away the charge run or the discharge samples.
+        lastCalMs = 0L; unplugSinceMs = 0L
     }
 
+    /** Drops only the charge run in progress. The discharge-curve samples are kept (they add up over many unplugs). */
     private fun abortRuns() {
         chargeRun = false; chargeMah = 0f; taperMs = 0L; taperVSum = 0f; taperN = 0
         chargeTotalMs = 0L; chargeHighMs = 0L
-        dischargeRun = false; bucketSum.fill(0f); bucketN.fill(0)
+        runBridgedMs = 0L; runLastMa = 0f; runTopMa = 0f; nearFullMs = 0L; unplugSinceMs = 0L
+        dischargeRun = false
     }
 
-    /** Text form of the calibration profile for saving (plain text, no Android classes). */
+    /**
+     * Text form of the calibration profile for saving (plain text, no Android classes).
+     * v2 also keeps the charge run in progress and the discharge-curve samples, so nothing learned is lost
+     * when the phone is unplugged, the screen goes off, or the app restarts.
+     */
     fun serialize(): String =
-        "v1;$fullChargeMv;$fullChargeMah;$chargeDone;$dischargeDone;" + learnedMv.joinToString(",") + ";$calCapMah;$calSlow"
+        "v2;$fullChargeMv;$fullChargeMah;$chargeDone;$dischargeDone;" + learnedMv.joinToString(",") +
+            ";$calCapMah;$calSlow;$calQuality;$calCount;$chargeRun;$chargeStartPct;$runLastPct;$chargeMah;$chargeTotalMs;$chargeHighMs;" +
+            bucketSum.joinToString(",") + ";" + bucketN.joinToString(",")
 
     fun load(text: String?) {
         if (text.isNullOrBlank()) return
         try {
             val p = text.split(";")
-            if (p.size < 6 || p[0] != "v1") return
+            if (p.size < 6 || (p[0] != "v1" && p[0] != "v2")) return
             fullChargeMv = p[1].toFloat(); fullChargeMah = p[2].toFloat()
             chargeDone = p[3].toBoolean(); dischargeDone = p[4].toBoolean()
             val c = p[5].split(",")
             for (i in 0 until minOf(21, c.size)) learnedMv[i] = c[i].toFloat()
             if (p.size >= 8) { calCapMah = p[6].toFloat(); calSlow = p[7].toBoolean() }
+            if (p[0] == "v2" && p.size >= 18) {
+                calQuality = p[8].toFloat().coerceIn(0.2f, 1f); calCount = p[9].toInt()
+                if (p[10].toBoolean()) {
+                    // resume the charge run that was in progress when the app stopped
+                    chargeRun = true; chargeStartPct = p[11].toInt(); runLastPct = p[12].toInt()
+                    chargeMah = p[13].toFloat(); chargeTotalMs = p[14].toLong(); chargeHighMs = p[15].toLong()
+                }
+                val bs = p[16].split(","); val bn = p[17].split(",")
+                for (i in 0 until minOf(21, bs.size, bn.size)) { bucketSum[i] = bs[i].toFloat(); bucketN[i] = bn[i].toInt() }
+            }
         } catch (_: Exception) {
             fullChargeMv = 0f; fullChargeMah = 0f; chargeDone = false; dischargeDone = false; learnedMv.fill(0f)
-            calCapMah = 0f; calSlow = false
+            calCapMah = 0f; calSlow = false; calQuality = 1f; calCount = 0
+            chargeRun = false; bucketSum.fill(0f); bucketN.fill(0)
         }
     }
+
+    private fun filledSteps(): Int { var n = 0; for (i in 0..20) if (bucketN[i] >= MIN_BUCKET_N) n++; return n }
 
     /** Returns the text to save when the profile changed since the last call, else null. */
     fun takeDirtySerialized(): String? {
@@ -192,71 +231,130 @@ class BatteryTruthModel {
 
     fun clearCalibration() {
         fullChargeMv = 0f; fullChargeMah = 0f; chargeDone = false; dischargeDone = false
-        calCapMah = 0f; calSlow = false
-        learnedMv.fill(0f); abortRuns(); dirty = true
+        calCapMah = 0f; calSlow = false; calQuality = 1f; calCount = 0
+        learnedMv.fill(0f); bucketSum.fill(0f); bucketN.fill(0); abortRuns(); dirty = true
     }
 
     /**
-     * Calibration: one undisturbed charge until the battery stops taking power (pct 100, current tapers)
-     * records the full-charge voltage (this alone settles 4.2 V vs 4.4 V) and the charged capacity; one
-     * undisturbed discharge from 95%+ down to the bottom records the real resting-voltage curve.
-     * Any gap, plug change or restart discards the run in progress.
+     * Calibration (v4.5.0, robust): it is learned once and then kept.
+     *  - Charge: one charge from 50% or lower up to 100% records the full-charge voltage (this alone settles
+     *    4.2 V vs 4.4 V) and the charged capacity. It no longer has to be undisturbed: gaps in the readings
+     *    (screen off, sleep) are bridged, a short unplug is forgiven, progress survives a restart, and it
+     *    completes when the charge tapers, or at 100% when the charger is pulled (counted a little lower).
+     *    A new calibration is blended into the earlier one instead of replacing it.
+     *  - Discharge: voltage samples at every 5% level are collected whenever the battery is in use, over as
+     *    many unplugs as it takes; the curve is learned once 16 of the 21 steps have enough samples, and
+     *    keeps improving afterwards.
      */
     private fun calibrate(nowMs: Long, vMv: Float, absMa: Float, pct: Int, discharging: Boolean, plugged: Boolean, ocvV: Float) {
         val dt = if (lastCalMs > 0L) nowMs - lastCalMs else 0L
         lastCalMs = nowMs
-        if (dt > 60_000L) abortRuns()
-        if (pct !in 0..100) { abortRuns(); return }
-        val step = if (dt in 1..5_000L) dt else 0L
+        if (pct !in 0..100) return
+        val bridged = dt > 5_000L && dt <= MAX_BRIDGE_MS
+        val step = if (dt in 1..5_000L || bridged) dt else 0L
+        if (dt > MAX_BRIDGE_MS && chargeRun) { abortRuns(); dirty = true } // too long to know what the charger did
+        val stepMa = if (bridged) (lastCalMa + absMa) / 2f else absMa
+        lastCalMa = absMa
 
         if (plugged) {
-            if (dischargeRun) { dischargeRun = false; bucketSum.fill(0f); bucketN.fill(0) }
-            if (!chargeRun) { chargeRun = true; chargeStartPct = pct; chargeMah = 0f; taperMs = 0L; taperVSum = 0f; taperN = 0; chargeTotalMs = 0L; chargeHighMs = 0L }
-            chargeMah += absMa * step / 3_600_000f
+            unplugSinceMs = 0L
+            if (chargeRun && pct < runLastPct - 3) {
+                // the level fell while plugged (heavy load): this run can no longer be trusted
+                abortRuns()
+            }
+            if (!chargeRun) {
+                chargeRun = true; chargeStartPct = pct; chargeMah = 0f; taperMs = 0L; taperVSum = 0f; taperN = 0
+                chargeTotalMs = 0L; chargeHighMs = 0L; runBridgedMs = 0L; nearFullMs = 0L; runTopMa = 0f
+                runLastPct = pct; dirty = true
+            }
+            chargeMah += stepMa * step / 3_600_000f
             chargeTotalMs += step
-            if ((absMa / 1000f) * (vMv / 1000f) >= 15f) chargeHighMs += step
+            if (bridged) runBridgedMs += step
+            if ((stepMa / 1000f) * (vMv / 1000f) >= 15f) chargeHighMs += step
+            if (pct > runLastPct) { runLastPct = pct; dirty = true }
+            if (pct >= 99) { runLastMa = absMa; if (absMa > runTopMa) runTopMa = absMa }
             if (pct >= 100 && absMa <= 150f && vMv >= 3900f) {
                 taperMs += step; taperVSum += vMv; taperN++
-                if (taperMs >= 60_000L && taperN > 0) {
-                    fullChargeMv = taperVSum / taperN
-                    if (chargeStartPct <= 40) {
-                        fullChargeMah = chargeMah
-                        // Charged mAh covers only (100 - start)% of the battery: scale it to the full capacity.
-                        calCapMah = chargeMah / ((100 - chargeStartPct) / 100f)
-                        calSlow = chargeTotalMs > 0L && chargeHighMs.toFloat() / chargeTotalMs <= 0.2f
-                    }
-                    chargeDone = true; dirty = true
-                    chargeRun = false
-                }
+                if (taperMs >= 60_000L && taperN > 0) finishChargeRun(taperVSum / taperN, 0f, 1f)
             } else if (pct >= 100) {
                 taperMs = 0L; taperVSum = 0f; taperN = 0
+                // Many phones keep the gauge at 100% with a few hundred mA still flowing and never reach the
+                // strict taper: a long stretch at 100% under 400 mA is accepted as nearly full.
+                if (absMa <= 400f && vMv >= 3900f) {
+                    nearFullMs += step
+                    if (nearFullMs >= 120_000L) finishChargeRun(vMv, absMa * 0.15f, 0.85f)
+                } else nearFullMs = 0L
             }
         } else {
-            if (chargeRun) { chargeRun = false; chargeMah = 0f; taperMs = 0L; taperVSum = 0f; taperN = 0 }
+            if (chargeRun) {
+                if (unplugSinceMs == 0L) unplugSinceMs = nowMs
+                val away = nowMs - unplugSinceMs
+                if (pct >= 99 && chargeMah > 0f && runLastPct >= 99) {
+                    // Unplugged at 100%: the taper never finished. Keep the charge, add an estimate of what the
+                    // taper would still have added, and count this calibration a bit lower.
+                    finishChargeRun(vMv, minOf(runTopMa * 0.25f, 200f), 0.6f)
+                } else if (away > 180_000L || pct < runLastPct - 2) {
+                    abortRuns(); dirty = true
+                }
+            }
             if (discharging) {
-                if (!dischargeRun && pct >= 95) { dischargeRun = true; bucketSum.fill(0f); bucketN.fill(0) }
-                if (dischargeRun) {
-                    val b = ((pct + 2) / 5).coerceIn(0, 20)
-                    if (kotlin.math.abs(pct - b * 5) <= 1) { bucketSum[b] += ocvV * 1000f; bucketN[b]++ }
-                    if (pct <= 3) {
-                        var filled = 0
-                        val tmp = FloatArray(21)
-                        for (i in 0..20) if (bucketN[i] >= 20) { tmp[i] = bucketSum[i] / bucketN[i]; filled++ }
-                        if (filled >= 16) {
-                            var last = Float.MAX_VALUE // voltage must fall as the level falls
-                            for (i in 20 downTo 0) {
-                                if (tmp[i] <= 0f) continue
-                                if (tmp[i] > last) tmp[i] = last
-                                last = tmp[i]
-                            }
-                            for (i in 0..20) learnedMv[i] = tmp[i]
-                            dischargeDone = true; dirty = true
-                        }
-                        dischargeRun = false; bucketSum.fill(0f); bucketN.fill(0)
-                    }
+                // collect resting-voltage samples at every 5% step, across any number of unplugs
+                val b = ((pct + 2) / 5).coerceIn(0, 20)
+                if (kotlin.math.abs(pct - b * 5) <= 1 && bucketN[b] < MAX_BUCKET_N) { bucketSum[b] += ocvV * 1000f; bucketN[b]++ }
+                if (pct != lastDisPct) {
+                    lastDisPct = pct
+                    learnCurveIfReady()
                 }
             }
         }
+    }
+
+    private fun learnCurveIfReady() {
+        if (filledSteps() < 16) return
+        val tmp = FloatArray(21)
+        for (i in 0..20) if (bucketN[i] >= MIN_BUCKET_N) tmp[i] = bucketSum[i] / bucketN[i]
+        var last = Float.MAX_VALUE // voltage must fall as the level falls
+        for (i in 20 downTo 0) {
+            if (tmp[i] <= 0f) continue
+            if (tmp[i] > last) tmp[i] = last
+            last = tmp[i]
+        }
+        var changed = !dischargeDone
+        for (i in 0..20) if (kotlin.math.abs(learnedMv[i] - tmp[i]) > 3f) changed = true
+        if (changed) {
+            for (i in 0..20) learnedMv[i] = tmp[i]
+            dischargeDone = true; dirty = true
+        }
+    }
+
+    private fun finishChargeRun(fullMv: Float, tailMah: Float, runQuality: Float) {
+        val startPct = chargeStartPct
+        fullChargeMv = fullMv
+        if (startPct <= 50) {
+            val charged = chargeMah + tailMah // tailMah: what the end of the taper would still have added
+            val cap = charged / ((100 - startPct) / 100f)
+            if (cap in 1000f..15000f) {
+                var q = runQuality
+                if (chargeTotalMs > 0L && runBridgedMs.toFloat() / chargeTotalMs > 0.4f) q *= 0.7f
+                if (startPct > 40) q *= 0.8f
+                val slow = chargeTotalMs > 0L && chargeHighMs.toFloat() / chargeTotalMs <= 0.2f
+                if (calCapMah > 0f && cap in calCapMah * 0.75f..calCapMah * 1.33f) {
+                    // follow up: blend the new reading into the earlier one
+                    val a = if (q >= 0.85f) 0.5f else 0.3f
+                    calCapMah = calCapMah * (1f - a) + cap * a
+                    calQuality = maxOf(calQuality, q)
+                } else {
+                    calCapMah = cap
+                    calQuality = q
+                }
+                fullChargeMah = charged
+                calSlow = slow
+                calCount++
+            }
+        }
+        chargeDone = true; dirty = true
+        chargeRun = false; chargeMah = 0f; taperMs = 0L; taperVSum = 0f; taperN = 0
+        chargeTotalMs = 0L; chargeHighMs = 0L; runBridgedMs = 0L; nearFullMs = 0L; runTopMa = 0f
     }
 
     /**
@@ -341,10 +439,14 @@ class BatteryTruthModel {
         val conf = (25 + rSamples.coerceAtMost(10) * 3 + (chgSettledTicks / 40).coerceAtMost(20) +
             (if (dischargeDone) 10 else 0)).coerceIn(0, 70)
         return BatteryTruthState(true, pct, pct - gaugePct, chem, rOhm * 1000f, sagMv, chgOcvV * 1000f, conf,
-            chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow, true)
+            chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow, true,
+            calDischargeSteps = filledSteps(), calChargeRunPct = if (chargeRun) runLastPct else -1, calQuality = calQuality)
     }
 
     private companion object {
+        const val MAX_BRIDGE_MS = 30L * 60_000L
+        const val MIN_BUCKET_N = 20
+        const val MAX_BUCKET_N = 3000
         const val CHG_MIN_A = 0.15f
         const val CHG_SETTLE_TICKS = 60
     }
@@ -364,7 +466,8 @@ class BatteryTruthModel {
         val resting = if (smoothedOcvV > 0f) smoothedOcvV * 1000f else 0f
         if (!valid || smoothedOcvV <= 0f || chem == BatteryChemistry.UNKNOWN || gaugePct !in 0..100) {
             return BatteryTruthState(false, -1f, 0f, chem, rOhm * 1000f, sagMv, resting, 0,
-                chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow)
+                chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow,
+                calDischargeSteps = filledSteps(), calChargeRunPct = if (chargeRun) runLastPct else -1, calQuality = calQuality)
         }
         val learned = if (dischargeDone) BatteryTruthMath.socFromLearned(smoothedOcvV * 1000f, learnedMv) else -1f
         val raw = if (learned >= 0f) learned else BatteryTruthMath.socFromOcv(smoothedOcvV, chem == BatteryChemistry.HIGH_VOLTAGE)
@@ -373,12 +476,13 @@ class BatteryTruthModel {
         val conf = (30 + (rSamples.coerceAtMost(10) * 4) + (settledTicks / 40).coerceAtMost(30) +
             (if (chargeDone) 10 else 0) + (if (dischargeDone) 15 else 0)).coerceIn(0, 100)
         return BatteryTruthState(true, pct, pct - gaugePct, chem, rOhm * 1000f, sagMv, resting, conf,
-            chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow)
+            chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow,
+                calDischargeSteps = filledSteps(), calChargeRunPct = if (chargeRun) runLastPct else -1, calQuality = calQuality)
     }
 
     private fun runLabel(): String = when {
-        chargeRun && chargeStartPct <= 40 -> "charge"
-        dischargeRun -> "discharge"
+        chargeRun && chargeStartPct <= 50 -> "charge"
+        !dischargeDone && lastDisPct >= 0 && filledSteps() > 0 -> "discharge"
         else -> ""
     }
 }

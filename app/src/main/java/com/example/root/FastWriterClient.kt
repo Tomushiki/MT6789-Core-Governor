@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -32,48 +33,66 @@ import java.io.OutputStreamWriter
 import java.util.concurrent.Executors
 
 /**
- * v4.3 Client of the root helper ([FastWriterMain]). The helper starts once as root, keeps the frequency files open and
- * writes each value directly, so a write costs about one pipe round trip instead of a whole shell command.
+ * v4.3 / v4.3.1 Client of the root helper ([FastWriterMain]). The helper starts once as root, keeps the frequency files
+ * open and writes each value directly, so a write costs about one pipe round trip instead of a whole shell command.
  *
+ * Supports isolated instances (fast switcher, control CPU, control GPU) via [label] and [niceName].
  * Never blocks the caller to start: until the helper says READY, [write] returns null and the caller uses its normal
  * shell path. Any trouble (helper cannot start, pipe breaks, a call hangs) also returns null, the helper is dropped and
  * restarted after a pause, and after [MAX_FAILURES] failures it stays off for the session.
  */
 class FastWriter(
     private val apkPath: String,
+    private val label: String = "Fast writer",
+    private val niceName: String = "cg-fastwrite",
     private val onLog: (String) -> Unit
-) {
+) : FastWriteTransport {
     private enum class State { IDLE, STARTING, READY, FAILED, DISABLED }
 
     @Volatile private var state = State.IDLE
     @Volatile private var retryAtMs = 0L
     @Volatile private var failures = 0
+    @Volatile private var generation = 0L
+    @Volatile private var closed = false
 
     private val mutex = Mutex()
-    private val dispatcher: CoroutineDispatcher = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "CoreGov-FastWriter").apply { isDaemon = true }
-    }.asCoroutineDispatcher()
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "CoreGov-$niceName").apply { isDaemon = true }
+    }
+    private val dispatcher: CoroutineDispatcher = executor.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var process: Process? = null
     private var writer: BufferedWriter? = null
     private var reader: BufferedReader? = null
 
-    val isReady: Boolean get() = state == State.READY
+    override val isReady: Boolean get() = state == State.READY
+    override val isDisabled: Boolean get() = state == State.DISABLED
 
     /** Starts the helper in the background if it is not running and not waiting out a failure pause. */
     @Synchronized
-    fun startAsync() {
+    override fun startAsync() {
+        if (closed) return
+        if (apkPath.isBlank()) {
+            if (state != State.DISABLED) {
+                state = State.DISABLED
+                onLog("$label off for this session (missing APK path); frequency writes use the normal shell")
+            }
+            return
+        }
         val now = android.os.SystemClock.elapsedRealtime()
         val canStart = state == State.IDLE || (state == State.FAILED && now >= retryAtMs)
         if (!canStart) return
         state = State.STARTING
-        scope.launch { startHelper() }
+        val launchGen = ++generation
+        scope.launch { startHelper(launchGen) }
     }
 
-    private suspend fun startHelper() {
+    private suspend fun startHelper(launchGen: Long) {
         mutex.withLock {
+            if (closed || generation != launchGen) return@withLock
             withContext(dispatcher) {
+                if (closed || generation != launchGen) return@withContext
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 try {
                     val p = ProcessBuilder("su").redirectErrorStream(true).start()
@@ -82,11 +101,12 @@ class FastWriter(
                     val r = BufferedReader(InputStreamReader(p.inputStream))
                     writer = w
                     reader = r
-                    val apk = "'" + apkPath.replace("'", "'\"'\"'") + "'"
-                    w.write("CLASSPATH=$apk exec app_process /system/bin --nice-name=cg-fastwrite ${FastWriterMain::class.java.name}")
+                                        val apk = "'" + apkPath.replace("'", "'\"'\"'") + "'"
+                    val safeNice = niceName.replace(Regex("[^A-Za-z0-9._-]"), "-")
+                    w.write("CLASSPATH=$apk exec app_process /system/bin --nice-name=$safeNice ${FastWriterMain::class.java.name}")
                     w.newLine()
                     w.flush()
-                    val wd = watchdog(START_TIMEOUT_MS)
+                    val wd = watchdog(START_TIMEOUT_MS, p)
                     var ready = false
                     try {
                         while (true) {
@@ -99,15 +119,23 @@ class FastWriter(
                     } finally {
                         wd.cancel()
                     }
+                    if (closed || generation != launchGen) {
+                        teardown()
+                        return@withContext
+                    }
                     if (ready) {
                         failures = 0
                         state = State.READY
-                        onLog("Fast writer ready in ${android.os.SystemClock.elapsedRealtime() - t0} ms (frequency files held open as root)")
+                        onLog("$label ready in ${android.os.SystemClock.elapsedRealtime() - t0} ms (frequency files held open as root)")
                     } else {
                         fail("helper did not start")
                     }
                 } catch (t: Throwable) {
-                    fail("helper start error: ${t.message}")
+                    if (closed || generation != launchGen) {
+                        teardown()
+                    } else {
+                        fail("helper start error: ${t.message}")
+                    }
                 }
             }
         }
@@ -117,15 +145,16 @@ class FastWriter(
      * Writes in order. Returns one code per write (0 = written), or null when the helper cannot be used right now
      * (the caller then writes through its shell). A non-zero code means only that this write failed.
      */
-    suspend fun write(writes: List<Pair<String, String>>): IntArray? {
+    override suspend fun write(writes: List<Pair<String, String>>): IntArray? {
         if (writes.isEmpty()) return IntArray(0)
+        if (closed) return null
         if (state != State.READY) {
             startAsync()
             return null
         }
         if (writes.any { !FastWriteProtocol.isEncodable(it.first, it.second) }) return null
         return mutex.withLock {
-            if (state != State.READY) return@withLock null
+            if (closed || state != State.READY) return@withLock null
             withContext(dispatcher) { exchange(writes) }
         }
     }
@@ -133,10 +162,11 @@ class FastWriter(
     private fun exchange(writes: List<Pair<String, String>>): IntArray? {
         val w = writer ?: return null
         val r = reader ?: return null
-        val wd = watchdog(CALL_TIMEOUT_MS)
+        val p = process ?: return null
+        val wd = watchdog(CALL_TIMEOUT_MS, p)
         return try {
             val sb = StringBuilder()
-            for ((p, v) in writes) sb.append(FastWriteProtocol.encodeRequest(p, v))
+            for ((path, value) in writes) sb.append(FastWriteProtocol.encodeRequest(path, value))
             w.write(sb.toString())
             w.flush()
             val codes = IntArray(writes.size)
@@ -156,9 +186,9 @@ class FastWriter(
     }
 
     /** Kills the helper if a call takes longer than [ms]; that unblocks the pending read with an I/O error. */
-    private fun watchdog(ms: Long) = scope.launch {
+    private fun watchdog(ms: Long, target: Process) = scope.launch {
         delay(ms)
-        try { process?.destroy() } catch (_: Throwable) {}
+        try { target.destroy() } catch (_: Throwable) {}
     }
 
     private fun fail(reason: String) {
@@ -166,11 +196,11 @@ class FastWriter(
         teardown()
         if (failures >= MAX_FAILURES) {
             state = State.DISABLED
-            onLog("Fast writer off for this session ($reason); frequency writes use the normal shell")
+            onLog("$label off for this session ($reason); frequency writes use the normal shell")
         } else {
             retryAtMs = android.os.SystemClock.elapsedRealtime() + RETRY_PAUSE_MS * failures
             state = State.FAILED
-            onLog("Fast writer problem ($reason); using the normal shell, retrying later")
+            onLog("$label problem ($reason); using the normal shell, retrying later")
         }
     }
 
@@ -184,15 +214,35 @@ class FastWriter(
     }
 
     /** Stops the helper (the files it held are closed). A later [startAsync] can start it again. */
-    fun stop() {
+    @Synchronized
+    override fun stop() {
+        if (closed) return
+        val stopGen = ++generation
+        if (state != State.DISABLED) state = State.IDLE
         scope.launch {
             mutex.withLock {
+                if (closed || generation != stopGen) return@withLock
                 withContext(dispatcher) {
+                    if (closed || generation != stopGen) return@withContext
+                    val hadProcess = process != null
                     teardown()
                     if (state != State.DISABLED) state = State.IDLE
+                    if (hadProcess) onLog("$label stopped")
                 }
             }
         }
+    }
+
+    /** Permanently stops the helper and shuts down its executor and coroutine scope. */
+    @Synchronized
+    fun close() {
+        if (closed) return
+        closed = true
+        generation++
+        state = State.DISABLED
+        try { process?.destroy() } catch (_: Throwable) {}
+        scope.cancel()
+        try { executor.shutdownNow() } catch (_: Throwable) {}
     }
 
     private companion object {

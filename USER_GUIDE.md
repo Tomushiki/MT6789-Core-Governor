@@ -18,6 +18,7 @@ A plain-English guide to what each part of CoreGovernor does and how to start. E
 - OPPs: the list of GPU speed steps your device reports. Useful for troubleshooting. Turn on Always pause on open if you want this screen to start paused every time.
 - System: your overall device rating and the process monitor (see sections 7f and 7g).
 - Apps: choose which apps count as games.
+- Control: per-app background rules, wake-up limits, freezing and app priority (see section 7p).
 - Log: what the governor has been doing, with timestamps. Check it to see whether things are working.
 
 ## 3. Normal mode and Game mode
@@ -82,6 +83,7 @@ A small always-visible strip showing CPU, GPU, temperature and power. It is off 
 - Show only in Game mode: hides it in Normal mode.
 - Opacity, Compact size and Expanded size: change how it looks. Portrait and landscape each keep their own overlay sizes (as well as positions), and the sliders automatically edit the orientation you are currently holding. The overlay always stays on screen.
 - Horizontal and Vertical position: each style remembers its own position per orientation. It snaps to the screen edges when you drag it. Press Reset position to bring it back without changing your sizes.
+- Show CPU / GPU temperatures (on by default): adds live CPU and GPU temperatures to Compact, Expanded and Detailed overlays (using `SoC` if a phone has no separate GPU thermal zone). You can pick specific thermal zones in Tuning > Overlay or leave both on Auto. Turning it off brings back the 4.3.1 layout, and it never changes the main sensor used for thermal throttling.
 
 
 ## 7b. Nifty features: sensor pinning
@@ -152,7 +154,6 @@ If the governor does not stay running for a minute after an automatic start at b
 - **Afterburn toast.** A short pill at the top of the screen when Afterburn starts boosting a selected app. It never takes touches. Needs the overlay permission. Switch: Tuning > Afterburn > Afterburn toast.
 - **Language.** System tab > Appearance > Language (includes Persian, right-to-left). Changes apply at once.
 - **Updates.** Turn on "Include pre-releases" if you want test versions. If GitHub says you are rate limited, the message tells you when to try again.
-- **Dimensity 8300 preset.** In Tuning > Presets, only on matching phones. It changes the CPU/GPU maximums and the temperature throttle and leaves everything else as it is.
 
 ## 7j. Stutter Hunter (Tuning > Power)
 
@@ -177,6 +178,41 @@ If the governor does not stay running for a minute after an automatic start at b
   3. Safety checks revert and block any candidate that hits thermal limits, excessive power throttling, or a >15% drop in 5% low FPS.
   4. Lock individual tweaks you want untouched, inspect every trial in the **Trial Journal**, or use **Reset to baseline**, **Revert to my settings**, or **Re-tune** at any time.
 
+## 7m. Battery wear calculator (Energy tab, 4.4.0)
+
+CoreGovernor estimates how fast your battery is wearing out from the temperature, charge level, power draw and depth-of-discharge readings the service already logs every minute (nothing is uploaded and no extra timers run). Numbers are **estimates** built to help compare charging and gaming habits rather than exact lab measurements.
+
+- **Your wear (24h / 7d / 30d):** once at least 6 hours are logged in a window, shows an estimated monthly and yearly wear pace, an A–E habit grade, rough months until 80% health, a breakdown of what drove that wear (heat, staying near 100%, fast or hot charging, heavy drain, deep cycles), and up to three top tips with estimated monthly savings.
+- **Off-service gaps:** time while the service was stopped is shown as unobserved gaps and is never counted as wear; if coverage is low, Confidence stays at Low.
+- **What if simulator:** adjust charge limit, charger watts, typical temperature, daily cycles and overnight charging to see how habit changes alter your estimated monthly wear and compare against your recorded baseline.
+- **Reset wear data:** clears the 90-day wear log without touching your battery capacity estimate or governor settings.
+
+## 7n. Battery calibration and history (4.5.0)
+
+- **Calibrate once, it is kept.** Charge from under 50% up to 100% one time. You do not need to keep the screen on or the phone untouched: gaps are bridged, a short unplug is forgiven, progress survives a restart, and you can unplug at 100% (the result then counts a little lower). A later charge refines the first result instead of replacing it. The discharge curve builds up by itself while you use the phone on battery, across as many unplugs as it takes.
+- **Capacity and health:** the calibrated capacity is the reference for the estimated capacity and SoH; discharge and charge segments then refine it. Segments cut short are kept when they cover at least 5%.
+- **History sessions** now show Wh moved, temperature, estimated wear and its main cause, and "Charged" and "Used" are no longer swapped.
+
+## 7o. Live battery current and voltage (4.5.1)
+
+- The Battery card at the top of the Energy tab now shows **Battery current** and **Battery voltage** live, next to charging speed / usage and temperature.
+- Current is signed: **+ while charging** (into the battery) and **- while discharging** (out of the battery). The sign follows the detected charge state, so it is the same on every phone whatever the kernel reports. Plugged in and full shows the small trickle without a sign.
+
+## 7p. App Control tab (4.6.0, lmkd protection 4.6.1)
+
+Turn on **Control background apps**, then tap an app to set its rules. Everything is off until you switch it on, and turning it off puts everything back.
+
+- **Priority.** *Favorite* and *Preferred* apps stay out of Doze, keep background rights, get a low kill rank and are never stopped, frozen or held by this tab, the memory guard, Stutter Hunter or the charge sleep guard. Favorite is the strongest. Use it for the one or two apps that must still be alive when you wake the phone.
+- **In the background.** *Keep* leaves the app alone. *Freeze* keeps it in memory with zero CPU. *Stop* stops it when the screen goes off and blocks background work.
+- **Wake-ups per window.** For Keep: how many times the app may wake in the window before it is held until the window ends. For Freeze: how many short thaw slots it gets per window (0 = frozen until you open it). Pick the window (30, 60 or 120 minutes) and the thaw time (10, 20 or 40 s) in *Rules for all apps*.
+- **Also freeze while the screen is on.** Off by default: apps freeze only while the screen is off (20 seconds after it goes dark). Turn it on to freeze apps as soon as you leave them; an app you open can take a moment to wake.
+- **Free memory first.** Under real memory pressure, stop the biggest other background apps before a favorite is at risk.
+- A **Frozen** app cannot ring, notify or sync until a wake slot or until you open it. Do not freeze alarms, calls or messengers you rely on. If anything looks stuck, switch the master switch off: every frozen app is thawed at once.
+- **Register priority apps with lmkd (4.6.1, on by default).** Android's low-memory killer (lmkd) keeps its own list of apps and ranks and ignores a rank that is only written to `/proc`. A small root helper tells lmkd the rank of every Preferred / Favorite app and tells it again within a second whenever the system takes it back (right after you leave an app, for instance). Open a priority app's card to see the real rank, whether lmkd accepted it and how many times the system reset it. "Link to lmkd: working" means it listens; if it says failed, the helper falls back to forcing the value through `/proc`, which lmkd may ignore.
+- **Relax the low-memory killer (4.6.1, off by default).** Makes lmkd wait for a longer memory stall before it starts killing apps. It is global (every app) and may cost a bit of smoothness under extreme memory pressure instead of closing apps. Your original values are put back when you switch it off or stop the governor. If the status says lmkd did not confirm the reload, the values apply at the next reboot.
+- Favorites cannot be killed by lmkd, so keep the list short. A Favorite that grows without limit leaves less for everything else, and the system then closes the other apps.
+- Some phone makers add their own app cleaner that force-stops apps regardless of priority. If a favorite still gets killed, look for the maker's battery or "phone manager" settings and exempt the app there too.
+
 ## 8. Suggested starting points
 
 Daily use: start from the Balanced preset. Leave temperature and power throttling on. Keep Normal mode maximums below the top step if the phone gets warm.
@@ -196,3 +232,18 @@ Change one setting at a time and check the Monitor screen and Log. Most of the t
 - Still stuck: share a screenshot of the Monitor screen and Log in the Telegram group.
 
 Use at your own risk. See the warning in the README.
+
+## Home: Live and Presets (4.6.5)
+- The home tab has a switch on top: **Live** (the usual monitor) and **Presets**.
+- Presets lists every preset with a one-line summary. Tap the arrow on a card to preview it: a bar per CPU cluster and for the GPU shows the allowed clock range, with a Normal / Game switch, followed by poll interval, headroom, launch boost, thermal throttle and power limit. Tap **Load** to apply it.
+- To keep your own tuning, type a name at the top and tap the save icon. The trash icon deletes your own presets.
+
+## Launch boost indicator (4.6.5)
+- When the launch boost is active (app open, load spike, or screen wake), every overlay style shows a cyan lightning bolt in the top-left corner and a cyan rim. It goes away when the boost ends.
+
+## Game HUD (4.7.0)
+- Home tab, **HUD** page. Needs the same Display over other apps permission as the stats overlay.
+- **Crosshair:** switch it on, pick a style and colour, then size, thickness, gap, opacity and position. The preview box shows it live. Turn on **Only in games** to show it just while a game from the Apps tab is in front (leave it off to try it out anywhere).
+- **Screen filter:** switch it on, tap a quick look or set tint, warmth and dimming yourself. It is an overlay, so it is instant and safe; to remove it switch it off.
+- Presets never change your HUD settings.
+

@@ -66,16 +66,31 @@ class BatteryHistoryTest {
         assertEquals(BatteryState.DISCHARGING, s[0].state)
         assertEquals(52, s[0].startPct)
         assertEquals(-5, s[0].deltaPct)
-        assertTrue(s[0].screenOnShare > 0.4f && s[0].screenOnShare < 0.6f)
+        assertTrue(s[0].screenOnShare > 0.9f) // the screen was on for both intervals of this session
         assertEquals(BatteryState.CHARGING, s[1].state)
         assertEquals(5, s[1].deltaPct)
         assertTrue(s[1].avgWatts > 9f)
     }
 
+    @Test fun chargeThenUseKeepsTheirOwnLabels() {
+        // 4.4.0 bug: the session after a mode change took the type of the PREVIOUS stretch ("Charged -23%")
+        val pts = ArrayList<BatteryHistoryPoint>()
+        for (i in 0..28) pts.add(pt(i.toLong(), 17 + (76 * i) / 28, BatteryState.CHARGING, 24f, true))
+        for (i in 29..147) pts.add(pt(i.toLong(), 93 - (23 * (i - 29)) / 118, BatteryState.DISCHARGING, -2.4f, false))
+        val s = BatteryHistoryMath.sessions(pts)
+        assertEquals(2, s.size)
+        assertEquals(BatteryState.CHARGING, s[0].state)
+        assertTrue(s[0].deltaPct > 0)
+        assertEquals(BatteryState.DISCHARGING, s[1].state)
+        assertTrue(s[1].deltaPct < 0)
+        assertTrue(s[1].whMoved > 0f)
+        assertTrue(s[1].wearPct > 0f)
+    }
+
     @Test fun longSilenceStartsNewSession() {
         val pts = listOf(
-            pt(0, 80, BatteryState.DISCHARGING), pt(30, 78, BatteryState.DISCHARGING),
-            pt(300, 60, BatteryState.DISCHARGING), pt(330, 58, BatteryState.DISCHARGING)
+            pt(0, 80, BatteryState.DISCHARGING), pt(5, 79, BatteryState.DISCHARGING), pt(10, 78, BatteryState.DISCHARGING),
+            pt(300, 60, BatteryState.DISCHARGING), pt(305, 59, BatteryState.DISCHARGING), pt(310, 58, BatteryState.DISCHARGING)
         )
         assertEquals(2, BatteryHistoryMath.sessions(pts).size)
     }

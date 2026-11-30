@@ -39,7 +39,12 @@ import kotlin.math.roundToInt
 
 /** Shared helper returning protected system/essential packages (own app, launcher, keyboard, dialer). */
 object ProtectedPackages {
-    fun resolve(ctx: Context): Set<String> {
+    /**
+     * v5.0.2: the packages that are protected because of what they are (this app, launcher, keyboard, dialer),
+     * without the Preferred/Favorite apps. App Control freezes use this set: a priority app set to Freeze must
+     * still be frozen, while the launcher, keyboard and dialer never are.
+     */
+    fun resolveSystem(ctx: Context): Set<String> {
         val s = HashSet<String>()
         s.add(ctx.packageName)
         try {
@@ -58,6 +63,13 @@ object ProtectedPackages {
                 ?.defaultDialerPackage?.let { s.add(it) }
         } catch (_: Exception) {
         }
+        return s
+    }
+
+    fun resolve(ctx: Context): Set<String> {
+        val s = HashSet(resolveSystem(ctx))
+        // v4.6.0: favorite / preferred apps from the App Control tab are never stopped by the hunter either.
+        s.addAll(AppControlStore.priorityPackages(ctx))
         return s
     }
 }

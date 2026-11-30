@@ -49,7 +49,15 @@ data class BatterySession(
     val avgWatts: Float,
     val peakTempC: Float,
     /** Share of the session the screen was on, 0..1. */
-    val screenOnShare: Float
+    val screenOnShare: Float,
+    /** v4.5.0: energy that moved through the battery during the session (Wh, always positive). */
+    val whMoved: Float = 0f,
+    /** v4.5.0: average battery temperature over the session. */
+    val avgTempC: Float = 0f,
+    /** v4.5.0: estimated capacity wear of this session, in % of the battery's health (SoH points). */
+    val wearPct: Float = 0f,
+    /** v4.5.0: what contributed most to that wear, or null when it is just normal ageing. */
+    val topWearCause: WearCause? = null
 ) {
     val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
     val deltaPct: Int get() = endPct - startPct
@@ -118,30 +126,54 @@ object BatteryHistoryMath {
      * charging time but is merged into the same session. Very short blips (under 2 minutes and under 1%)
      * are dropped so the list stays readable.
      */
-    fun sessions(points: List<BatteryHistoryPoint>): List<BatterySession> {
+    fun sessions(points: List<BatteryHistoryPoint>, capacityWh: Float = 0f): List<BatterySession> {
         if (points.size < 2) return emptyList()
         val out = ArrayList<BatterySession>()
         var startIdx = 0
         fun close(endIdx: Int) {
             if (endIdx <= startIdx) return
             val seg = points.subList(startIdx, endIdx + 1)
-            val charging = isPlugged(seg.first().state)
+            // v4.5.0: a session always starts on its own first point, so its type is the type of that
+            // point (the first one that is not UNKNOWN). Before this it started one point early and
+            // took the type of the PREVIOUS stretch, which swapped "Charged" and "Used".
+            val modeState = seg.firstOrNull { it.state != BatteryState.UNKNOWN }?.state ?: seg.first().state
+            val charging = isPlugged(modeState)
             var wSum = 0.0
             var wTime = 0L
             var screenMs = 0L
             var totalMs = 0L
             var peak = 0f
+            var tempSum = 0.0
+            var whSum = 0.0
+            val dPct = seg.last().pct - seg.first().pct
+            var wear = WearBreakdown()
             for (i in 0 until seg.size - 1) {
                 val dt = (seg[i + 1].timeMs - seg[i].timeMs).coerceAtLeast(0L)
                 wSum += seg[i].watts.toDouble() * dt
                 wTime += dt
                 totalMs += dt
                 if (seg[i].screenOn) screenMs += dt
+                tempSum += seg[i].tempC.toDouble() * dt
+                whSum += abs(seg[i].watts).toDouble() * dt / 3_600_000.0
+                wear += BatteryWearMath.stepInterval(
+                    WearIntervalSample(
+                        dtMs = dt,
+                        pct = seg[i].pct,
+                        isCharging = charging,
+                        wattsAbs = abs(seg[i].watts),
+                        tempC = seg[i].tempC,
+                        capacityWh = capacityWh,
+                        dodPct = abs(dPct).toFloat().coerceAtLeast(5f)
+                    )
+                ).breakdown
             }
             seg.forEach { if (it.tempC > peak) peak = it.tempC }
             val dur = seg.last().timeMs - seg.first().timeMs
-            val dPct = seg.last().pct - seg.first().pct
             if (dur < 120_000L && abs(dPct) < 1) return
+            val cause = WearCause.values()
+                .filter { it != WearCause.BASELINE }
+                .maxByOrNull { wear.valueFor(it) }
+                ?.takeIf { wear.valueFor(it) > 0.25 * wear.totalPct && wear.totalPct > 0.0 }
             out.add(
                 BatterySession(
                     state = if (charging) BatteryState.CHARGING else BatteryState.DISCHARGING,
@@ -151,7 +183,11 @@ object BatteryHistoryMath {
                     endPct = seg.last().pct,
                     avgWatts = if (wTime > 0) (wSum / wTime).toFloat() else 0f,
                     peakTempC = peak,
-                    screenOnShare = if (totalMs > 0) screenMs.toFloat() / totalMs else 0f
+                    screenOnShare = if (totalMs > 0) screenMs.toFloat() / totalMs else 0f,
+                    whMoved = whSum.toFloat(),
+                    avgTempC = if (totalMs > 0) (tempSum / totalMs).toFloat() else 0f,
+                    wearPct = wear.totalPct.toFloat(),
+                    topWearCause = cause
                 )
             )
         }
@@ -164,7 +200,7 @@ object BatteryHistoryMath {
                 startIdx = i
             } else if (modeChanged) {
                 close(i - 1)
-                startIdx = i - 1
+                startIdx = i
             }
         }
         close(points.size - 1)

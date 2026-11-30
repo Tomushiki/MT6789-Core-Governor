@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -76,10 +77,26 @@ enum class OverlayStyle {
 /** v3.8.1: the overlay redraws at most this often (it used to be once per second). */
 private const val OVERLAY_REFRESH_MS = 150L
 
+/** v4.6.5: cyan used for the launch boost indicator (bolt and rim) on every overlay style. */
+private const val LAUNCH_BOOST_COLOR = 0xFF40C4FF.toInt()
+
+/** v4.7.1: minimum time the launch boost indicator stays visible. */
+private const val LAUNCH_BOOST_MIN_SHOWN_MS = 2500L
+
 object OverlaySizing {
     const val MIN_SCALE_PCT = 25
     const val MAX_SCALE_PCT = 200
     const val DEFAULT_DETAILED_ROW_COUNT = 13
+
+    fun defaultDetailedRowCount(showCpuGpuTemps: Boolean = false): Int =
+        if (showCpuGpuTemps) DEFAULT_DETAILED_ROW_COUNT + 2 else DEFAULT_DETAILED_ROW_COUNT
+
+    fun detailedRowCount(clusterCount: Int, totalCoreCount: Int, showCpuGpuTemps: Boolean): Int =
+        if (clusterCount > 0) (if (showCpuGpuTemps) 5 else 3) + clusterCount + totalCoreCount
+        else defaultDetailedRowCount(showCpuGpuTemps)
+
+    fun formatTempDeg(tempC: Float): String =
+        if (tempC >= 0f && tempC.isFinite()) "${tempC.roundToInt()}°" else "--"
 
     data class OverlayStrings(
         val tempLabel: String = "TEMP",
@@ -90,7 +107,8 @@ object OverlaySizing {
         val wattsLabel: String = "watts",
         val fullLabel: String = "full",
         val ofHzFormat: String = "of %1\$dHz",
-        val naLabel: String = "n/a"
+        val naLabel: String = "n/a",
+        val socLabel: String = "SoC"
     ) {
         fun formatOfHz(hz: Int): String = String.format(Locale.US, ofHzFormat, hz)
 
@@ -105,7 +123,8 @@ object OverlaySizing {
                     wattsLabel = context.getString(R.string.overlay_watts),
                     fullLabel = context.getString(R.string.overlay_full),
                     ofHzFormat = context.getString(R.string.overlay_of_hz),
-                    naLabel = context.getString(R.string.common_na)
+                    naLabel = context.getString(R.string.common_na),
+                    socLabel = context.getString(R.string.overlay_soc)
                 )
             }
         }
@@ -163,13 +182,15 @@ object OverlaySizing {
     fun measureNaturalSizeAtScaleOne(
         density: Float,
         style: OverlayStyle,
-        detailedRowCount: Int = DEFAULT_DETAILED_ROW_COUNT,
+        detailedRowCount: Int? = null,
         extraRightColWidthAt1: Float = 0f,
         strings: OverlayStrings = OverlayStrings(),
-        textScalePct: Int = 100
+        textScalePct: Int = 100,
+        showCpuGpuTemps: Boolean = false
     ): Pair<Float, Float> {
         val d = density.coerceAtLeast(0.5f)
         val tm = textScalePct.coerceIn(70, 160) / 100f
+        val resolvedDetailedRows = (detailedRowCount ?: defaultDetailedRowCount(showCpuGpuTemps)).coerceAtLeast(1)
         synchronized(measureLock) {
             return when (style) {
                 OverlayStyle.COMPACT -> {
@@ -181,8 +202,15 @@ object OverlaySizing {
                     val itemGap = 10f * d
                     compactLabelPaint.textSize = 9f * d * tm
                     compactTextPaint.textSize = 11.5f * d * tm
-                    val cpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("CPU") + labelGap + compactTextPaint.measureText("100%")
-                    val gpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("GPU") + labelGap + compactTextPaint.measureText("100%")
+                    val cpuExtraW = if (showCpuGpuTemps) labelGap + compactTextPaint.measureText("100°") else 0f
+                    val gpuExtraW = if (showCpuGpuTemps) {
+                        labelGap + maxOf(
+                            compactTextPaint.measureText("100°"),
+                            compactLabelPaint.measureText(strings.socLabel) + labelGap + compactTextPaint.measureText("100°")
+                        )
+                    } else 0f
+                    val cpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("CPU") + labelGap + compactTextPaint.measureText("100%") + cpuExtraW
+                    val gpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("GPU") + labelGap + compactTextPaint.measureText("100%") + gpuExtraW
                     val tempItemW = dotR * 2f + dotGap + compactTextPaint.measureText("100°")
                     val fpsItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("FPS") + labelGap + compactTextPaint.measureText("240")
                     val powerItemW = maxOf(
@@ -215,13 +243,20 @@ object OverlaySizing {
                         ringLabelPaint.measureText(strings.chgLabel),
                         ringLabelPaint.measureText(strings.plugLabel)
                     )
-                    val cellWidth = maxOf(ringSize, widestLabel)
+                    val widestSub2 = if (showCpuGpuTemps) {
+                        maxOf(
+                            ringSubPaint.measureText("100°"),
+                            ringSubPaint.measureText("${strings.socLabel} 100°")
+                        )
+                    } else 0f
+                    val cellWidth = maxOf(ringSize, widestLabel, widestSub2)
                     val labelFm = ringLabelPaint.fontMetrics
                     val subFm = ringSubPaint.fontMetrics
                     val labelH = labelFm.descent - labelFm.ascent
                     val subH = subFm.descent - subFm.ascent
+                    val extraSubH = if (showCpuGpuTemps) subGap + subH else 0f
                     val w = hPad * 2f + cellWidth * 5f + cellGap * 4f
-                    val h = vPad * 2f + ringSize + labelGap + labelH + subGap + subH
+                    val h = vPad * 2f + ringSize + labelGap + labelH + subGap + subH + extraSubH
                     w to h
                 }
                 OverlayStyle.DETAILED -> {
@@ -240,14 +275,17 @@ object OverlaySizing {
                         detailedTextPaint.measureText("${strings.pwrShortLabel}  -10.00W"),
                         detailedTextPaint.measureText("${strings.pwrShortLabel}  \u221210.00W"),
                         detailedTextPaint.measureText("${strings.pwrShortLabel}  \u26A1+10.00W ${strings.chgLabel}"),
-                        detailedTextPaint.measureText("${strings.pwrShortLabel}  ${strings.plugLabel}")
+                        detailedTextPaint.measureText("${strings.pwrShortLabel}  ${strings.plugLabel}"),
+                        if (showCpuGpuTemps) detailedTextPaint.measureText("CPU  100°") else 0f,
+                        if (showCpuGpuTemps) detailedTextPaint.measureText("GPU  100°") else 0f,
+                        if (showCpuGpuTemps) detailedTextPaint.measureText("${strings.socLabel}  100°") else 0f
                     )
                     val rightW = maxOf(refRightW, extraRightColWidthAt1)
                     val subFm = ringSubPaint.fontMetrics
                     val subH = subFm.descent - subFm.ascent
                     val slotH = 66f * d + 4f * d + subH
                     val minLeftColH = 3f * slotH + 2f * (12f * d)
-                    val rightColH = detailedRowCount.coerceAtLeast(1) * (14.5f * d * tm * 1.5f)
+                    val rightColH = resolvedDetailedRows * (14.5f * d * tm * 1.5f)
                     val contentH = maxOf(minLeftColH, rightColH)
                     val w = hPad * 2f + leftColW + colGap + rightW
                     val h = vPad * 2f + contentH
@@ -334,6 +372,20 @@ class OverlayController(
     private var rotationRegistered = false
     private val repositionRunnable = Runnable { repositionForCurrentScreen() }
 
+    /** v5.0.4: how many times in a row addView failed; drives the retry delay. */
+    private var addFailures = 0
+    private val addRetryRunnable = Runnable { retryAddIfNeeded() }
+
+    private fun retryAddIfNeeded() {
+        if (overlayView != null) return
+        if (visibilityJob?.isActive != true) return
+        val cfg = engine.config.value
+        val modeAllowed = !cfg.overlayGameOnly || engine.telemetry.value.activeMode == GovernorMode.GAME
+        val shouldShow = cfg.overlayEnabled && Settings.canDrawOverlays(appContext) &&
+            screenInteractive.value && modeAllowed
+        if (shouldShow) showOrUpdate(cfg) else addFailures = 0
+    }
+
     private fun repositionForCurrentScreen() {
         val view = overlayView ?: return
         val params = layoutParams ?: return
@@ -368,6 +420,12 @@ class OverlayController(
         val gpuFreqMhz: Long = 0L,
         val tempDeg: Int = 0,
         val tempC: Float = 0f,
+        val showCpuGpuTemps: Boolean = true,
+        val cpuTempDeg: Int = -1,
+        val cpuTempC: Float = -1f,
+        val gpuTempDeg: Int = -1,
+        val gpuTempC: Float = -1f,
+        val gpuTempIsSocFallback: Boolean = false,
         val wattsCenti: Int = 0,
         val watts: Float = 0f,
         val chargeWattsCenti: Int = 0,
@@ -377,6 +435,8 @@ class OverlayController(
         val fps: Float = -1f,
         val refreshHz: Int = 60,
         val afterburn: AfterburnState = AfterburnState.OFF,
+        /** v4.6.5: the launch boost (launch burst or wake boost) is holding clocks at the top right now. */
+        val launchBoost: Boolean = false,
         val clusters: List<ClusterDisplay> = emptyList()
     )
 
@@ -425,6 +485,8 @@ class OverlayController(
             rotationRegistered = false
         }
         mainHandler.removeCallbacks(repositionRunnable)
+        mainHandler.removeCallbacks(addRetryRunnable)
+        addFailures = 0
         if (Looper.myLooper() == Looper.getMainLooper()) {
             hide()
         } else {
@@ -487,10 +549,20 @@ class OverlayController(
                 windowManager.addView(view, params)
                 overlayView = view
                 layoutParams = params
+                addFailures = 0
+                mainHandler.removeCallbacks(addRetryRunnable)
                 startTelemetryCollection()
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
                 overlayView = null
                 layoutParams = null
+                addFailures++
+                // v5.0.4: never fail silently. Retry with a growing delay (0.5 s .. 5 s, then every 5 s).
+                val delayMs = (500L * (1L shl (addFailures - 1).coerceAtMost(3))).coerceAtMost(5_000L)
+                if (addFailures <= 3 || addFailures % 12 == 0) {
+                    engine.log(LogLevel.WARN, "Overlay", "addView failed (#$addFailures): ${t.javaClass.simpleName}; retry in ${delayMs}ms")
+                }
+                mainHandler.removeCallbacks(addRetryRunnable)
+                mainHandler.postDelayed(addRetryRunnable, delayMs)
             }
         } else {
             var layoutChanged = false
@@ -499,10 +571,11 @@ class OverlayController(
             existingView.setBgOpacity(cfg.overlayActiveBgOpacityPct())
             existingView.setClickThrough(cfg.overlayClickThrough)
             val effectiveExpanded = cfg.overlayExpanded && !cfg.overlayDetailed
-            if (existingView.isExpandedMode() != effectiveExpanded || existingView.isDetailedMode() != cfg.overlayDetailed) {
+            val modeChanged = existingView.isExpandedMode() != effectiveExpanded || existingView.isDetailedMode() != cfg.overlayDetailed
+            val cpuGpuTempVisChanged = existingView.isShowingCpuGpuTemps() != cfg.overlayShowCpuGpuTemps
+            if (modeChanged || cpuGpuTempVisChanged) {
                 existingView.setExpanded(effectiveExpanded)
                 existingView.setDetailed(cfg.overlayDetailed)
-                // The per-core rows only exist in the detailed data: refresh now instead of waiting up to 1 s.
                 val fresh = toDisplayData(engine.telemetry.value)
                 lastAppliedDisplay = fresh
                 lastApplyTimeMs = System.currentTimeMillis()
@@ -637,12 +710,21 @@ class OverlayController(
         return flags
     }
 
+    /** v4.7.1: the launch boost lasts ~1.4 s, too short to notice, so the indicator stays up for at least this long. */
+    private var boostShownUntilMs = 0L
+
     private fun toDisplayData(state: TelemetryState): DisplayData {
+        val nowMs = System.currentTimeMillis()
+        if (state.burstActive) boostShownUntilMs = nowMs + LAUNCH_BOOST_MIN_SHOWN_MS
+        val boostShown = nowMs < boostShownUntilMs
         val cpuLoad = state.totalCpuLoadPct.roundToInt().coerceIn(0, 100)
         val cpuFreqMhz = (state.clusters.maxOfOrNull { it.actualFreqKhz } ?: 0L) / 1000L
         val gpuLoad = state.gpu.smoothedLoadPct.roundToInt().coerceIn(0, 100)
         val gpuFreqMhz = state.gpu.currentFreqKhz / 1000L
+        val showCpuGpuTemps = engine.config.value.overlayShowCpuGpuTemps
         val tempDeg = state.temperatureC.roundToInt()
+        val cpuTempDeg = if (state.cpuTempC >= 0f && state.cpuTempC.isFinite()) state.cpuTempC.roundToInt() else -1
+        val gpuTempDeg = if (state.gpuTempC >= 0f && state.gpuTempC.isFinite()) state.gpuTempC.roundToInt() else -1
         // v3.8.1: the overlay shows the fast reading; the limiter and the history keep the slow average.
         val shownWatts = if (state.batteryState == BatteryState.DISCHARGING && state.liveWatts > 0f) state.liveWatts else state.watts
         val wattsCenti = (shownWatts * 100f).roundToInt()
@@ -678,6 +760,12 @@ class OverlayController(
             gpuFreqMhz = gpuFreqMhz,
             tempDeg = tempDeg,
             tempC = state.temperatureC,
+            showCpuGpuTemps = showCpuGpuTemps,
+            cpuTempDeg = cpuTempDeg,
+            cpuTempC = state.cpuTempC,
+            gpuTempDeg = gpuTempDeg,
+            gpuTempC = state.gpuTempC,
+            gpuTempIsSocFallback = state.gpuTempIsSocFallback,
             wattsCenti = wattsCenti,
             watts = shownWatts,
             chargeWattsCenti = (state.chargeWatts * 100f).roundToInt(),
@@ -687,6 +775,7 @@ class OverlayController(
             fps = state.fps,
             refreshHz = refreshHz,
             afterburn = state.afterburnState,
+            launchBoost = boostShown,
             clusters = clusters
         )
     }
@@ -700,6 +789,12 @@ class OverlayController(
             prev.gpuLoadPct != next.gpuLoadPct ||
             prev.gpuFreqMhz != next.gpuFreqMhz ||
             prev.tempDeg != next.tempDeg ||
+            prev.showCpuGpuTemps != next.showCpuGpuTemps ||
+            (next.showCpuGpuTemps && (
+                prev.cpuTempDeg != next.cpuTempDeg ||
+                prev.gpuTempDeg != next.gpuTempDeg ||
+                prev.gpuTempIsSocFallback != next.gpuTempIsSocFallback
+            )) ||
             prev.wattsCenti != next.wattsCenti ||
             prev.chargeWattsCenti != next.chargeWattsCenti ||
             prev.batteryState != next.batteryState ||
@@ -707,6 +802,7 @@ class OverlayController(
             prevFpsTenth != nextFpsTenth ||
             prev.refreshHz != next.refreshHz ||
             prev.afterburn != next.afterburn ||
+            prev.launchBoost != next.launchBoost ||
             prev.clusters != next.clusters
     }
 
@@ -830,6 +926,9 @@ class OverlayController(
         }
 
         private val afterburnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val launchBoostPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val launchBoostRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val launchBoostPath = Path()
 
         private val pillRect = RectF()
         private val borderRect = RectF()
@@ -874,6 +973,8 @@ class OverlayController(
         fun isExpandedMode(): Boolean = expanded
 
         fun isDetailedMode(): Boolean = detailed
+
+        fun isShowingCpuGpuTemps(): Boolean = data.showCpuGpuTemps
 
         fun setExpanded(value: Boolean) {
             if (expanded != value) {
@@ -937,11 +1038,12 @@ class OverlayController(
         }
 
         fun setDisplayData(next: DisplayData): Boolean {
-            val structureChanged = detailed && (
-                data.clusters.size != next.clusters.size ||
-                    data.clusters.sumOf { it.cores.size } != next.clusters.sumOf { it.cores.size } ||
-                    (data.ddrMhz == 0L) != (next.ddrMhz == 0L)
-                )
+            val structureChanged = data.showCpuGpuTemps != next.showCpuGpuTemps ||
+                (detailed && (
+                    data.clusters.size != next.clusters.size ||
+                        data.clusters.sumOf { it.cores.size } != next.clusters.sumOf { it.cores.size } ||
+                        (data.ddrMhz == 0L) != (next.ddrMhz == 0L)
+                    ))
             data = next
             if (structureChanged) {
                 requestLayout()
@@ -961,7 +1063,13 @@ class OverlayController(
                 ringLabelPaint.measureText(strings.chgLabel),
                 ringLabelPaint.measureText(strings.plugLabel)
             )
-            return maxOf(ringSize, widestLabel)
+            val widestSub2 = if (data.showCpuGpuTemps) {
+                maxOf(
+                    ringSubPaint.measureText("100°"),
+                    ringSubPaint.measureText("${strings.socLabel} 100°")
+                )
+            } else 0f
+            return maxOf(ringSize, widestLabel, widestSub2)
         }
 
         private fun detailedRowStrings(dData: DisplayData): Pair<List<String>, List<String>> {
@@ -975,6 +1083,13 @@ class OverlayController(
                     val pctCol = String.format(Locale.US, "%3d%%", core.loadPct)
                     regularRows.add("$pctCol  ${core.effMhz}M")
                 }
+            }
+            if (dData.showCpuGpuTemps) {
+                val cpuT = if (dData.cpuTempDeg >= 0) "${dData.cpuTempDeg}°" else "--"
+                val gpuLbl = if (dData.gpuTempIsSocFallback) strings.socLabel else "GPU"
+                val gpuT = if (dData.gpuTempDeg >= 0) "${dData.gpuTempDeg}°" else "--"
+                regularRows.add("CPU  $cpuT")
+                regularRows.add("$gpuLbl  $gpuT")
             }
             val fpsVal = if (dData.fps < 0f) "--" else String.format(Locale.US, "%.1f", dData.fps)
             regularRows.add("FPS  $fpsVal")
@@ -998,7 +1113,10 @@ class OverlayController(
                 detailedTextPaint.measureText("${strings.pwrShortLabel}  -10.00W"),
                 detailedTextPaint.measureText("${strings.pwrShortLabel}  \u221210.00W"),
                 detailedTextPaint.measureText("${strings.pwrShortLabel}  \u26A1+10.00W ${strings.chgLabel}"),
-                detailedTextPaint.measureText("${strings.pwrShortLabel}  ${strings.plugLabel}")
+                detailedTextPaint.measureText("${strings.pwrShortLabel}  ${strings.plugLabel}"),
+                if (data.showCpuGpuTemps) detailedTextPaint.measureText("CPU  100°") else 0f,
+                if (data.showCpuGpuTemps) detailedTextPaint.measureText("GPU  100°") else 0f,
+                if (data.showCpuGpuTemps) detailedTextPaint.measureText("${strings.socLabel}  100°") else 0f
             )
             for (r in regularRows) {
                 maxW = maxOf(maxW, detailedTextPaint.measureText(r))
@@ -1010,7 +1128,7 @@ class OverlayController(
         }
 
         private fun detailedRowCount(dData: DisplayData): Int =
-            3 + dData.clusters.sumOf { 1 + it.cores.size }
+            (if (dData.showCpuGpuTemps) 5 else 3) + dData.clusters.sumOf { 1 + it.cores.size }
 
         private fun measureDetailedContentHeight(d: Float): Float {
             val subFm = ringSubPaint.fontMetrics
@@ -1040,7 +1158,8 @@ class OverlayController(
                 detailedRowCount = detailedRowCount(data),
                 extraRightColWidthAt1 = extraRightWAt1,
                 strings = strings,
-                textScalePct = styleTextPct()
+                textScalePct = styleTextPct(),
+                showCpuGpuTemps = data.showCpuGpuTemps
             )
             val maxPct = OverlaySizing.maxScalePct(screenW, screenH, style, natWAt1, natHAt1)
             val effectivePct = minOf(requestedScalePct(), maxPct)
@@ -1076,9 +1195,10 @@ class OverlayController(
                 val subFm = ringSubPaint.fontMetrics
                 val labelH = labelFm.descent - labelFm.ascent
                 val subH = subFm.descent - subFm.ascent
+                val extraSubH = if (data.showCpuGpuTemps) subGap + subH else 0f
 
                 val width = ceil((hPad * 2f + cellWidth * 5f + cellGap * 4f).toDouble()).toInt()
-                val height = ceil((vPad * 2f + ringSize + labelGap + labelH + subGap + subH).toDouble()).toInt()
+                val height = ceil((vPad * 2f + ringSize + labelGap + labelH + subGap + subH + extraSubH).toDouble()).toInt()
                 setMeasuredDimension(width, height)
             } else {
                 val hPad = 14f * d
@@ -1088,8 +1208,15 @@ class OverlayController(
                 val labelGap = 3f * d
                 val itemGap = 10f * d
 
-                val cpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("CPU") + labelGap + compactTextPaint.measureText("100%")
-                val gpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("GPU") + labelGap + compactTextPaint.measureText("100%")
+                val cpuExtraW = if (data.showCpuGpuTemps) labelGap + compactTextPaint.measureText("100°") else 0f
+                val gpuExtraW = if (data.showCpuGpuTemps) {
+                    labelGap + maxOf(
+                        compactTextPaint.measureText("100°"),
+                        compactLabelPaint.measureText(strings.socLabel) + labelGap + compactTextPaint.measureText("100°")
+                    )
+                } else 0f
+                val cpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("CPU") + labelGap + compactTextPaint.measureText("100%") + cpuExtraW
+                val gpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("GPU") + labelGap + compactTextPaint.measureText("100%") + gpuExtraW
                 val tempItemW = dotR * 2f + dotGap + compactTextPaint.measureText("100°")
                 val fpsItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("FPS") + labelGap + compactTextPaint.measureText("240")
                 val powerItemW = maxOf(
@@ -1124,6 +1251,18 @@ class OverlayController(
             borderRect.set(halfBorder, halfBorder, width - halfBorder, height - halfBorder)
             val borderCorner = (corner - halfBorder).coerceAtLeast(0f)
             canvas.drawRoundRect(borderRect, borderCorner, borderCorner, borderPaint)
+            if (data.launchBoost) {
+                // v4.7.1: cyan wash over the whole pill so the boost is obvious at a glance.
+                launchBoostPaint.color = (LAUNCH_BOOST_COLOR and 0x00FFFFFF) or (0x59 shl 24)
+                canvas.drawRoundRect(pillRect, corner, corner, launchBoostPaint)
+                // v4.6.5: cyan rim over the normal border while the launch boost is active (same size, any style).
+                launchBoostRimPaint.color = LAUNCH_BOOST_COLOR
+                launchBoostRimPaint.strokeWidth = 2.6f * d
+                val rimInset = launchBoostRimPaint.strokeWidth / 2f
+                borderRect.set(rimInset, rimInset, width - rimInset, height - rimInset)
+                val rimCorner = (corner - rimInset).coerceAtLeast(0f)
+                canvas.drawRoundRect(borderRect, rimCorner, rimCorner, launchBoostRimPaint)
+            }
 
             when {
                 detailed -> drawDetailed(canvas, d)
@@ -1131,6 +1270,31 @@ class OverlayController(
                 else -> drawCompact(canvas, d)
             }
             drawAfterburnDot(canvas, d)
+            drawLaunchBoostBolt(canvas, d)
+        }
+
+        /**
+         * v4.6.5: a small lightning bolt in the top-left corner while the launch boost is active, on all
+         * three styles. It sits inside the padding like the Afterburn dot, so it never changes the
+         * measured size of any style.
+         */
+        private fun drawLaunchBoostBolt(canvas: Canvas, d: Float) {
+            if (!data.launchBoost) return
+            val compact = !expanded && !detailed
+            val w = (if (compact) 8f else 11f) * d
+            val h = (if (compact) 13f else 17f) * d
+            val left = (if (compact) 4f else 5f) * d
+            val top = if (compact) (height - h) / 2f else 5f * d
+            launchBoostPath.reset()
+            launchBoostPath.moveTo(left + w * 0.60f, top)
+            launchBoostPath.lineTo(left + w * 0.05f, top + h * 0.55f)
+            launchBoostPath.lineTo(left + w * 0.45f, top + h * 0.55f)
+            launchBoostPath.lineTo(left + w * 0.35f, top + h)
+            launchBoostPath.lineTo(left + w * 0.95f, top + h * 0.40f)
+            launchBoostPath.lineTo(left + w * 0.55f, top + h * 0.40f)
+            launchBoostPath.close()
+            launchBoostPaint.color = LAUNCH_BOOST_COLOR
+            canvas.drawPath(launchBoostPath, launchBoostPaint)
         }
 
         /**
@@ -1175,8 +1339,18 @@ class OverlayController(
                 BatteryState.UNKNOWN -> "--W" to textSecondaryColor
             }
 
-            val cpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("CPU") + labelGap + compactTextPaint.measureText(cpuVal)
-            val gpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("GPU") + labelGap + compactTextPaint.measureText(gpuVal)
+            val showCG = data.showCpuGpuTemps
+            val cpuTempVal = if (data.cpuTempDeg >= 0) "${data.cpuTempDeg}°" else "--"
+            val gpuTempVal = if (data.gpuTempDeg >= 0) "${data.gpuTempDeg}°" else "--"
+            val gpuTempTag = if (data.gpuTempIsSocFallback) strings.socLabel else ""
+            val cpuExtraW = if (showCG) labelGap + compactTextPaint.measureText(cpuTempVal) else 0f
+            val gpuExtraW = if (showCG) {
+                labelGap + (if (gpuTempTag.isNotEmpty()) compactLabelPaint.measureText(gpuTempTag) + labelGap else 0f) +
+                    compactTextPaint.measureText(gpuTempVal)
+            } else 0f
+
+            val cpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("CPU") + labelGap + compactTextPaint.measureText(cpuVal) + cpuExtraW
+            val gpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("GPU") + labelGap + compactTextPaint.measureText(gpuVal) + gpuExtraW
             val fpsItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("FPS") + labelGap + compactTextPaint.measureText(fpsVal)
             val tempItemW = dotR * 2f + dotGap + compactTextPaint.measureText(tempVal)
             val powerItemW = compactTextPaint.measureText(powerVal)
@@ -1184,7 +1358,14 @@ class OverlayController(
 
             var x = (width - totalContentW) / 2f
 
-            fun drawLabeledDotItem(label: String, value: String, dotColor: Int) {
+            fun drawLabeledDotItem(
+                label: String,
+                value: String,
+                dotColor: Int,
+                tempSubLabel: String = "",
+                tempValue: String? = null,
+                tempC: Float = -1f
+            ) {
                 dotPaint.color = dotColor
                 canvas.drawCircle(x + dotR, centerY, dotR, dotPaint)
                 x += dotR * 2f + dotGap
@@ -1192,11 +1373,35 @@ class OverlayController(
                 x += compactLabelPaint.measureText(label) + labelGap
                 compactTextPaint.color = textPrimaryColor
                 canvas.drawText(value, x, valBaselineY, compactTextPaint)
-                x += compactTextPaint.measureText(value) + itemGap
+                x += compactTextPaint.measureText(value)
+                if (tempValue != null) {
+                    x += labelGap
+                    if (tempSubLabel.isNotEmpty()) {
+                        canvas.drawText(tempSubLabel, x, lblBaselineY, compactLabelPaint)
+                        x += compactLabelPaint.measureText(tempSubLabel) + labelGap
+                    }
+                    compactTextPaint.color = tempValueColor(tempC)
+                    canvas.drawText(tempValue, x, valBaselineY, compactTextPaint)
+                    x += compactTextPaint.measureText(tempValue)
+                }
+                x += itemGap
             }
 
-            drawLabeledDotItem("CPU", cpuVal, loadColor(data.cpuLoadPct))
-            drawLabeledDotItem("GPU", gpuVal, loadColor(data.gpuLoadPct))
+            drawLabeledDotItem(
+                label = "CPU",
+                value = cpuVal,
+                dotColor = loadColor(data.cpuLoadPct),
+                tempValue = if (showCG) cpuTempVal else null,
+                tempC = data.cpuTempC
+            )
+            drawLabeledDotItem(
+                label = "GPU",
+                value = gpuVal,
+                dotColor = loadColor(data.gpuLoadPct),
+                tempSubLabel = if (showCG) gpuTempTag else "",
+                tempValue = if (showCG) gpuTempVal else null,
+                tempC = data.gpuTempC
+            )
             drawLabeledDotItem("FPS", fpsVal, fpsColor(data.fps, data.refreshHz))
 
             dotPaint.color = tempColor(data.tempC)
@@ -1231,6 +1436,10 @@ class OverlayController(
             val innerDiameter = (ringSize - 2f * stroke).coerceAtLeast(1f)
             val maxCenterW = innerDiameter * 0.8f
 
+            ringSubPaint.textSize = baseSubSize
+            val baseSubFm = ringSubPaint.fontMetrics
+            val baseSubH = baseSubFm.descent - baseSubFm.ascent
+
             fun drawRingCell(
                 index: Int,
                 fraction: Float,
@@ -1239,7 +1448,9 @@ class OverlayController(
                 label: String,
                 subText: String,
                 centerColor: Int = textPrimaryColor,
-                labelColor: Int = textPrimaryColor
+                labelColor: Int = textPrimaryColor,
+                sub2Text: String = "",
+                sub2Color: Int = textSecondaryColor
             ) {
                 val cellLeft = hPad + index * (cellWidth + cellGap)
                 val cx = cellLeft + cellWidth / 2f
@@ -1283,6 +1494,7 @@ class OverlayController(
                 ringLabelPaint.color = textPrimaryColor
 
                 if (subText.isNotEmpty()) {
+                    ringSubPaint.color = textSecondaryColor
                     ringSubPaint.textSize = baseSubSize
                     val subW = ringSubPaint.measureText(subText)
                     if (subW > cellWidth && subW > 0f) {
@@ -1292,7 +1504,27 @@ class OverlayController(
                     val subBaseline = ringTop + ringSize + labelGap + baseLabelH + subGap - subFm.ascent
                     canvas.drawText(subText, cx, subBaseline, ringSubPaint)
                 }
+                if (sub2Text.isNotEmpty()) {
+                    ringSubPaint.color = sub2Color
+                    ringSubPaint.textSize = baseSubSize
+                    val sub2W = ringSubPaint.measureText(sub2Text)
+                    if (sub2W > cellWidth && sub2W > 0f) {
+                        ringSubPaint.textSize = baseSubSize * (cellWidth / sub2W)
+                    }
+                    val sub2Fm = ringSubPaint.fontMetrics
+                    val sub2Baseline = ringTop + ringSize + labelGap + baseLabelH + subGap + baseSubH + subGap - sub2Fm.ascent
+                    canvas.drawText(sub2Text, cx, sub2Baseline, ringSubPaint)
+                    ringSubPaint.color = textSecondaryColor
+                }
             }
+
+            val cpuSub2 = if (data.showCpuGpuTemps) {
+                if (data.cpuTempDeg >= 0) "${data.cpuTempDeg}°" else "--"
+            } else ""
+            val gpuSub2 = if (data.showCpuGpuTemps) {
+                val deg = if (data.gpuTempDeg >= 0) "${data.gpuTempDeg}°" else "--"
+                if (data.gpuTempIsSocFallback) "${strings.socLabel} $deg" else deg
+            } else ""
 
             drawRingCell(
                 index = 0,
@@ -1300,7 +1532,9 @@ class OverlayController(
                 ringColor = loadColor(data.cpuLoadPct),
                 centerText = "${data.cpuLoadPct}%",
                 label = "CPU",
-                subText = "${data.cpuFreqMhz}MHz"
+                subText = "${data.cpuFreqMhz}MHz",
+                sub2Text = cpuSub2,
+                sub2Color = tempValueColor(data.cpuTempC)
             )
             drawRingCell(
                 index = 1,
@@ -1308,7 +1542,9 @@ class OverlayController(
                 ringColor = loadColor(data.gpuLoadPct),
                 centerText = "${data.gpuLoadPct}%",
                 label = "GPU",
-                subText = "${data.gpuFreqMhz}MHz"
+                subText = "${data.gpuFreqMhz}MHz",
+                sub2Text = gpuSub2,
+                sub2Color = tempValueColor(data.gpuTempC)
             )
             drawRingCell(
                 index = 2,
@@ -1502,6 +1738,14 @@ class OverlayController(
                 }
             }
 
+            if (data.showCpuGpuTemps) {
+                val cpuT = if (data.cpuTempDeg >= 0) "${data.cpuTempDeg}°" else "--"
+                drawLabelValueRow("CPU  ", cpuT, tempValueColor(data.cpuTempC))
+                val gpuLbl = if (data.gpuTempIsSocFallback) "${strings.socLabel}  " else "GPU  "
+                val gpuT = if (data.gpuTempDeg >= 0) "${data.gpuTempDeg}°" else "--"
+                drawLabelValueRow(gpuLbl, gpuT, tempValueColor(data.gpuTempC))
+            }
+
             val fpsStr = if (data.fps < 0f) "--" else String.format(Locale.US, "%.1f", data.fps)
             drawLabelValueRow("FPS  ", fpsStr, fpsColor(data.fps, data.refreshHz))
             val (pwrStr, pwrColor) = when (data.batteryState) {
@@ -1531,6 +1775,9 @@ class OverlayController(
             tempC <= 70f -> orangeColor
             else -> redColor
         }
+
+        private fun tempValueColor(tempC: Float): Int =
+            if (tempC < 0f || !tempC.isFinite()) textSecondaryColor else tempColor(tempC)
 
         private fun formatSignedWatts(watts: Float): String {
             val rounded = (watts * 100f).roundToInt() / 100f

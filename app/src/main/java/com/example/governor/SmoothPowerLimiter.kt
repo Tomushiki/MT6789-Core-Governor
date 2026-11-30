@@ -194,6 +194,30 @@ object SmoothPowerLimiter {
             return high
         }
 
+        /**
+         * v5.0.1: milliseconds from [nowMs] until [update] could next change the phase, if it were called
+         * continuously with the same [duty]. 0 = call again now; Long.MAX_VALUE = no change in sight.
+         * The error term grows linearly between calls, so this is exact: the fast switcher can sleep through
+         * calls that would only have added up time.
+         */
+        @Synchronized
+        fun msUntilNextFlip(nowMs: Long, duty: Float): Long {
+            if (lastMs < 0L) return 0L
+            if (duty <= DUTY_SNAP) return if (high) 0L else Long.MAX_VALUE
+            if (duty >= 1f - DUTY_SNAP) return if (!high) 0L else Long.MAX_VALUE
+            val dtNow = (nowMs - lastMs).coerceIn(0L, 1000L)
+            val rate = if (high) duty - 1f else duty
+            val errNow = (errMs + rate * dtNow).coerceIn(-MAX_PHASE_MS.toFloat(), MAX_PHASE_MS.toFloat())
+            val hyst = minPhaseMs * 0.5f
+            val toErr = if (high) {
+                if (errNow <= -hyst) 0f else (errNow + hyst) / -rate
+            } else {
+                if (errNow >= hyst) 0f else (hyst - errNow) / rate
+            }
+            val toAge = (minPhaseMs - (nowMs - phaseStartMs)).coerceAtLeast(0L)
+            return maxOf(Math.ceil(toErr.toDouble()).toLong(), toAge)
+        }
+
         @Synchronized
         fun switchesPerSec(nowMs: Long): Float {
             var n = 0

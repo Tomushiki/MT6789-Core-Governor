@@ -31,6 +31,7 @@ import com.example.model.ExplorationRate
 import com.example.model.FreqRange
 import com.example.model.GameThreadControllerConfig
 import com.example.model.GameThreadHistoryRecord
+import com.example.model.GameHudConfig
 import com.example.model.GovernorConfig
 import com.example.model.HardwareSpec
 import com.example.model.ModeOverride
@@ -437,24 +438,8 @@ class ConfigStorage(private val context: Context) {
                     powerThrottle = base.powerThrottle.copy(limitWatts = 7.0f, sustainMs = 2500L, stepPct = 2.5f)
                 )
             )
-        ) + deviceBuiltInPresets(hw, base)
+        )
     }
-
-    /**
-     * Device-specific built-ins, listed only on matching hardware. Their [PresetItem.config] is not used
-     * for loading: the engine applies them as a patch on the current config (see GovernorEngine.loadPreset).
-     */
-    private fun deviceBuiltInPresets(hw: HardwareSpec, base: GovernorConfig): List<PresetItem> =
-        if (com.example.governor.D8300UserPreset.matches(hw)) {
-            listOf(
-                PresetItem(
-                    id = com.example.governor.D8300UserPreset.ID,
-                    name = com.example.governor.D8300UserPreset.NAME,
-                    builtIn = true,
-                    config = base
-                )
-            )
-        } else emptyList()
 
     private fun configToJson(c: GovernorConfig): JSONObject {
         return JSONObject().apply {
@@ -472,6 +457,7 @@ class ConfigStorage(private val context: Context) {
             put("overlayGameOnly", c.overlayGameOnly)
             put("overlayExpanded", c.overlayExpanded && !c.overlayDetailed)
             put("overlayDetailed", c.overlayDetailed)
+            put("overlayShowCpuGpuTemps", c.overlayShowCpuGpuTemps)
             put("overlayOpacityPct", c.overlayOpacityPct)
             put("overlayBgOpacityPct", c.overlayBgOpacityPct)
             put("overlayCompactScalePct", c.overlayCompactScalePct)
@@ -504,6 +490,8 @@ class ConfigStorage(private val context: Context) {
             put("ramPinGameOnly", c.ramPinGameOnly)
             put("safetyFloorPct", c.safetyFloorPct.toDouble())
             put("selectedTempSensorPath", c.selectedTempSensorPath)
+            put("selectedCpuTempSensorPath", c.selectedCpuTempSensorPath ?: "")
+            put("selectedGpuTempSensorPath", c.selectedGpuTempSensorPath ?: "")
             put("modeOverride", c.modeOverride.name)
             put("normalMode", modeToJson(c.normalMode))
             put("gameMode", modeToJson(c.gameMode))
@@ -553,6 +541,37 @@ class ConfigStorage(private val context: Context) {
             put("adaptiveActiveHz", c.adaptiveActiveHz)
             put("adaptiveIdleDelayMs", c.adaptiveIdleDelayMs)
             put("screenOffAnalysisEnabled", c.screenOffAnalysisEnabled)
+            put("gameHud", JSONObject().apply {
+                val h = c.gameHud
+                put("crosshairEnabled", h.crosshairEnabled)
+                put("crosshairStyle", h.crosshairStyle.name)
+                put("crosshairColor", h.crosshairColor)
+                put("crosshairSizeDp", h.crosshairSizeDp)
+                put("crosshairThicknessDp", h.crosshairThicknessDp)
+                put("crosshairGapDp", h.crosshairGapDp)
+                put("crosshairOpacityPct", h.crosshairOpacityPct)
+                put("crosshairOutline", h.crosshairOutline)
+                put("crosshairOffsetXDp", h.crosshairOffsetXDp)
+                put("crosshairOffsetYDp", h.crosshairOffsetYDp)
+                put("crosshairGameOnly", h.crosshairGameOnly)
+                put("filterEnabled", h.filterEnabled)
+                put("filterTintColor", h.filterTintColor)
+                put("filterTintPct", h.filterTintPct)
+                put("filterWarmthPct", h.filterWarmthPct)
+                put("filterDimPct", h.filterDimPct)
+                put("filterGameOnly", h.filterGameOnly)
+                put("touchThrough", h.touchThrough)
+                put("quickPanelEnabled", h.quickPanelEnabled)
+                put("quickPanelRight", h.quickPanelRight)
+                put("quickPanelYPermille", h.quickPanelYPermille)
+                put("color", JSONObject().apply {
+                    val k = h.color
+                    put("enabled", k.enabled); put("gameOnly", k.gameOnly); put("presetId", k.presetId)
+                    put("contrastPct", k.contrastPct); put("saturationPct", k.saturationPct)
+                    put("brightnessPct", k.brightnessPct); put("warmth", k.warmth)
+                    put("redPct", k.redPct); put("greenPct", k.greenPct); put("bluePct", k.bluePct); put("method", k.method); put("warned", k.warned)
+                })
+            })
             put("afterburn", JSONObject().apply {
                 put("enabled", c.afterburn.enabled)
                 put("strength", c.afterburn.strength.name)
@@ -813,6 +832,7 @@ class ConfigStorage(private val context: Context) {
             overlayGameOnly = obj.optBoolean("overlayGameOnly", default.overlayGameOnly),
             overlayExpanded = loadedExpanded,
             overlayDetailed = loadedDetailed,
+            overlayShowCpuGpuTemps = obj.optBoolean("overlayShowCpuGpuTemps", default.overlayShowCpuGpuTemps),
             overlayOpacityPct = obj.optInt("overlayOpacityPct", default.overlayOpacityPct).coerceIn(30, 100),
             overlayBgOpacityPct = obj.optInt("overlayBgOpacityPct", default.overlayBgOpacityPct).coerceIn(0, 100),
             overlayCompactScalePct = obj.optInt("overlayCompactScalePct", default.overlayCompactScalePct).coerceIn(25, 200),
@@ -859,6 +879,8 @@ class ConfigStorage(private val context: Context) {
             ramPinGameOnly = obj.optBoolean("ramPinGameOnly", default.ramPinGameOnly),
             safetyFloorPct = obj.optDouble("safetyFloorPct", default.safetyFloorPct.toDouble()).toFloat().coerceIn(5f, 95f),
             selectedTempSensorPath = obj.optString("selectedTempSensorPath", ""),
+            selectedCpuTempSensorPath = obj.optString("selectedCpuTempSensorPath", "").trim().takeIf { it.isNotEmpty() },
+            selectedGpuTempSensorPath = obj.optString("selectedGpuTempSensorPath", "").trim().takeIf { it.isNotEmpty() },
             modeOverride = enumOrDefault(obj.optString("modeOverride"), ModeOverride.AUTO),
             normalMode = obj.optJSONObject("normalMode")?.let { jsonToMode(it, default.normalMode) } ?: default.normalMode,
             gameMode = obj.optJSONObject("gameMode")?.let { jsonToMode(it, default.gameMode) } ?: default.gameMode,
@@ -938,7 +960,56 @@ class ConfigStorage(private val context: Context) {
             gameThreadController = parseGameThreadControllerConfig(gtcObj),
             perGameProfiles = parsePerGameProfiles(obj.optJSONObject("perGameProfiles")),
             autoTuneByPkg = parseAutoTuneMap(obj.optJSONObject("autoTuneByPkg")),
-            scoreWeights = parseScoreWeights(obj.optJSONObject("scoreWeights"))
+            scoreWeights = parseScoreWeights(obj.optJSONObject("scoreWeights")),
+            gameHud = parseGameHud(obj.optJSONObject("gameHud"))
+        )
+    }
+
+    private fun parseGameHud(o: JSONObject?): GameHudConfig {
+        val d = GameHudConfig()
+        if (o == null) return d
+        return GameHudConfig(
+            crosshairEnabled = o.optBoolean("crosshairEnabled", d.crosshairEnabled),
+            crosshairStyle = enumOrDefault(o.optString("crosshairStyle"), d.crosshairStyle),
+            crosshairColor = o.optInt("crosshairColor", d.crosshairColor),
+            crosshairSizeDp = o.optInt("crosshairSizeDp", d.crosshairSizeDp).coerceIn(6, 60),
+            crosshairThicknessDp = o.optInt("crosshairThicknessDp", d.crosshairThicknessDp).coerceIn(1, 6),
+            crosshairGapDp = o.optInt("crosshairGapDp", d.crosshairGapDp).coerceIn(0, 16),
+            crosshairOpacityPct = o.optInt("crosshairOpacityPct", d.crosshairOpacityPct).coerceIn(20, 100),
+            crosshairOutline = o.optBoolean("crosshairOutline", d.crosshairOutline),
+            crosshairOffsetXDp = o.optInt("crosshairOffsetXDp", d.crosshairOffsetXDp).coerceIn(-150, 150),
+            crosshairOffsetYDp = o.optInt("crosshairOffsetYDp", d.crosshairOffsetYDp).coerceIn(-150, 150),
+            crosshairGameOnly = o.optBoolean("crosshairGameOnly", d.crosshairGameOnly),
+            filterEnabled = o.optBoolean("filterEnabled", d.filterEnabled),
+            filterTintColor = o.optInt("filterTintColor", d.filterTintColor),
+            filterTintPct = o.optInt("filterTintPct", d.filterTintPct).coerceIn(0, 60),
+            filterWarmthPct = o.optInt("filterWarmthPct", d.filterWarmthPct).coerceIn(0, 100),
+            filterDimPct = o.optInt("filterDimPct", d.filterDimPct).coerceIn(0, 70),
+            filterGameOnly = o.optBoolean("filterGameOnly", d.filterGameOnly),
+            touchThrough = o.optBoolean("touchThrough", d.touchThrough),
+            quickPanelEnabled = o.optBoolean("quickPanelEnabled", d.quickPanelEnabled),
+            quickPanelRight = o.optBoolean("quickPanelRight", d.quickPanelRight),
+            quickPanelYPermille = o.optInt("quickPanelYPermille", d.quickPanelYPermille).coerceIn(0, 1000),
+            color = parseColorMatrix(o.optJSONObject("color"))
+        )
+    }
+
+    private fun parseColorMatrix(o: JSONObject?): com.example.model.ColorMatrixConfig {
+        val d = com.example.model.ColorMatrixConfig()
+        if (o == null) return d
+        return com.example.model.ColorMatrixConfig(
+            enabled = o.optBoolean("enabled", d.enabled),
+            gameOnly = o.optBoolean("gameOnly", d.gameOnly),
+            presetId = o.optString("presetId", d.presetId),
+            contrastPct = o.optInt("contrastPct", d.contrastPct).coerceIn(50, 200),
+            saturationPct = o.optInt("saturationPct", d.saturationPct).coerceIn(0, 250),
+            brightnessPct = o.optInt("brightnessPct", d.brightnessPct).coerceIn(-50, 50),
+            warmth = o.optInt("warmth", d.warmth).coerceIn(-100, 100),
+            redPct = o.optInt("redPct", d.redPct).coerceIn(50, 150),
+            greenPct = o.optInt("greenPct", d.greenPct).coerceIn(50, 150),
+            bluePct = o.optInt("bluePct", d.bluePct).coerceIn(50, 150),
+            method = o.optInt("method", d.method).coerceIn(1, 3),
+            warned = o.optBoolean("warned", d.warned)
         )
     }
 

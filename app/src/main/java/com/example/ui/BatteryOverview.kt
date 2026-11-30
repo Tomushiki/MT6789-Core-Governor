@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,9 +59,12 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.governor.BatteryEstimatorUiSnapshot
 import com.example.governor.BatteryHistoryMath
+import com.example.governor.BatteryLiveFormat
 import com.example.governor.BatteryHistoryPoint
 import com.example.governor.BatteryRange
 import com.example.governor.BatterySession
+import com.example.governor.BatteryWearMath
+import com.example.governor.WearDailyBucket
 import com.example.model.BatteryState
 import com.example.ui.components.EcuCard
 import com.example.ui.theme.LocalExtendedColors
@@ -77,18 +81,23 @@ fun BatteryOverview(
     batt: BatteryEstimatorUiSnapshot,
     history: List<BatteryHistoryPoint>,
     nowMs: Long,
+    wearBuckets: List<WearDailyBucket> = emptyList(),
+    telemetryFlow: kotlinx.coroutines.flow.StateFlow<com.example.model.TelemetryState>? = null,
     modifier: Modifier = Modifier
 ) {
     var range by remember { mutableStateOf(BatteryRange.H24) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BatteryHeroCard(batt)
+        BatteryHeroCard(batt, telemetryFlow)
         BatteryRangeChips(range) { range = it }
         val shown = remember(history, range, nowMs / 60_000L) { BatteryHistoryMath.window(history, nowMs, range) }
         BatteryLevelChartCard(shown, range)
         BatteryPowerChartCard(shown)
         BatteryComparisonCard(history, nowMs, range)
-        BatteryHealthCard(batt)
-        BatterySessionsCard(remember(history) { BatteryHistoryMath.sessions(history).asReversed() }, nowMs)
+        BatteryHealthCard(batt, wearBuckets, nowMs)
+        BatterySessionsCard(
+            remember(history, batt.combinedCapacityWh) { BatteryHistoryMath.sessions(history, batt.combinedCapacityWh).asReversed() },
+            nowMs
+        )
     }
 }
 
@@ -106,7 +115,10 @@ private fun levelColor(pct: Int, state: BatteryState): Color {
 }
 
 @Composable
-private fun BatteryHeroCard(batt: BatteryEstimatorUiSnapshot) {
+private fun BatteryHeroCard(
+    batt: BatteryEstimatorUiSnapshot,
+    telemetryFlow: kotlinx.coroutines.flow.StateFlow<com.example.model.TelemetryState>? = null
+) {
     val ext = LocalExtendedColors.current
     val pct = batt.batteryPct
     val accent = levelColor(pct, batt.batteryState)
@@ -174,9 +186,47 @@ private fun BatteryHeroCard(batt: BatteryEstimatorUiSnapshot) {
                     note = tempWord(batt.batteryTempC),
                     noteColor = if (batt.batteryTempC >= 42f) ext.throttle else if (batt.batteryTempC >= 38f) ext.warning else ext.optimal
                 )
+                if (telemetryFlow != null) {
+                    // v4.5.1: live current and voltage, in their own composable so only these two lines redraw each tick.
+                    BatteryLiveElectrics(telemetryFlow, batt.batteryVoltageMv)
+                }
             }
         }
     }
+}
+
+/** v4.5.1: live battery current (+ in while charging, - out while discharging) and voltage. */
+@Composable
+private fun BatteryLiveElectrics(
+    telemetryFlow: kotlinx.coroutines.flow.StateFlow<com.example.model.TelemetryState>,
+    fallbackVoltageMv: Float
+) {
+    val t by telemetryFlow.collectAsStateWithLifecycle()
+    val state = t.batteryState
+    val ext = LocalExtendedColors.current
+    val noteColor = when (state) {
+        BatteryState.CHARGING -> ext.optimal
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val note = when (state) {
+        BatteryState.CHARGING -> stringResource(R.string.bo_current_note_in)
+        BatteryState.DISCHARGING -> stringResource(R.string.bo_current_note_out)
+        else -> ""
+    }
+    val voltageMv = if (t.rawVoltageMv > 0f) t.rawVoltageMv else fallbackVoltageMv
+    Spacer(Modifier.height(6.dp))
+    MiniFact(
+        label = stringResource(R.string.bo_fact_current),
+        value = BatteryLiveFormat.currentText(t.rawCurrentMa, state),
+        note = note,
+        noteColor = noteColor
+    )
+    Spacer(Modifier.height(6.dp))
+    MiniFact(
+        label = stringResource(R.string.bo_fact_voltage),
+        value = BatteryLiveFormat.voltageText(voltageMv),
+        note = ""
+    )
 }
 
 @Composable
@@ -487,7 +537,11 @@ private fun BatteryStatTile(label: String, value: String, modifier: Modifier = M
 // ---------- 6. Health ----------
 
 @Composable
-private fun BatteryHealthCard(batt: BatteryEstimatorUiSnapshot) {
+private fun BatteryHealthCard(
+    batt: BatteryEstimatorUiSnapshot,
+    wearBuckets: List<WearDailyBucket> = emptyList(),
+    nowMs: Long = System.currentTimeMillis()
+) {
     val ext = LocalExtendedColors.current
     val soh = batt.sohPct
     val color = when {
@@ -537,6 +591,22 @@ private fun BatteryHealthCard(batt: BatteryEstimatorUiSnapshot) {
             style = MaterialTheme.typography.bodySmall,
             color = if (batt.confidencePct >= 50) MaterialTheme.colorScheme.onSurfaceVariant else ext.warning
         )
+        val wearNowMs = maxOf(System.currentTimeMillis(), nowMs)
+        val wearSummary = remember(wearBuckets, wearNowMs / 60_000L, batt.sohPct) {
+            BatteryWearMath.buildReport(wearBuckets, windowDays = 7, nowMs = wearNowMs, currentSohPct = batt.sohPct)
+        }
+        if (!wearSummary.collecting) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(
+                    R.string.bw_overview_summary_line,
+                    String.format(Locale.US, "%.2f", wearSummary.monthlyWearPct),
+                    wearSummary.grade.name
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 
@@ -646,10 +716,52 @@ private fun SessionRow(s: BatterySession, nowMs: Long) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        // v4.5.0: more detail per session: energy moved, temperature, estimated wear and its main cause.
+        Text(
+            buildString {
+                append(stringResource(R.string.bo_session_energy, s.whMoved))
+                if (s.avgTempC > 0f) {
+                    append(" · ")
+                    append(stringResource(R.string.bo_session_temp, s.avgTempC, s.peakTempC))
+                }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            buildString {
+                append(stringResource(R.string.bo_session_wear, wearText(s.wearPct)))
+                s.topWearCause?.let { c ->
+                    append(" · ")
+                    append(stringResource(R.string.bo_session_wear_cause, stringResource(wearCauseLabel(c))))
+                }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (s.topWearCause != null) ext.warning else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
 // ---------- helpers ----------
+
+private fun wearText(pct: Float): String = when {
+    pct <= 0f -> "0%"
+    pct < 0.0001f -> "<0.0001%"
+    pct < 0.01f -> "%.4f%%".format(Locale.US, pct)
+    else -> "%.3f%%".format(Locale.US, pct)
+}
+
+private fun wearCauseLabel(c: com.example.governor.WearCause): Int = when (c) {
+    com.example.governor.WearCause.BASELINE -> R.string.bo_wear_cause_baseline
+    com.example.governor.WearCause.HEAT -> R.string.bo_wear_cause_heat
+    com.example.governor.WearCause.HIGH_SOC -> R.string.bo_wear_cause_high_soc
+    com.example.governor.WearCause.LOW_SOC -> R.string.bo_wear_cause_low_soc
+    com.example.governor.WearCause.FAST_CHARGE -> R.string.bo_wear_cause_fast_charge
+    com.example.governor.WearCause.HOT_CHARGE -> R.string.bo_wear_cause_hot_charge
+    com.example.governor.WearCause.COLD_CHARGE -> R.string.bo_wear_cause_cold_charge
+    com.example.governor.WearCause.HEAVY_DRAW -> R.string.bo_wear_cause_heavy_draw
+    com.example.governor.WearCause.DEEP_CYCLES -> R.string.bo_wear_cause_deep
+}
 
 internal fun formatMinutes(totalMin: Int): String {
     val h = totalMin / 60

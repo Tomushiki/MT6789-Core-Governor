@@ -46,6 +46,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -189,6 +190,39 @@ fun LogScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Log + OPPs fused into one tab: a two-way switch on top, only the chosen page fills the screen. */
+@Composable
+fun LogOpsScreen(
+    logs: List<LogEntry>,
+    onClearLogs: () -> Unit,
+    oppsContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showOpps by rememberSaveable { mutableStateOf(false) }
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = !showOpps,
+                onClick = { showOpps = false },
+                label = { Text(stringResource(R.string.log_sub_log)) },
+                modifier = Modifier.weight(1f).testTag("log_sub_log")
+            )
+            FilterChip(
+                selected = showOpps,
+                onClick = { showOpps = true },
+                label = { Text(stringResource(R.string.log_sub_opps)) },
+                modifier = Modifier.weight(1f).testTag("log_sub_opps")
+            )
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (showOpps) oppsContent() else LogScreen(logs = logs, onClearLogs = onClearLogs)
         }
     }
 }

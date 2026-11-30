@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.governor.GameThreadInspectionResult
 import com.example.governor.SensorPinner
+import com.example.governor.ThermalSensorSelector
 import com.example.model.FreqRange
 import com.example.model.GovernorConfig
 import com.example.model.overlayCompactScaleFor
@@ -185,6 +188,9 @@ fun TuningScreen(
     onUpdateOverlayPosition: (Int?, Int?, Boolean, Boolean) -> Unit,
     onUpdateOverlayStyle: (OverlayStyle, Boolean, Int?, Int?, Int?, Int?, Boolean) -> Unit,
     onSetOverlayTextScale: (OverlayStyle, Int) -> Unit,
+    onSetOverlayShowCpuGpuTemps: (Boolean) -> Unit = {},
+    onSelectCpuTempSensor: (String?) -> Unit = {},
+    onSelectGpuTempSensor: (String?) -> Unit = {},
     onUpdateRamPin: (Boolean?, Boolean?) -> Unit,
     onUpdateClusterRange: (GovernorMode, Int, FreqRange) -> Unit,
     onUpdateGpuRange: (GovernorMode, FreqRange) -> Unit,
@@ -868,6 +874,46 @@ fun TuningScreen(
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = stringResource(R.string.tuning_overlay_cpu_gpu_temps),
+                            explanation = stringResource(R.string.tuning_overlay_cpu_gpu_temps_desc),
+                            checked = config.overlayShowCpuGpuTemps,
+                            onCheckedChange = onSetOverlayShowCpuGpuTemps,
+                            enabled = config.overlayEnabled,
+                            testTag = "overlay_show_cpu_gpu_temps_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val autoCpuSensor = remember(hardwareSpec.thermalSensors) {
+                            ThermalSensorSelector.selectCpuSensor(hardwareSpec.thermalSensors, null)
+                        }
+                        val autoGpuPick = remember(hardwareSpec.thermalSensors) {
+                            ThermalSensorSelector.selectGpuSensor(hardwareSpec.thermalSensors, null)
+                        }
+                        OverlayTempSensorDropdown(
+                            title = stringResource(R.string.tuning_overlay_cpu_sensor),
+                            sensors = hardwareSpec.thermalSensors,
+                            selectedPath = config.selectedCpuTempSensorPath,
+                            autoSensor = autoCpuSensor,
+                            autoIsSocFallback = false,
+                            enabled = config.overlayEnabled && config.overlayShowCpuGpuTemps,
+                            testTag = "overlay_cpu_sensor_dropdown",
+                            onSelect = onSelectCpuTempSensor
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OverlayTempSensorDropdown(
+                            title = stringResource(R.string.tuning_overlay_gpu_sensor),
+                            sensors = hardwareSpec.thermalSensors,
+                            selectedPath = config.selectedGpuTempSensorPath,
+                            autoSensor = autoGpuPick.sensor,
+                            autoIsSocFallback = autoGpuPick.isSocFallback,
+                            enabled = config.overlayEnabled && config.overlayShowCpuGpuTemps,
+                            testTag = "overlay_gpu_sensor_dropdown",
+                            onSelect = onSelectGpuTempSensor
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         SettingSliderRow(
                             title = stringResource(R.string.tuning_overlay_opacity),
                             valueText = "${config.overlayOpacityPct}%",
@@ -916,13 +962,20 @@ fun TuningScreen(
                             tuningInfo.clusterCount,
                             tuningInfo.clusterCpuCount,
                             hardwareSpec.cpuPolicies.size,
-                            hardwareSpec.cpuPolicies.sumOf { it.relatedCpus.size }
+                            hardwareSpec.cpuPolicies.sumOf { it.relatedCpus.size },
+                            config.overlayShowCpuGpuTemps
                         ) {
-                            when {
-                                tuningInfo.clusterCount > 0 -> 3 + tuningInfo.clusterCount + tuningInfo.clusterCpuCount
-                                hardwareSpec.cpuPolicies.isNotEmpty() -> 3 + hardwareSpec.cpuPolicies.sumOf { 1 + it.relatedCpus.size }
-                                else -> OverlaySizing.DEFAULT_DETAILED_ROW_COUNT
+                            val clusters = when {
+                                tuningInfo.clusterCount > 0 -> tuningInfo.clusterCount
+                                hardwareSpec.cpuPolicies.isNotEmpty() -> hardwareSpec.cpuPolicies.size
+                                else -> 0
                             }
+                            val cores = when {
+                                tuningInfo.clusterCount > 0 -> tuningInfo.clusterCpuCount
+                                hardwareSpec.cpuPolicies.isNotEmpty() -> hardwareSpec.cpuPolicies.sumOf { it.relatedCpus.size }
+                                else -> 0
+                            }
+                            OverlaySizing.detailedRowCount(clusters, cores, config.overlayShowCpuGpuTemps)
                         }
                         val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                         val scaleOrientLabel = stringResource(
@@ -1274,13 +1327,15 @@ private fun OverlayStyleControls(
         }
     )
     val textScalePct = config.overlayTextScaleFor(style)
-    val maxScalePct = remember(screenW, screenH, density, style, detailedRowCount, strings, textScalePct) {
+    val showCpuGpuTemps = config.overlayShowCpuGpuTemps
+    val maxScalePct = remember(screenW, screenH, density, style, detailedRowCount, strings, textScalePct, showCpuGpuTemps) {
         val (natW, natH) = OverlaySizing.measureNaturalSizeAtScaleOne(
             density,
             style,
             detailedRowCount,
             strings = strings,
-            textScalePct = textScalePct
+            textScalePct = textScalePct,
+            showCpuGpuTemps = showCpuGpuTemps
         )
         OverlaySizing.maxScalePct(screenW, screenH, style, natW, natH)
     }
@@ -1647,3 +1702,84 @@ private fun NudgeButton(
     }
 }
 
+@Composable
+private fun OverlayTempSensorDropdown(
+    title: String,
+    sensors: List<com.example.model.ThermalSensorSpec>,
+    selectedPath: String?,
+    autoSensor: com.example.model.ThermalSensorSpec?,
+    autoIsSocFallback: Boolean,
+    enabled: Boolean,
+    testTag: String,
+    onSelect: (String?) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val explicit = remember(sensors, selectedPath) {
+        selectedPath?.let { p -> sensors.firstOrNull { it.path == p } }
+    }
+    val buttonText = if (explicit != null) {
+        "${explicit.label} (${String.format(Locale.US, "%.1f", explicit.initialTempC)} °C)"
+    } else if (autoSensor != null) {
+        if (autoIsSocFallback) {
+            stringResource(R.string.tuning_overlay_sensor_auto_soc, autoSensor.label, String.format(Locale.US, "%.1f", autoSensor.initialTempC))
+        } else {
+            stringResource(R.string.tuning_overlay_sensor_auto_val, autoSensor.label, String.format(Locale.US, "%.1f", autoSensor.initialTempC))
+        }
+    } else {
+        stringResource(R.string.tuning_overlay_sensor_auto_none)
+    }
+
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(testTag)
+        ) {
+            Text(text = buttonText, maxLines = 1)
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = {
+                    val autoLabel = if (autoSensor != null) {
+                        stringResource(R.string.tuning_overlay_sensor_auto_val, autoSensor.label, String.format(Locale.US, "%.1f", autoSensor.initialTempC))
+                    } else {
+                        stringResource(R.string.common_auto)
+                    }
+                    Text(autoLabel)
+                },
+                onClick = {
+                    onSelect(null)
+                    expanded = false
+                }
+            )
+            sensors.forEach { sensor ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                R.string.thermal_sensor_item,
+                                sensor.label,
+                                String.format(Locale.US, "%.1f", sensor.initialTempC)
+                            )
+                        )
+                    },
+                    onClick = {
+                        onSelect(sensor.path)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}

@@ -140,9 +140,18 @@ class RootShell {
     /**
      * Reads multiple sysfs/proc files in a single `su` shell round-trip using unique delimiters.
      */
-    suspend fun readFilesBatch(paths: List<String>): Map<String, String> {
-        if (paths.isEmpty()) return emptyMap()
-        val useBuiltin = resolveReadMode()
+    /** v5.0.1: the command text for one list of paths, built once and reused (the control loop asks every tick). */
+    private class BatchPlan(val command: String, val beginPrefix: String, val endPrefix: String)
+
+    private val batchPlans = java.util.concurrent.ConcurrentHashMap<Pair<Boolean, List<String>>, BatchPlan>()
+
+    private companion object {
+        const val PROC_STAT_PATH = "/proc/stat"
+    }
+
+    private fun batchPlanFor(paths: List<String>, useBuiltin: Boolean): BatchPlan {
+        val key = Pair(useBuiltin, paths)
+        batchPlans[key]?.let { return it }
         val token = UUID.randomUUID().toString().replace("-", "").take(12)
         val beginPrefix = "__CGB_${token}_"
         val endPrefix = "__CGE_${token}_"
@@ -150,41 +159,33 @@ class RootShell {
         paths.forEachIndexed { idx, path ->
             val qPath = shellQuote(path)
             sb.append("echo '${beginPrefix}${idx}'; ")
-            if (useBuiltin) {
+            if (useBuiltin && path == PROC_STAT_PATH) {
+                // v5.0.2: only the per-CPU lines are used; stop at "intr" so the long interrupt lines are never read or sent.
+                sb.append("{ while IFS= read -r l; do case \"\$l\" in cpu*) echo \"\$l\";; *) break;; esac; done < $qPath; } 2>/dev/null; ")
+            } else if (useBuiltin) {
                 sb.append("{ while IFS= read -r l || [ -n \"\$l\" ]; do echo \"\$l\"; done < $qPath; } 2>/dev/null; ")
             } else {
                 sb.append("cat $qPath 2>/dev/null; ")
             }
             sb.append("echo ''; echo '${endPrefix}${idx}'; ")
         }
-        val res = exec(sb.toString())
+        val plan = BatchPlan(sb.toString(), beginPrefix, endPrefix)
+        // Path lists only change with settings (overlay detail, slow battery reads); a handful at most.
+        if (batchPlans.size >= 32) batchPlans.clear()
+        batchPlans[Pair(useBuiltin, paths.toList())] = plan
+        return plan
+    }
+
+    suspend fun readFilesBatch(paths: List<String>): Map<String, String> {
+        if (paths.isEmpty()) return emptyMap()
+        val useBuiltin = resolveReadMode()
+        val plan = batchPlanFor(paths, useBuiltin)
+        val beginPrefix = plan.beginPrefix
+        val endPrefix = plan.endPrefix
+        val res = exec(plan.command)
         if (!res.isSuccess && res.stdout.isEmpty()) return emptyMap()
 
-        val map = LinkedHashMap<String, String>(paths.size)
-        val lines = res.stdout.lines()
-        var currentIdx = -1
-        val buffer = StringBuilder()
-
-        for (line in lines) {
-            when {
-                line.startsWith(beginPrefix) -> {
-                    currentIdx = line.removePrefix(beginPrefix).trim().toIntOrNull() ?: -1
-                    buffer.clear()
-                }
-                line.startsWith(endPrefix) -> {
-                    if (currentIdx in paths.indices) {
-                        map[paths[currentIdx]] = buffer.toString().trim()
-                    }
-                    currentIdx = -1
-                    buffer.clear()
-                }
-                currentIdx >= 0 -> {
-                    if (buffer.isNotEmpty()) buffer.append('\n')
-                    buffer.append(line)
-                }
-            }
-        }
-        return map
+        return parseBatchOutput(res.stdout, paths, beginPrefix, endPrefix)
     }
 
     private suspend fun resolveReadMode(): Boolean {
@@ -312,10 +313,14 @@ class RootShell {
         }
     }
 
+    private val markerBase = "__CG_END_${UUID.randomUUID().toString().replace("-", "").take(12)}_"
+    private var markerSeq = 0L
+
     private fun execLocked(command: String): ShellResult {
         val w = writer ?: return ShellResult(-1, "", "Shell writer closed")
         val r = reader ?: return ShellResult(-1, "", "Shell reader closed")
-        val marker = "__CG_END_${UUID.randomUUID().toString().replace("-", "").take(12)}__:"
+        // v5.0.1: one random base per shell plus a counter, instead of a new random UUID for every command.
+        val marker = "${markerBase}${markerSeq++}__:"
         return try {
             w.write(command)
             w.newLine()
@@ -381,4 +386,64 @@ class RootShell {
     private fun shellQuote(raw: String): String {
         return "'" + raw.replace("'", "'\"'\"'") + "'"
     }
+}
+
+/**
+ * v5.0.1: splits the output of one batched read into path -> text without building a list of lines and a
+ * second buffer for every file (the control loop does this every tick). Same result as [parseBatchOutputByLines].
+ */
+internal fun parseBatchOutput(stdout: String, paths: List<String>, beginPrefix: String, endPrefix: String): Map<String, String> {
+    // Carriage returns would be treated as line breaks by lines(); keep that exact behaviour on the slow path.
+    if (stdout.indexOf('\r') >= 0) return parseBatchOutputByLines(stdout, paths, beginPrefix, endPrefix)
+    val map = LinkedHashMap<String, String>(paths.size)
+    val n = stdout.length
+    var pos = 0
+    var currentIdx = -1
+    var valueStart = 0
+    while (pos <= n) {
+        var eol = stdout.indexOf('\n', pos)
+        if (eol < 0) eol = n
+        if (stdout.startsWith(beginPrefix, pos)) {
+            currentIdx = stdout.substring(pos + beginPrefix.length, eol).trim().toIntOrNull() ?: -1
+            valueStart = minOf(eol + 1, n)
+        } else if (stdout.startsWith(endPrefix, pos)) {
+            if (currentIdx in paths.indices) {
+                // The value ends before the line break that precedes this end line.
+                val end = pos - 1
+                map[paths[currentIdx]] = if (end > valueStart) stdout.substring(valueStart, end).trim() else ""
+            }
+            currentIdx = -1
+        }
+        pos = eol + 1
+    }
+    return map
+}
+
+/** The original line-by-line parser, kept as the reference and as the fallback for output with carriage returns. */
+internal fun parseBatchOutputByLines(stdout: String, paths: List<String>, beginPrefix: String, endPrefix: String): Map<String, String> {
+        val map = LinkedHashMap<String, String>(paths.size)
+        val lines = stdout.lines()
+        var currentIdx = -1
+        val buffer = StringBuilder()
+
+        for (line in lines) {
+            when {
+                line.startsWith(beginPrefix) -> {
+                    currentIdx = line.removePrefix(beginPrefix).trim().toIntOrNull() ?: -1
+                    buffer.clear()
+                }
+                line.startsWith(endPrefix) -> {
+                    if (currentIdx in paths.indices) {
+                        map[paths[currentIdx]] = buffer.toString().trim()
+                    }
+                    currentIdx = -1
+                    buffer.clear()
+                }
+                currentIdx >= 0 -> {
+                    if (buffer.isNotEmpty()) buffer.append('\n')
+                    buffer.append(line)
+                }
+            }
+        }
+        return map
 }

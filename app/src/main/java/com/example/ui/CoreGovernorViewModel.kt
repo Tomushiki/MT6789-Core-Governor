@@ -27,6 +27,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import android.content.Context
 import com.example.governor.CulpritTracker
+import com.example.governor.MemSnapshot
+import com.example.governor.MemoryTuning
+import com.example.governor.SwapPriorityMode
+import com.example.service.MemoryStore
+import com.example.root.ShellResult
 import com.example.governor.ProcRow
 import com.example.governor.ProcessMonitor
 import com.example.governor.ProtectedPackages
@@ -121,6 +126,8 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     val batterySnapshot: StateFlow<BatteryEstimatorUiSnapshot> = engine.batteryEstimator.snapshot
     val batteryHistory: StateFlow<List<com.example.governor.BatteryHistoryPoint>> = engine.batteryHistory.history
     fun clearBatteryHistory() = engine.batteryHistory.clear()
+    val batteryWearBuckets: StateFlow<List<com.example.governor.WearDailyBucket>> = engine.batteryWear.buckets
+    fun clearBatteryWear() = engine.batteryWear.clear()
     val stutterHunterStatus: StateFlow<com.example.governor.StutterHunterStatus> =
         com.example.governor.StutterHunterRunner.status
 
@@ -411,6 +418,19 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { cfg -> cfg.withOverlayTextScaleFor(style, pct) }
     }
 
+    /** v4.4.0: toggle CPU and GPU (or SoC fallback) temperatures across all three overlay styles. */
+    fun setOverlayShowCpuGpuTemps(show: Boolean) {
+        engine.updateConfig { cfg -> cfg.copy(overlayShowCpuGpuTemps = show) }
+    }
+
+    fun selectCpuTempSensor(path: String?) {
+        engine.updateConfig { cfg -> cfg.copy(selectedCpuTempSensorPath = path?.trim()?.takeIf { it.isNotEmpty() }) }
+    }
+
+    fun selectGpuTempSensor(path: String?) {
+        engine.updateConfig { cfg -> cfg.copy(selectedGpuTempSensorPath = path?.trim()?.takeIf { it.isNotEmpty() }) }
+    }
+
     fun updateSensorPin(
         enabled: Boolean? = null,
         rate: SensorPinner.Rate? = null,
@@ -586,6 +606,11 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { cfg ->
             cfg.copy(powerThrottle = cfg.powerThrottle.copy(smoothPowerLimit = enabled))
         }
+    }
+
+    /** v4.7.0 Game HUD (crosshair and screen filter). Applies live; not a tuning change, so no session marker. */
+    fun updateGameHud(transform: (com.example.model.GameHudConfig) -> com.example.model.GameHudConfig) {
+        engine.updateConfig(markMidSession = false) { it.copy(gameHud = transform(it.gameHud)) }
     }
 
     fun updateAfterburn(
@@ -839,6 +864,16 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     fun smartSetControl(pkg: String, c: com.example.governor.AppControl, o: com.example.governor.AppOverride) =
         engine.appDemand.setControl(pkg, c, o)
     fun smartResetApp(pkg: String) = engine.appDemand.resetApp(pkg)
+
+    // v4.6.0 App Control tab
+    val appControlSettings = engine.appControl.settings
+    val appControlStatus = engine.appControl.status
+    fun appControlSetEnabled(on: Boolean) = engine.appControl.update { it.copy(enabled = on) }
+    fun appControlUpdate(t: (com.example.governor.AppControlSettings) -> com.example.governor.AppControlSettings) =
+        engine.appControl.update(t)
+    fun appControlSetRule(pkg: String, rule: com.example.governor.AppRule?) = engine.appControl.update { s ->
+        if (rule == null) s.copy(rules = s.rules - pkg) else s.copy(rules = s.rules + (pkg to rule.copy(pkg = pkg)))
+    }
     fun setAdaptiveRefresh(on: Boolean) = engine.updateConfig { it.copy(adaptiveRefreshEnabled = on) }
     fun setAdaptiveHz(idle: Int? = null, active: Int? = null, delayMs: Int? = null) = engine.updateConfig {
         it.copy(
@@ -1115,6 +1150,81 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     private fun protectedPackages(): Set<String> = ProtectedPackages.resolve(getApplication())
 
     /** Stops an app with root. Only real, unprotected, non-foreground packages are allowed. */
+    // ---- Memory tab (v4.6.2) ----
+    private val _memSnapshot = MutableStateFlow<MemSnapshot?>(null)
+    val memSnapshot: StateFlow<MemSnapshot?> = _memSnapshot.asStateFlow()
+    private val _memBusy = MutableStateFlow(false)
+    val memBusy: StateFlow<Boolean> = _memBusy.asStateFlow()
+    private val _memNote = MutableStateFlow<String?>(null)
+    val memNote: StateFlow<String?> = _memNote.asStateFlow()
+
+    private val _swapMode = MutableStateFlow(MemoryStore.mode(application))
+    private val _bootApply = MutableStateFlow(MemoryStore.applyOnBoot(application))
+    val bootApply: StateFlow<Boolean> = _bootApply.asStateFlow()
+    fun setBootApply(v: Boolean) { MemoryStore.setApplyOnBoot(getApplication(), v); _bootApply.value = v }
+    val swapMode: StateFlow<SwapPriorityMode> = _swapMode.asStateFlow()
+
+    fun dismissMemNote() { _memNote.value = null }
+
+    fun refreshMemory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = engine.rootShell.exec(MemoryTuning.READ_SCRIPT)
+            if (r.stdout.isNotBlank()) _memSnapshot.value = MemoryTuning.parse(r.stdout)
+        }
+    }
+
+    /** Runs on its own `su` process so a long dd never holds the shared governor shell. */
+    private fun runOneShotRoot(script: String): ShellResult = try {
+        val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        ShellResult(p.waitFor(), out.trim())
+    } catch (t: Throwable) {
+        ShellResult(-1, "", t.message ?: "su failed")
+    }
+
+    private fun applyMemory(label: String, script: String?, onOk: () -> Unit = {}) {
+        if (_memBusy.value) return
+        if (script == null) {
+            _memNote.value = lctx().getString(R.string.mem_note_bad_input, label)
+            return
+        }
+        _memBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = runOneShotRoot(script)
+            val ok = r.exitCode == 0
+            if (ok) onOk()
+            _memNote.value = if (ok) {
+                lctx().getString(R.string.mem_note_applied, label)
+            } else {
+                lctx().getString(R.string.mem_note_failed, label, r.exitCode)
+            }
+            engine.log(if (ok) LogLevel.INFO else LogLevel.WARN, "Memory", "$label: exit ${r.exitCode} ${r.stdout.take(120)}")
+            val rr = engine.rootShell.exec(MemoryTuning.READ_SCRIPT)
+            if (rr.stdout.isNotBlank()) _memSnapshot.value = MemoryTuning.parse(rr.stdout)
+            _memBusy.value = false
+        }
+    }
+
+    fun applyZram(sizeMb: Int, alg: String) =
+        applyMemory("ZRAM", MemoryTuning.zramScript(sizeMb, alg, _swapMode.value.zramPrio)) {
+            MemoryStore.saveZram(getApplication(), sizeMb, alg)
+        }
+    fun applySwapFile(path: String, sizeMb: Int) =
+        applyMemory("Swap file", MemoryTuning.swapFileScript(path, sizeMb, _swapMode.value.filePrio)) {
+            MemoryStore.saveSwapFile(getApplication(), path, sizeMb)
+        }
+    fun applySwapPriority(mode: SwapPriorityMode) {
+        _swapMode.value = mode
+        val snap = _memSnapshot.value
+        applyMemory("Swap priority", MemoryTuning.priorityScript(mode, (snap?.zramDiskBytes ?: 0L) > 0L, snap?.swapFilePath)) {
+            MemoryStore.saveMode(getApplication(), mode)
+        }
+    }
+    fun applyVm(swappiness: Int, vfs: Int, minFreeKb: Int, dirty: Int, dirtyBg: Int) =
+        applyMemory("VM tunables", MemoryTuning.vmScript(swappiness, vfs, minFreeKb, dirty, dirtyBg)) {
+            MemoryStore.saveVm(getApplication(), intArrayOf(swappiness, vfs, minFreeKb, dirty, dirtyBg))
+        }
+
     fun killApp(row: ProcRow) {
         if (!row.killable) return
         viewModelScope.launch(Dispatchers.IO) {

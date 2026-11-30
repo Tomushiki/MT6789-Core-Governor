@@ -33,6 +33,10 @@ class ForegroundDetector(
     private var lastKnownPackage: String = ""
     private var lastRootFallbackCheckMs: Long = 0L
     private var lastUsageQueryEndMs: Long = 0L
+
+    private companion object {
+        const val USAGE_QUERY_MIN_GAP_MS = 250L
+    }
     @Volatile private var cachedUsagePermission: Boolean? = null
     @Volatile private var lastUsagePermissionCheckRt: Long = 0L
 
@@ -65,6 +69,13 @@ class ForegroundDetector(
 
     suspend fun detectForegroundPackage(nowMs: Long): String {
         val usagePermitted = hasUsageStatsPermission()
+        // v5.0.2: a usage-stats query is a binder call; at most one every USAGE_QUERY_MIN_GAP_MS is plenty for
+        // catching an app switch, so faster control ticks reuse the last answer.
+        if (usagePermitted && lastKnownPackage.isNotBlank() &&
+            lastUsageQueryEndMs > 0L && nowMs >= lastUsageQueryEndMs && nowMs - lastUsageQueryEndMs < USAGE_QUERY_MIN_GAP_MS
+        ) {
+            return lastKnownPackage
+        }
         if (usagePermitted) {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             if (usm != null) {

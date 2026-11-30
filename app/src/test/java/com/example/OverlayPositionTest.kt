@@ -50,6 +50,9 @@ import com.example.model.PowerThrottleConfig
 import com.example.service.OverlaySizing
 import com.example.service.OverlayStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OverlayPositionTest {
@@ -239,6 +242,35 @@ class OverlayPositionTest {
             assertEquals(40 to 60, r.overlayPosPm(true))
         }
     }
+
+    @Test
+    fun cpuGpuTempRowsAndFormatting_preserveLegacySizingWhenOff() {
+        assertEquals(13, OverlaySizing.defaultDetailedRowCount(false))
+        assertEquals(15, OverlaySizing.defaultDetailedRowCount(true))
+        assertEquals(14, OverlaySizing.detailedRowCount(3, 8, false))
+        assertEquals(16, OverlaySizing.detailedRowCount(3, 8, true))
+        assertEquals("47°", OverlaySizing.formatTempDeg(47.4f))
+        assertEquals("0°", OverlaySizing.formatTempDeg(0f))
+        assertEquals("--", OverlaySizing.formatTempDeg(-1f))
+        assertEquals("--", OverlaySizing.formatTempDeg(Float.NaN))
+
+        for (style in OverlayStyle.entries) {
+            val (wDefault, hDefault) = OverlaySizing.measureNaturalSizeAtScaleOne(2.75f, style)
+            val (wOff, hOff) = OverlaySizing.measureNaturalSizeAtScaleOne(
+                2.75f, style, showCpuGpuTemps = false
+            )
+            assertEquals(wDefault, wOff, 0.001f)
+            assertEquals(hDefault, hOff, 0.001f)
+        }
+
+        val (_, hDetailedOff) = OverlaySizing.measureNaturalSizeAtScaleOne(
+            2.75f, OverlayStyle.DETAILED, showCpuGpuTemps = false
+        )
+        val (_, hDetailedOn) = OverlaySizing.measureNaturalSizeAtScaleOne(
+            2.75f, OverlayStyle.DETAILED, showCpuGpuTemps = true
+        )
+        assertTrue(hDetailedOn > hDetailedOff)
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -416,6 +448,32 @@ class OverlayConfigStorageTest {
         assertEquals(true, PowerThrottleConfig().smoothPowerLimit)
         withFile("""{"powerThrottle": {"enabled": true, "limitWatts": 5.0}}""") { c ->
             assertEquals(false, c.powerThrottle.smoothPowerLimit)
+        }
+    }
+
+    @Test
+    fun cpuGpuTempSettings_roundTripAndOldConfigsUseDefaults() {
+        withFile("{\"overlayEnabled\": true}") { c ->
+            assertTrue(c.overlayShowCpuGpuTemps)
+            assertNull(c.selectedCpuTempSensorPath)
+            assertNull(c.selectedGpuTempSensorPath)
+        }
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val f = File(ctx.filesDir, "core_governor_config.json")
+        try {
+            val storage = ConfigStorage(ctx)
+            val cfg = GovernorConfig(
+                overlayShowCpuGpuTemps = false,
+                selectedCpuTempSensorPath = "/sys/class/thermal/thermal_zone2/temp",
+                selectedGpuTempSensorPath = "/sys/class/thermal/thermal_zone5/temp"
+            )
+            storage.saveConfig(cfg)
+            val loaded = storage.loadConfig()
+            assertFalse(loaded.overlayShowCpuGpuTemps)
+            assertEquals("/sys/class/thermal/thermal_zone2/temp", loaded.selectedCpuTempSensorPath)
+            assertEquals("/sys/class/thermal/thermal_zone5/temp", loaded.selectedGpuTempSensorPath)
+        } finally {
+            f.delete()
         }
     }
 }

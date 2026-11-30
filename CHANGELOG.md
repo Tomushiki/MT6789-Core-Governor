@@ -6,6 +6,226 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.0.4] - 2026-11-30
+
+### Fixed
+- Overlay could vanish and come back on its own: when the system refused to add the overlay window, the failure was swallowed and nothing retried. It is now logged (Log tab, tag Overlay) and retried automatically at 0.5 s, 1 s, 2 s, 4 s, then every 5 s until it shows again.
+
+### Changed
+- Version 5.0.4 (versionCode 96).
+
+## [5.0.3] - 2026-11-30
+
+R8 release build. No behaviour changes.
+
+### Changed (smaller APK, less memory, faster start)
+- **The release build now runs R8** (code shrinking and optimization) **and resource shrinking.** Before, nothing was removed: the whole Material icon library (thousands of icons, about 57 used) and every unused library class went into the APK and were loaded as dex code. Now only what the app can reach is kept, and the remaining code is optimized.
+- **Renaming is off on purpose (`-dontobfuscate`).** Settings, history and session files store enum names, and the app looks classes up by name, so every name stays exactly as before. Your saved settings and data are read the same way as in 5.0.2.
+- **The three root helpers are kept explicitly** (fast writer, LMKD helper, FPS helper). They are started by class name from a root shell, so nothing in the app calls them and R8 would have removed them. A new unit test (`HelperEntryPointsTest`) checks the keep rules, the class names and the static `main` methods stay in step.
+- **Safety switch:** add `noR8=true` to `gradle.properties` (or build with `-PnoR8=true`) to build without R8 and resource shrinking, exactly like 5.0.2.
+- Version 5.0.3 (versionCode 95).
+
+## [5.0.2] - 2026-11-30
+
+Efficiency release. No behaviour changes; the same readings, the same decisions, less work per tick.
+
+### Changed (less CPU and memory)
+- **The control tick's file list is built once.** The list of about two dozen sysfs files (four per CPU policy, GPU, GED, temperatures, battery) was rebuilt on every tick. It is now kept and rebuilt only when the hardware, a picked sensor, the GED lock, the overlay detail switch or the 10-minute slow battery read changes.
+- **`/proc/stat` is no longer read in full.** Only the per-CPU lines are used, so the root read now stops at the first line that is not a CPU line and the long interrupt lines are never read, sent or scanned.
+- **Fewer app-switch checks.** The usage-stats query (a system call) ran on every control tick. It now runs at most once every 250 ms and reuses the last answer in between, so an app switch is still seen within 250 ms.
+- **The live-watts sampler sleeps while the overlay is off.** It used to wake 2.5 times a second doing nothing; it now waits until the overlay is switched on (checked at least every 5 s).
+
+### Fixed (Preferred and Favorite apps never froze)
+- **A Preferred or Favorite app set to Freeze is now really frozen in the background.** The 5.0.1 Freeze option for priority apps never took effect: the App Control pass skips every "protected" package before it decides what to freeze, and the protected list included all Preferred and Favorite apps (added in 4.6.0 so the Stutter Hunter would not stop them). The freeze check now skips only what is protected by what it is (this app, the launcher, the keyboard, the default dialer) and the never-freeze-while-the-screen-is-on system list. The Stutter Hunter, Charge Guard and the memory guard still protect priority apps as before. The kill rank, Doze whitelist and background rights of priority apps are unchanged.
+
+### Removed
+- Unused 1024x1024 JPG launcher image (516 KB), its unused `ic_launcher_foreground.xml`, and a stray `kotlin-0.0.1.tar.gz` that was sitting in the source folder. The app icon is unchanged (it uses the phoenix drawables).
+- Version 5.0.2 (versionCode 94).
+
+## [5.0.1] - 2026-11-30
+
+### Added
+- **Freeze for Preferred and Favorite apps.** On the App Control tab a Preferred or Favorite app can now be set to **Freeze** (or Keep). It keeps everything priority gives it (Doze whitelist, background rights, low kill rank, never stopped or held by the memory guard) and is also frozen in the background with no CPU, with the same wake-up thaw slots as any frozen app. System-critical and protected packages are still never frozen. **Stop** is not offered for priority apps; a priority app that had Stop saved becomes Keep.
+- Note: a priority app that was set to Freeze before it was promoted kept that hidden setting, and now starts freezing. Check Favorites you did not mean to freeze.
+
+### Fixed (System UI battery % freezing)
+- **Waking the screen no longer waits behind a running App Control pass.** The thaw queued at screen-on had to wait for the whole pass (process scan, alarm dump, and about six root commands per priority app every 10 minutes), which could take seconds. A frozen app that System UI, the lock screen or the launcher calls into then stalled them, and the battery % stopped updating until the thaw ran. A pass now notices the screen came on and stops at its next step, so the thaw goes first.
+- **Nothing is frozen or stopped on the way into a wake.** The pass re-checks the screen just before it freezes or stops anything, so a freeze decided while the screen was off cannot land after you have woken the phone.
+- **Longer never-freeze list while the screen is on:** Google app (At a Glance), Android System Intelligence, Device Health Services, Google/Android WebView, launchers, Wellbeing, file picker, package installer, carrier config and setup wizard, next to the System UI, Settings, Play services and OEM packages already on it.
+- **Log lines** `Froze <app>` and `Thawed <app>` (only when the state changes), so the next time it happens the log shows what was frozen at that moment.
+
+### Changed (less CPU)
+- **Root reads reuse their command.** The control loop reads about two dozen sysfs files per tick; the command text for that read (quoting, markers, a random id) was rebuilt on every tick. It is now built once per set of files and reused.
+- **Cheaper root command markers.** Each root command used a freshly generated random id; it now uses one random id per shell plus a counter.
+- **Faster reading of the batched result.** The result of the per-tick root read is now split in one pass instead of building a list of lines and a second buffer for every file. A unit test checks it gives exactly the same result as the old parser.
+- **The fast switcher sleeps between flips.** With the smooth power limit on, it woke every 20 ms to ask its scheduler whether to flip. The scheduler's error term grows in a straight line between calls, so the exact time of the next possible flip is known; the switcher now sleeps until then (at most 100 ms, in whole 20 ms steps), and wakes at once when the control loop publishes a new plan or a forced rewrite. If a new plan arrives after skipped calls, the old duty is first applied up to one tick ago, as the 20 ms loop would have done. The flips happen at the same moments as before (a unit test replays 200 random runs against the plain 20 ms loop) with far fewer wake-ups.
+- Version 5.0.1 (versionCode 93).
+
+## [5.0.0] - 2026-11-29
+
+Final release of the 4.x line. Everything from 4.6.0 to 4.7.4 (App Control, presets page, Game HUD, in-game quick panel, root colour matrix) plus the fixes below. See RELEASE_NOTES_5.0.0.md for the full notes and the colour matrix safety rules.
+
+### Fixed (race conditions found in a review of the HUD code)
+- **HUD touch unblocker.** Quick on/off toggles of the HUD could start two root commands that ran out of order and leave Android's untrusted-touch check in the wrong state. All changes now go through one lock and always apply the latest wish.
+- **Restore after stopping.** The restore of the phone's own touch setting and the colour matrix reset were started in the service's scope, which is cancelled while the service shuts down, so they could be dropped. They now run in their own scope and always finish.
+- **Killed app.** A touch setting left changed by a killed app is now put back on the next start (the colour matrix already was).
+- **Colour matrix queue.** A slider drag queued one root command per value, each after a delay, so the screen lagged behind your finger and old values could land last. Values are now conflated (the latest wins) and every command runs under one lock, so the final reset can no longer overlap a command still running.
+- **Colour trial.** Leaving the game while a new method was on trial left the 20 s timer running and it could then switch the matrix off by itself later. The trial is now cancelled when the matrix stops being applied, and switching method restarts the trial instead of inheriting the old timer.
+- **Quick panel.** Opening the panel started a new collector every time and never stopped the old ones; they are now tracked and cancelled when the panel closes or the service stops.
+
+### Changed
+- **Colour matrix defaults to Method 3** (no brightness offset), the layout that works on the tested phone and the safest one. It is still on a 20 s trial until you tap Keep.
+- **First-use warning.** Turning the colour matrix on (or picking a preset or moving a slider) for the first time shows a warning dialog you must accept. A short red reminder stays on the colour card, and the in-game panel refuses colour changes until the warning was accepted once on the HUD page.
+- Version 5.0.0 (versionCode 92).
+
+## [4.7.4] - 2026-11-29
+
+### Fixed
+- **Colour matrix turned the screen pure white on the test phone.** The cause could not be read without logs, so the matrix is now safe to try:
+  - A matrix method you have not confirmed yet is on a 20 s trial. If you do not tap **Keep** (on the HUD card, or at the top of the in-game panel), the colour matrix switches itself off and clears. A white or black screen therefore fixes itself.
+  - Three **matrix methods** to try: 1 normal, 2 transposed (some firmware reads the numbers row by row), 3 no brightness offset. The chosen method is saved; once you tap Keep it is trusted and no longer on trial.
+  - The HUD card now shows the phone's own reply to the command, so you can read it without logs.
+- Emergency reset if the screen ever stays wrong: `su -c "service call SurfaceFlinger 1015 i32 0"`.
+
+### Changed
+- Version 4.7.4 (versionCode 91).
+
+## [4.7.3] - 2026-11-29
+
+### Changed
+- **The in-game quick panel handle can be moved.** Press and drag it anywhere; when you let go it snaps to the nearest left or right edge and remembers the side and height. A plain tap still opens the panel. While you drag it turns brighter.
+- The handle window now reaches the true screen edge (it was pushed inwards by the camera cut-out), is 12 dp wide, and no longer sits in the movement area by default if you move it away.
+- Version 4.7.3 (versionCode 90).
+
+### Added
+- Unit tests for the snap and position maths.
+
+## [4.7.2] - 2026-11-29
+
+### Added
+- **Display colour matrix (root).** A new card on the HUD page changes the colours of the whole display through SurfaceFlinger instead of an overlay window, so it never blocks touches and has no 40 % cap. It cannot add real resolution, but stronger contrast and colour make a game look crisper.
+  - 18 colour presets: Off, Sharp, Crisp HD, Vivid, HDR pop, AMOLED punch, Competitive, Dark scenes, Night ops, Cinema, Warm, Sunset, Cool, Ice, Soft, Pastel, Black & white, High-contrast B&W.
+  - Sliders: contrast (50-200 %), saturation (0-250 %), brightness (-50 to 50), warmth (cool to warm), and red, green and blue strength (50-150 %). Picking a preset fills the sliders; moving a slider switches to "custom".
+  - **Only in games** (on by default), a status line that says if the phone accepted the matrix, and a reset button.
+  - The matrix is cleared when the game leaves the front, the screen goes off or the service stops. If the app was killed with the matrix on, the next start clears it.
+  - The in-game quick panel has a Colour tile, all colour presets, and contrast and saturation sliders.
+- Unit tests for the matrix maths and the presets.
+
+### Changed
+- Version 4.7.2 (versionCode 89).
+
+## [4.7.1] - 2026-11-29
+
+### Fixed
+- **Touches blocked in games with the colour filter on.** Android 12+ adds up the opacity of all of an app's see-through windows over the touched point and blocks the touch above 80 %. The filter (80 %) plus the crosshair (80 %), the stats overlay or a toast came to 90 % or more, so touches under them were dropped. The filter window is now 40 % and the crosshair window 50 % (together 70 %); colours are drawn brighter to match, so the strongest tint and dim are capped at about 40-50 % on screen. A new root switch **Keep touches working** also turns Android's check off (`block_untrusted_touches`) only while a HUD window shows and puts the phone's own value back afterwards.
+- **Launch boost indicator could not be noticed.** The boost lasts about 1.4 s and the bolt was tiny. The indicator now stays for at least 2.5 s, the bolt is bigger, the rim thicker, and the whole pill gets a cyan wash. (The launch boost itself still only runs in normal mode, not in game mode, as before.)
+
+### Added
+- **In-game quick panel.** While a game is in front, a thin red handle sits on the screen edge (left or right). Tap it and a side sheet opens with quick switches (Crosshair, Filter, Stats overlay), filter looks, sliders (warmth, dim, crosshair size), live FPS / watts / temperature and your presets. Tap outside to close. Switch it off or move it on the HUD page.
+- Unit tests for the new window opacity limits.
+
+### Changed
+- Version 4.7.1 (versionCode 88).
+
+## [4.7.0] - 2026-11-29
+
+### Added
+- **Game HUD.** The home tab's switch is now **Live | Presets | HUD**. The HUD page has two cards, and every change applies live:
+  - **Crosshair.** An always-on-top crosshair that ignores touches. Eight styles (cross with gap, plus, dot, circle, circle with dot, T shape, chevron, X mark), seven colours, size, thickness, centre gap, opacity, dark outline for bright scenes, and move left/right and up/down from the screen centre. A preview box on the page draws it with the same code as the real overlay. Optional **Only in games** (a game from the Apps tab in front).
+  - **Screen colour filter.** A see-through layer over the whole screen: tint colour and strength, warmth (blue-light cut) and extra dimming, with quick looks (None, Warm, Night, Cool, Night vision). Also optional **Only in games**. It is a plain overlay and never touches the display hardware.
+- Both HUD windows use 80 % window opacity on Android 12 and newer (colours are drawn brighter to match), so touches keep passing through to the game.
+- The HUD settings are saved with the config and kept when you load a preset.
+- Unit tests for the HUD maths.
+
+### Changed
+- Version 4.7.0 (versionCode 87).
+
+## [4.6.5] - 2026-11-29
+
+### Added
+- **Launch boost indicator on every overlay.** While the launch boost (the short full-clock burst when you open an app, a load spike hits, or the screen wakes) is holding clocks up, all three overlay styles (compact, expanded, detailed) show a small cyan lightning bolt in the top-left corner and a cyan rim around the pill. It never changes the overlay's size and disappears the moment the boost ends.
+- **Presets on the home page.** The Monitor tab now has a **Live | Presets** switch on top, the same style as Log | OPPs. The Presets page lists every preset (built-in and your own) with:
+  - a one-line headline (top CPU and GPU clock, power limit, thermal range),
+  - an expandable preview: a range bar per CPU cluster and for the GPU showing the allowed clocks inside what the hardware offers, with a Normal | Game switch,
+  - the overall details: poll interval, headroom, launch boost, thermal throttle (start, full, curve, max reduction) and power limit,
+  - **Load** (shows a confirmation) and **Delete** (your own presets), plus a box to save your current settings as a new preset.
+- Unit tests for the preset summary.
+
+### Removed
+- **The Dimensity 8300 device preset** (and its tests). Only Balanced, Cool & Efficient, Sustained Gaming and your own presets remain.
+
+### Changed
+- Version 4.6.5 (versionCode 86).
+
+## [4.6.1] - 2026-11-28
+
+### Fixed
+- **Priority apps are now really registered with the low-memory killer.** Before, the kill rank (`oom_score_adj` -400 / -800) was only written to `/proc`. Android's lmkd decides from its own list, which the system fills through the `lmkd` socket, and the system overwrites the rank every time an app changes state (for example the moment you leave it), so the protection could be gone exactly when it mattered, and was only put back up to 60 s later. A new root helper (`cg_lmkd`) now sends lmkd an `LMK_PROCPRIO` packet for every process of every Preferred / Favorite app, checks the real rank every second (every 250 ms for four seconds after an app switch or the screen turning on) and sends it again the moment the system takes it back. New processes of a priority app are picked up within a second.
+- If lmkd does not answer, the helper still forces the value through `/proc` and the app says so. If the helper cannot start at all, the old once-per-pass write is used.
+
+### Added
+- **Real rank on every priority app.** The app's card shows the kill rank read back from the system, whether lmkd itself accepted it, and how many times the system reset it. The settings card shows the state of the link to lmkd.
+- **Register priority apps with lmkd** switch (on by default). Off = the old behaviour.
+- **Relax the low-memory killer** switch (off by default, global). Sets the `lmkd_native` values `psi_partial_stall_ms` 250 (stock 70), `psi_complete_stall_ms` 900 (stock 700) and `swap_free_low_percentage` 8 (stock 20 or 10) so lmkd waits for a much longer memory stall before it starts killing, and asks lmkd to re-read them. The phone's own values are remembered and put back when you switch it off or stop the governor. The status line says whether lmkd confirmed the reload.
+- Unit tests for the lmkd packets, the helper's text protocol and the tuning commands.
+
+### Changed
+- Version 4.6.1 (versionCode 82).
+
+## [4.6.0] - 2026-11-28
+
+### Added
+- **App Control tab.** A new tab to decide, per app, what happens in the background:
+  - **Keep / Freeze / Stop.** *Keep* leaves the app alone. *Freeze* keeps it in memory but fully frozen (no CPU), using the cgroup freezer when the kernel has it and SIGSTOP otherwise. *Stop* does not let the app stay: it is stopped when the screen goes off and blocked from background work.
+  - **Wake-ups per window.** For *Keep*, a limit on how many times the app may wake (alarm wake-ups or a fresh process start) in a 30, 60 or 120 minute window; once it is used up the app is held until the window ends or you open it. For *Freeze*, the same number is how many short thaw slots (10, 20 or 40 s) the app gets per window, so it can still sync now and then. 0 means unlimited for Keep and never (frozen until opened) for Freeze.
+  - **Priority: Normal / Preferred / Favorite.** Priority apps are put on the Doze whitelist, get background rights and the active standby bucket, get a low kill rank (`oom_score_adj` -400 / -800, re-applied every pass because the system resets it), and are never stopped, frozen or held by this tab, by the memory guard, by Stutter Hunter or by the charge sleep guard.
+  - **Memory guard.** Under real memory pressure (little RAM available or the kernel reports memory stalls) the biggest non-priority background apps that you set to Keep or Stop are stopped first, so a favorite is not the next thing the system has to touch. Optional *Free memory first* extends this to other user apps. System apps, the app on screen, frozen apps and priority apps are never touched.
+  - **Safety.** Frozen apps are thawed when the screen turns on (unless *Also freeze while the screen is on* is on), the moment an app comes to the front, when its rule changes, when the master switch is turned off, when the governor stops, and at the next start if an earlier run ended while apps were frozen. All root work runs on the scan shell, not on the control loop's shell.
+- Unit tests for the parsers, wake budget, thaw slots, memory victim choice and command builders.
+
+### Changed
+- The bottom bar now has nine tabs; labels use a smaller text size so they fit.
+- Version 4.6.0 (versionCode 81).
+
+## [4.5.0] - 2026-11-28
+
+### Fixed
+- **Battery history no longer mixes up charging and using.** A session took its type from the last point of the stretch before it, so a charge that followed a discharge was labelled "Used", and a discharge that followed a charge was labelled "Charged" (with a negative percentage). Each session now starts on its own first point.
+- **Battery calibration no longer throws progress away.** Before, a gap of one minute in the readings (screen off, sleep), an unplug, or a restart cancelled the whole calibration run, and seconds-long gaps were not counted at all. Now:
+  - Gaps up to 30 minutes are bridged with the current on both sides, and a short unplug is forgiven.
+  - The charge run is saved at every percent step and resumes after a restart.
+  - A charge to 100% completes when the charge tapers, or after a long stretch at 100% under 400 mA, or when the charger is pulled at 100% (counted a little lower, with the missing end of the taper estimated). Before, it needed a perfect full taper at 150 mA or less for a full minute, which many phones never reach.
+  - The discharge curve collects its samples whenever the battery is in use, over as many unplugs as it takes (16 of 21 steps), and keeps improving afterwards. Before, it needed one unbroken discharge from 95% down to 3%.
+  - A new calibration is blended into the earlier one instead of replacing it.
+- **Capacity estimate: calibrate once, then follow up.** A calibrated capacity now carries at least as much weight as all segments together and joins the estimate at once (it used to wait for the next finished segment), and segments refine it. Confidence rises with a calibration.
+- **Capacity estimate keeps its data.** A gap of up to 20 minutes is bridged instead of dropping the segment in progress (bridged segments count a little less). A segment cut short (unplugged, long gap, full, restart) is kept up to its last percent step when it covers 5% or more. Up to 40 segments per direction are kept (was 20), and the data file keeps a backup that is used if the file is ever damaged.
+
+### Added
+- **More detail in the battery history sessions:** energy moved (Wh), average and peak temperature, estimated wear of that session (in % of battery health) and what contributed most (heat, fast charging, heavy draw, high charge level, deep cycle...).
+
+### Changed
+- Calibration status text on the Energy tab shows progress ("charging, now at 63%", "12 of 16 steps") and says that progress is kept.
+- Version 4.5.0 (versionCode 79).
+
+## [4.4.0] - 2026-11-27
+
+### Added
+- **Live CPU and GPU temperatures on every floating overlay style.** Compact, Expanded, and Detailed overlays now display live CPU and GPU (or automatic SoC fallback labeled `SoC`) temperatures alongside load/rows, riding on the engine's existing single batched sysfs read with zero extra shell calls.
+- **Overlay sensor controls.** Added *Show CPU / GPU temperatures* (on by default) and optional manual *CPU temperature sensor* and *GPU temperature sensor* pickers (defaulting to Auto) in Tuning > Overlay. Turning the toggle off restores exact 4.3.1 overlay layouts and dimensions.
+- **Battery wear calculator (Energy tab).** Estimates daily and monthly lithium-ion battery wear pace (`% / month`, Grade A–E, months to 80% SoH) using a physics-based Arrhenius temperature + SoC + C-rate + charging temperature + depth-of-discharge model fed by the existing 1-minute battery hook and stored up to 90 days locally (`battery_wear.csv`).
+- **Wear attribution, tips & What-if simulator.** Breaks down estimated wear across baseline, heat, high/low SoC, fast/hot/cold charging, heavy draw, and deep cycles, surfaces actionable savings tips, compares measured SoH loss against cycle count when available, handles off-service gaps conservatively, and includes an interactive *What if* habit simulator plus *Reset wear data*.
+
+### Changed
+- Version 4.4.0 (versionCode 78).
+
+## [4.3.1] - 2026-11-27
+
+### Changed
+- **Dedicated FastWriter/helper paths for normal control-loop CPU and GPU writes.** Control-loop CPU frequency/governor writes (`ControlCpu`) and GPU target-OPP writes (`ControlGpu`) now route through separate, isolated `FastWriter` root helpers and non-blocking bounded coalescing queues, so they no longer queue behind slow polling reads on `RootShell`.
+- **Coalescing and concurrency safety.** Rapid writes targeting the same CPU policy or GPU path coalesce in place to the newest value with monotonic sequence tracking, preserving atomic raise/lower ordering (`scaling_max_freq` / `scaling_min_freq`) and preventing older writes from overwriting newer submissions.
+- **Unchanged tuning and safe fallback.** All governor decisions, thermal/power limits, game/non-game profiles, and `RootShell` fallback/chmod-repair paths remain intact. Helper startup, shutdown, fallback transitions, queue coalescing, and per-lane write latencies (`fast switcher`, `control CPU`, `control GPU`, `fallback/other shell`) are reported in lightweight rate-limited diagnostics.
+- Version 4.3.1 (versionCode 77).
+
 ## [4.3.0] - 2026-11-27
 
 ### Added

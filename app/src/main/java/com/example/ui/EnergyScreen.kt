@@ -126,6 +126,8 @@ fun EnergyScreen(
     telemetryFlow: kotlinx.coroutines.flow.StateFlow<com.example.model.TelemetryState>? = null,
     batteryHistory: List<com.example.governor.BatteryHistoryPoint> = emptyList(),
     onClearBatteryHistory: () -> Unit = {},
+    batteryWearBuckets: List<com.example.governor.WearDailyBucket> = emptyList(),
+    onClearBatteryWear: () -> Unit = {},
     extraContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -264,11 +266,24 @@ fun EnergyScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 0. Battery overview: plain-language status, history graphs, health, sessions (v4.2.0)
+        val batteryNowMs = batteryHistory.lastOrNull()?.timeMs ?: System.currentTimeMillis()
+        val wearNowMs = maxOf(System.currentTimeMillis(), batteryNowMs)
         item {
             BatteryOverview(
                 batt = batterySnapshot,
                 history = batteryHistory,
-                nowMs = batteryHistory.lastOrNull()?.timeMs ?: System.currentTimeMillis()
+                nowMs = batteryNowMs,
+                wearBuckets = batteryWearBuckets,
+                telemetryFlow = telemetryFlow
+            )
+        }
+        // 0a. Battery wear calculator & estimate breakdown (v4.4.0)
+        item(key = "battery_wear") {
+            BatteryWearCard(
+                buckets = batteryWearBuckets,
+                batt = batterySnapshot,
+                nowMs = wearNowMs,
+                onResetWearData = onClearBatteryWear
             )
         }
         // 0b. The old detailed battery numbers, tucked away for people who want them
@@ -1208,10 +1223,10 @@ private fun BatteryTruthLine(telemetryFlow: kotlinx.coroutines.flow.StateFlow<co
             } else ""
             stringResource(R.string.batt_truth_cal_both, t.fullChargeMv.roundToInt(), mahSuffix)
         }
-        t.calRunning == "charge" -> stringResource(R.string.batt_truth_cal_running_chg)
-        t.calRunning == "discharge" -> stringResource(R.string.batt_truth_cal_running_disch)
-        t.calChargeDone -> stringResource(R.string.batt_truth_cal_chg_done, t.fullChargeMv.roundToInt())
+        t.calRunning == "charge" -> stringResource(R.string.batt_truth_cal_running_chg, t.calChargeRunPct.coerceAtLeast(0))
+        t.calChargeDone -> stringResource(R.string.batt_truth_cal_chg_done, t.fullChargeMv.roundToInt(), t.calDischargeSteps)
         t.calDischargeDone -> stringResource(R.string.batt_truth_cal_disch_done)
+        t.calDischargeSteps > 0 -> stringResource(R.string.batt_truth_cal_running_disch, t.calDischargeSteps)
         else -> stringResource(R.string.batt_truth_cal_none)
     }
     Text(

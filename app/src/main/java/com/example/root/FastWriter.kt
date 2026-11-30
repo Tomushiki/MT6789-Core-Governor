@@ -25,6 +25,15 @@ import java.nio.channels.FileChannel
  * Request: `W<TAB>path<TAB>value`. Reply: `CGW:<code>` (0 = written). The helper also prints `CGW:READY` once.
  * Any other line (su banners, app_process warnings) is ignored by the reader.
  */
+/** Transport contract implemented by [FastWriter] so control-loop channels can isolate and test transports cleanly. */
+interface FastWriteTransport {
+    val isReady: Boolean
+    val isDisabled: Boolean
+    fun startAsync()
+    suspend fun write(writes: List<Pair<String, String>>): IntArray?
+    fun stop()
+}
+
 object FastWriteProtocol {
     const val PREFIX = "CGW:"
     const val READY = "CGW:READY"

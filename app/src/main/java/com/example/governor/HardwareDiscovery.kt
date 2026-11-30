@@ -399,3 +399,48 @@ class HardwareDiscovery(private val rootShell: RootShell) {
         )
     }
 }
+
+/**
+ * v4.4.0 Pure CPU / GPU thermal sensor resolver for the floating overlay.
+ *
+ * Auto-pick tie-break rule when `selectedPath == null`:
+ * Sensors are ordered as discovered (battery first, then thermal_zone0, thermal_zone1, ... ascending).
+ * - CPU picks the first sensor with category "CPU".
+ * - GPU picks the first sensor with category "GPU"; if none exists, it falls back to the first "SoC"
+ *   sensor and sets `isSocFallback = true` so the overlay labels it "SoC" instead of "GPU".
+ */
+object ThermalSensorSelector {
+    data class GpuPick(
+        val sensor: ThermalSensorSpec?,
+        val isSocFallback: Boolean
+    )
+
+    fun selectCpuSensor(
+        sensors: List<ThermalSensorSpec>,
+        selectedPath: String?
+    ): ThermalSensorSpec? {
+        val clean = selectedPath?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != null) {
+            return sensors.firstOrNull { it.path == clean }
+        }
+        return sensors.firstOrNull { it.category.equals("CPU", ignoreCase = true) }
+    }
+
+    fun selectGpuSensor(
+        sensors: List<ThermalSensorSpec>,
+        selectedPath: String?
+    ): GpuPick {
+        val clean = selectedPath?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != null) {
+            val explicit = sensors.firstOrNull { it.path == clean }
+            return GpuPick(
+                sensor = explicit,
+                isSocFallback = explicit != null && explicit.category.equals("SoC", ignoreCase = true)
+            )
+        }
+        val gpu = sensors.firstOrNull { it.category.equals("GPU", ignoreCase = true) }
+        if (gpu != null) return GpuPick(sensor = gpu, isSocFallback = false)
+        val soc = sensors.firstOrNull { it.category.equals("SoC", ignoreCase = true) }
+        return if (soc != null) GpuPick(sensor = soc, isSocFallback = true) else GpuPick(null, false)
+    }
+}

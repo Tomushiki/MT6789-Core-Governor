@@ -131,7 +131,7 @@ class ChargeGuard(
                 }
             }
         }
-        val protectedPkgs = protectedPackages()
+        val protectedPkgs = protectedPackages() + AppControlStore.priorityPackages(ctx)
         targets.removeAll(s.whitelist)
         targets.removeAll(protectedPkgs)
         if (targets.isEmpty()) return

@@ -45,7 +45,9 @@ data class BatterySegmentRecord(
     val avgWatts: Float = 0f,
     val peakVoltageMv: Float = 0f,
     val peakCurrentMa: Float = 0f,
-    val bandSec: List<Float> = emptyList()
+    val bandSec: List<Float> = emptyList(),
+    /** v4.5.0: share (0..1) of the segment that was bridged over a gap in the readings (screen off, sleep). */
+    val bridgedShare: Float = 0f
 )
 
 data class BatteryEstimatorUiSnapshot(
@@ -120,7 +122,12 @@ data class CombinedBatteryEstimate(
 object BatteryEstimatorMath {
     const val MIN_SEGMENT_DELTA_PCT = 8
     const val MIN_SEGMENT_DURATION_MS = 180_000L // 3 minutes
-    const val MAX_SEGMENTS_PER_DIRECTION = 20
+    /** v4.5.0: a segment cut short (unplugged, long gap, restart) is still kept when it covers at least this much. */
+    const val SALVAGE_MIN_DELTA_PCT = 5
+    const val SALVAGE_MIN_DURATION_MS = 120_000L
+    /** v4.5.0: a gap in the readings up to this long is bridged with the surrounding current instead of dropping the segment. */
+    const val BRIDGE_MAX_GAP_MS = 20L * 60_000L
+    const val MAX_SEGMENTS_PER_DIRECTION = 40
     const val DISAGREEMENT_THRESHOLD_PCT = 12f
     const val CHARGE_TO_DISCHARGE_CAP = 1.5
     const val BAND_COUNT = 6
@@ -140,13 +147,14 @@ object BatteryEstimatorMath {
 
     /** Trust of one segment: charge power, and the voltage lost inside the cell once the resistance is known. */
     fun trustFactor(seg: BatterySegmentRecord, resistanceMohm: Float): Float {
-        if (seg.direction != BatteryState.CHARGING) return 1f
+        val bridge = 1f - 0.6f * seg.bridgedShare.coerceIn(0f, 1f)
+        if (seg.direction != BatteryState.CHARGING) return bridge
         var t = chargeTrust(seg.avgWatts)
         if (resistanceMohm > 0f) {
             val dropMv = seg.avgCurrentMa.coerceAtLeast(0f) * resistanceMohm / 1000f
             t /= (1f + dropMv / 400f)
         }
-        return t
+        return t * bridge
     }
 
     fun segmentWeight(deltaPct: Int, avgCurrentMa: Float): Float {
@@ -220,7 +228,8 @@ object BatteryEstimatorMath {
         resistanceMohm: Float = 0f,
         anchorMah: Float = 0f,
         anchorSlow: Boolean = false,
-        designMah: Float = 0f
+        designMah: Float = 0f,
+        anchorQuality: Float = 1f
     ): CombinedBatteryEstimate {
         val dis = estimateDirection(dischargeSegments)
         val chg = estimateDirection(chargeSegments, resistanceMohm)
@@ -260,12 +269,18 @@ object BatteryEstimatorMath {
 
         // A clean full charge (Battery truth calibration) joins the blend. A mostly slow charge counts
         // about 3x more than a fast one; a reading far from the design capacity is ignored.
+        // v4.5.0: a clean calibration is the reference: it carries at least as much weight as all the
+        // segments together (more when it was a slow charge), and the segments then refine it.
+        var anchorUsed = false
         if (anchorMah > 0f) {
             val plausible = designMah <= 0f || (anchorMah in designMah * 0.5f..designMah * 1.3f)
             if (plausible) {
-                val wa = if (anchorSlow) 180.0 else 60.0
+                anchorUsed = true
+                val q = anchorQuality.coerceIn(0.2f, 1f).toDouble()
+                val wBase0 = (dis.totalWeight + chg.totalWeight).toDouble().coerceAtLeast(1e-4)
+                val wa = maxOf(if (anchorSlow) 180.0 else 60.0, wBase0 * (if (anchorSlow) 2.0 else 1.2)) * q
                 if (combinedMah > 0f) {
-                    val wBase = (dis.totalWeight + chg.totalWeight).toDouble().coerceAtLeast(1e-4)
+                    val wBase = wBase0
                     val tot = wBase + wa
                     val ratio = combinedWh / combinedMah
                     combinedMah = ((combinedMah * wBase + anchorMah * wa) / tot).toFloat()
@@ -278,8 +293,8 @@ object BatteryEstimatorMath {
 
         val totalSegments = dis.validCount + chg.validCount
         val totalDeltaPct = dis.totalDeltaPct + chg.trustedDeltaPct
-        val confidence = if (totalSegments == 0) {
-            0
+        var confidence = if (totalSegments == 0) {
+            if (anchorUsed) 40 else 0
         } else {
             val coverageScore = (totalDeltaPct / 120f).coerceIn(0f, 1f) * 55f
             val countScore = (totalSegments / 8f).coerceIn(0f, 1f) * 30f
@@ -291,6 +306,7 @@ object BatteryEstimatorMath {
             }
             (coverageScore + countScore + agreeScore).roundToInt().coerceIn(5, 100)
         }
+        if (anchorUsed) confidence = (confidence + (30f * anchorQuality.coerceIn(0.2f, 1f)).roundToInt()).coerceIn(5, 100)
 
         return CombinedBatteryEstimate(
             discharge = dis,
@@ -360,6 +376,7 @@ class BatteryEstimator(
     private var segPeakMa = 0f
     @Volatile private var calAnchorMah = 0f
     @Volatile private var calAnchorSlow = false
+    @Volatile private var calAnchorQuality = 1f
     @Volatile private var internalResistanceMohm = 0f
     private var designOverrideMah = 0
     private var sysfsDesignCapacityMah = 0
@@ -390,8 +407,26 @@ class BatteryEstimator(
     private var segAccumMah = 0.0
     private var segAccumWh = 0.0
     private var segIntegrationMs = 0L
+    private var segBridgedMs = 0L
+    private var lastCurMa = 0f
+    private var pendingSalvageLog: String? = null
+
+    // v4.5.0: checkpoint taken at every percent step, so a segment cut short can still be kept up to its last step.
+    private var cpValid = false
+    private var cpEndPct = 0
+    private var cpMah = 0.0
+    private var cpWh = 0.0
+    private var cpIntMs = 0L
+    private var cpDurMs = 0L
+    private var cpEndMs = 0L
+    private var cpBridgedMs = 0L
+    private var cpPkMv = 0f
+    private var cpPkMa = 0f
+    private val cpBands = DoubleArray(BatteryEstimatorMath.BAND_COUNT)
 
     private fun resetSegExtrasLocked() {
+        segBridgedMs = 0L
+        cpValid = false
         segBandSec.fill(0.0)
         segPeakMv = 0f
         segPeakMa = 0f
@@ -485,9 +520,26 @@ class BatteryEstimator(
     }
 
     /** Capacity read from a clean full charge (0 = none) and whether that charge was mostly slow. */
-    fun setCalibrationAnchor(mah: Float, slow: Boolean) {
-        calAnchorMah = mah
-        calAnchorSlow = slow
+    fun setCalibrationAnchor(mah: Float, slow: Boolean, quality: Float = 1f) {
+        var changed = false
+        synchronized(lock) {
+            if (abs(calAnchorMah - mah) > 0.5f || calAnchorSlow != slow || abs(calAnchorQuality - quality) > 0.01f) {
+                calAnchorMah = mah
+                calAnchorSlow = slow
+                calAnchorQuality = quality
+                // v4.5.0: the anchor used to join the estimate only when the next segment finished; now it counts at once.
+                recomputeCombinedLocked()
+                changed = true
+            }
+        }
+        if (changed && uiVisible) pushSnapshotNow()
+    }
+
+    private fun recomputeCombinedLocked() {
+        combined = BatteryEstimatorMath.combineDirections(
+            dischargeSegments, chargeSegments,
+            internalResistanceMohm, calAnchorMah, calAnchorSlow, estimateDesignMahLocked(), calAnchorQuality
+        )
     }
 
     /**
@@ -536,26 +588,50 @@ class BatteryEstimator(
             }
 
             val dtMs = nowMs - prevTick
+            val curOk = absCurrentMa.isFinite() && absCurrentMa in 1f..20_000f
+            val voltOk = voltageMv.isFinite() && voltageMv in 2000f..6000f
+            var bridgedGap = false
             if (dtMs > maxDtMs) {
-                // Gap detected (sleep / suspend / jump): discard this interval and invalidate partial segment.
-                discardInFlightLocked()
-                if (uiVisible && nowMs - lastUiPushMs >= 1000L) {
-                    lastUiPushMs = nowMs
-                    shouldPushUi = true
+                // v4.5.0: a gap in the readings (screen off, sleep, slow polling) no longer throws the segment away.
+                // A gap up to 20 minutes with the same state is bridged with the current on both sides; a longer one
+                // (or a state change) closes the segment at its last percent step, and keeps it when big enough.
+                val sameState = (batteryState == BatteryState.DISCHARGING || batteryState == BatteryState.CHARGING) &&
+                    batteryState == segState && segPhase == SegPhase.COLLECTING
+                if (enabled && sameState && dtMs <= BatteryEstimatorMath.BRIDGE_MAX_GAP_MS &&
+                    curOk && voltOk && lastCurMa > 1f && batteryPct in 1..100
+                ) {
+                    bridgedGap = true
+                } else {
+                    discardInFlightLocked(salvage = true)
+                    pendingSalvageLog?.let {
+                        completedLog = it
+                        pendingSalvageLog = null
+                        lastSavedMs = nowMs
+                        dirty = false
+                        jsonToSave = serializeLocked()
+                    }
+                    if (uiVisible && nowMs - lastUiPushMs >= 1000L) {
+                        lastUiPushMs = nowMs
+                        shouldPushUi = true
+                    }
+                    if (curOk) lastCurMa = absCurrentMa
+                    return@synchronized
                 }
-                return@synchronized
             }
 
             if (batteryState == BatteryState.DISCHARGING || batteryState == BatteryState.CHARGING) {
-                val curValid = absCurrentMa.isFinite() && absCurrentMa in 1f..20_000f
-                val voltValid = voltageMv.isFinite() && voltageMv in 2000f..6000f
+                val curValid = curOk
+                val voltValid = voltOk
                 if (curValid && voltValid) {
                     val dtHours = dtMs / 3_600_000.0
                     val dtSec = dtMs / 1000.0
-                    val dMah = absCurrentMa.toDouble() * dtHours
+                    val integMa = if (bridgedGap) (lastCurMa + absCurrentMa) / 2f else absCurrentMa
+                    val dMah = integMa.toDouble() * dtHours
                     val watts = if (batteryState == BatteryState.DISCHARGING) dischargeWatts else chargeWatts
-                    val effWatts = if (watts > 0.01f) watts.toDouble() else ((absCurrentMa / 1000.0) * (voltageMv / 1000.0))
+                    val effWatts = if (!bridgedGap && watts > 0.01f) watts.toDouble() else ((integMa / 1000.0) * (voltageMv / 1000.0))
                     val dWh = effWatts * dtHours
+                    if (bridgedGap) segBridgedMs += dtMs
+                    lastCurMa = absCurrentMa
 
                     if (batteryState == BatteryState.DISCHARGING) {
                         lifetimeMahOut += dMah
@@ -615,8 +691,18 @@ class BatteryEstimator(
                     }
                 }
             } else {
-                // FULL_PLUGGED or UNKNOWN
-                discardInFlightLocked()
+                // FULL_PLUGGED or UNKNOWN: close the segment at its last percent step, keeping it when big enough.
+                discardInFlightLocked(salvage = true)
+            }
+
+            pendingSalvageLog?.let {
+                if (completedLog == null) completedLog = it
+                pendingSalvageLog = null
+                if (jsonToSave == null) {
+                    lastSavedMs = nowMs
+                    dirty = false
+                    jsonToSave = serializeLocked()
+                }
             }
 
             if (jsonToSave == null && dirty) {
@@ -642,7 +728,59 @@ class BatteryEstimator(
         }
     }
 
-    private fun discardInFlightLocked() {
+    /**
+     * Keeps the part of a cut-short segment that reached its last percent step, when it covers at least
+     * [BatteryEstimatorMath.SALVAGE_MIN_DELTA_PCT] percent. The data after that step is dropped, so the
+     * kept part stays exact.
+     */
+    private fun checkpointRecordLocked(): BatterySegmentRecord? {
+        if (!cpValid || segPhase != SegPhase.COLLECTING || segState == BatteryState.UNKNOWN) return null
+        val delta = if (segState == BatteryState.DISCHARGING) segStartPct - cpEndPct else cpEndPct - segStartPct
+        if (delta < BatteryEstimatorMath.SALVAGE_MIN_DELTA_PCT || cpDurMs < BatteryEstimatorMath.SALVAGE_MIN_DURATION_MS || cpIntMs <= 0L) return null
+        val estMah = (cpMah / (delta / 100.0)).toFloat()
+        val estWh = (cpWh / (delta / 100.0)).toFloat()
+        if (estMah !in 500f..25_000f || estWh <= 1f) return null
+        val hours = cpIntMs / 3_600_000.0
+        return BatterySegmentRecord(
+            endTimeMs = cpEndMs,
+            direction = segState,
+            startPct = segStartPct,
+            endPct = cpEndPct,
+            deltaPct = delta,
+            durationMs = cpDurMs,
+            integratedMah = cpMah.toFloat(),
+            integratedWh = cpWh.toFloat(),
+            avgCurrentMa = (cpMah / hours).toFloat(),
+            estCapacityMah = estMah,
+            estCapacityWh = estWh,
+            avgWatts = (cpWh / hours).toFloat(),
+            peakVoltageMv = cpPkMv,
+            peakCurrentMa = cpPkMa,
+            bandSec = if (segState == BatteryState.CHARGING) cpBands.map { it.toFloat() } else emptyList(),
+            bridgedShare = if (cpIntMs > 0L) (cpBridgedMs.toFloat() / cpIntMs).coerceIn(0f, 1f) else 0f
+        )
+    }
+
+    private fun salvageLocked() {
+        val rec = checkpointRecordLocked()
+        val cpEnd = cpEndPct
+        cpValid = false
+        if (rec == null) return
+        val estMah = rec.estCapacityMah
+        val target = if (segState == BatteryState.DISCHARGING) dischargeSegments else chargeSegments
+        target.add(rec)
+        while (target.size > BatteryEstimatorMath.MAX_SEGMENTS_PER_DIRECTION) target.removeAt(0)
+        recomputeCombinedLocked()
+        dirty = true
+        pendingSalvageLog = String.format(
+            Locale.US, "Kept cut-short %s segment: %d%%->%d%% -> %.0f mAh (combined %.0f mAh, conf %d%%)",
+            if (segState == BatteryState.DISCHARGING) "disch" else "chg",
+            segStartPct, cpEnd, estMah, combined.combinedMah, combined.confidencePct
+        )
+    }
+
+    private fun discardInFlightLocked(salvage: Boolean = false) {
+        if (salvage) salvageLocked()
         segPhase = SegPhase.NONE
         segState = BatteryState.UNKNOWN
         waitingInitialPct = -1
@@ -667,6 +805,8 @@ class BatteryEstimator(
         dWh: Double
     ): Pair<String, String?>? {
         if (segPhase == SegPhase.NONE || segState != batteryState) {
+            // v4.5.0: a state flip (plug / unplug) keeps what the old segment had reached.
+            if (segPhase == SegPhase.COLLECTING) salvageLocked()
             // Wait strictly for the first integer percent boundary in this state before integrating.
             segPhase = SegPhase.WAITING_FIRST_TRANSITION
             segState = batteryState
@@ -720,6 +860,19 @@ class BatteryEstimator(
                     batteryPct - segStartPct
                 }
                 val durMs = nowMs - segStartTimeMs
+                if (deltaPct >= 1) {
+                    cpValid = true
+                    cpEndPct = batteryPct
+                    cpMah = segAccumMah
+                    cpWh = segAccumWh
+                    cpIntMs = segIntegrationMs
+                    cpDurMs = durMs
+                    cpEndMs = nowMs
+                    cpBridgedMs = segBridgedMs
+                    cpPkMv = segPeakMv
+                    cpPkMa = segPeakMa
+                    for (i in cpBands.indices) cpBands[i] = segBandSec[i]
+                }
                 if (deltaPct >= BatteryEstimatorMath.MIN_SEGMENT_DELTA_PCT &&
                     durMs >= BatteryEstimatorMath.MIN_SEGMENT_DURATION_MS &&
                     segIntegrationMs > 0L
@@ -731,6 +884,7 @@ class BatteryEstimator(
                     val segPkMv = segPeakMv
                     val segPkMa = segPeakMa
                     val segBands = segBandSec.map { it.toFloat() }
+                    val bridgedShare = if (segIntegrationMs > 0L) (segBridgedMs.toFloat() / segIntegrationMs).coerceIn(0f, 1f) else 0f
 
                     val startPctSaved = segStartPct
                     // Next segment starts cleanly from this exact percent boundary.
@@ -758,7 +912,8 @@ class BatteryEstimator(
                             avgWatts = segAvgW,
                             peakVoltageMv = segPkMv,
                             peakCurrentMa = segPkMa,
-                            bandSec = if (batteryState == BatteryState.CHARGING) segBands else emptyList()
+                            bandSec = if (batteryState == BatteryState.CHARGING) segBands else emptyList(),
+                            bridgedShare = bridgedShare
                         )
                         val targetList = if (batteryState == BatteryState.DISCHARGING) dischargeSegments else chargeSegments
                         targetList.add(rec)
@@ -767,7 +922,7 @@ class BatteryEstimator(
                         }
                         combined = BatteryEstimatorMath.combineDirections(
                             dischargeSegments, chargeSegments,
-                            internalResistanceMohm, calAnchorMah, calAnchorSlow, estimateDesignMahLocked()
+                            internalResistanceMohm, calAnchorMah, calAnchorSlow, estimateDesignMahLocked(), calAnchorQuality
                         )
                         dirty = true
 
@@ -817,17 +972,22 @@ class BatteryEstimator(
     private fun segAccumMahSnapshot(estMah: Float, deltaPct: Int): Float = estMah * (deltaPct / 100f)
     private fun segAccumWhSnapshot(estWh: Float, deltaPct: Int): Float = estWh * (deltaPct / 100f)
 
+    private fun backupFile(): File = File(storageFile.parentFile, storageFile.name + ".bak")
+
     fun load() {
-        if (!storageFile.exists()) {
-            pushSnapshotNow()
-            return
-        }
-        try {
-            val raw = storageFile.readText()
-            if (raw.isNotBlank()) {
-                deserializeFromString(raw)
+        var loaded = false
+        for (f in listOf(storageFile, backupFile())) {
+            if (loaded) break
+            if (!f.exists()) continue
+            try {
+                val raw = f.readText()
+                if (raw.isNotBlank()) {
+                    deserializeFromString(raw)
+                    loaded = true
+                    if (f !== storageFile) onLog(LogLevel.WARN, "BatteryEst", "Battery data file was damaged; restored from backup.")
+                }
+            } catch (_: Throwable) {
             }
-        } catch (_: Throwable) {
         }
         pushSnapshotNow()
     }
@@ -1006,6 +1166,11 @@ class BatteryEstimator(
         val tmp = File(parent, "${storageFile.name}.tmp")
         try {
             tmp.writeText(jsonText)
+            // v4.5.0: keep the previous good file as a backup, so a damaged file never wipes the learned data.
+            try {
+                if (storageFile.exists() && storageFile.length() > 2L) storageFile.copyTo(backupFile(), overwrite = true)
+            } catch (_: Throwable) {
+            }
             if (!tmp.renameTo(storageFile)) {
                 storageFile.writeText(tmp.readText())
                 tmp.delete()
@@ -1039,6 +1204,7 @@ class BatteryEstimator(
             append(",\"avgW\":").append(safeNum(s.avgWatts.toDouble()))
             append(",\"pkMv\":").append(safeNum(s.peakVoltageMv.toDouble()))
             append(",\"pkMa\":").append(safeNum(s.peakCurrentMa.toDouble()))
+            append(",\"bridged\":").append(safeNum(s.bridgedShare.toDouble()))
             append(",\"bands\":[")
             s.bandSec.forEachIndexed { i, v -> if (i > 0) append(','); append(safeNum(v.toDouble())) }
             append(']')
@@ -1071,7 +1237,9 @@ class BatteryEstimator(
             if (idx > 0) sb.append(',')
             sb.appendSeg(s)
         }
-        sb.append("]}")
+        sb.append("]")
+        checkpointRecordLocked()?.let { sb.append(",\"pending\":"); sb.appendSeg(it) }
+        sb.append("}")
         return sb.toString()
     }
 
@@ -1097,7 +1265,7 @@ class BatteryEstimator(
                 val deltaPct = o["deltaPct"].asInt(0)
                 val estMah = o["estMah"].asDouble(0.0).toFloat()
                 val estWh = o["estWh"].asDouble(0.0).toFloat()
-                if (deltaPct >= BatteryEstimatorMath.MIN_SEGMENT_DELTA_PCT && estMah in 500f..25_000f) {
+                if (deltaPct >= BatteryEstimatorMath.SALVAGE_MIN_DELTA_PCT && estMah in 500f..25_000f) {
                     out.add(
                         BatterySegmentRecord(
                             endTimeMs = o["endTimeMs"].asLong(0L),
@@ -1114,7 +1282,8 @@ class BatteryEstimator(
                             avgWatts = o["avgW"].asDouble(0.0).toFloat(),
                             peakVoltageMv = o["pkMv"].asDouble(0.0).toFloat(),
                             peakCurrentMa = o["pkMa"].asDouble(0.0).toFloat(),
-                            bandSec = (o["bands"] as? List<*>)?.map { it.asDouble(0.0).toFloat() } ?: emptyList()
+                            bandSec = (o["bands"] as? List<*>)?.map { it.asDouble(0.0).toFloat() } ?: emptyList(),
+                            bridgedShare = o["bridged"].asDouble(0.0).toFloat().coerceIn(0f, 1f)
                         )
                     )
                 }
@@ -1142,11 +1311,17 @@ class BatteryEstimator(
             dischargeSegments.addAll(parseList(root["dischargeSegments"], BatteryState.DISCHARGING))
             chargeSegments.clear()
             chargeSegments.addAll(parseList(root["chargeSegments"], BatteryState.CHARGING))
+            // v4.5.0: the segment that was in flight when the app stopped is kept, up to its last percent step.
+            (root["pending"] as? Map<*, *>)?.let { pend ->
+                parseList(listOf(pend), BatteryState.UNKNOWN).firstOrNull()?.let { r ->
+                    if (r.direction == BatteryState.DISCHARGING) dischargeSegments.add(r)
+                    else if (r.direction == BatteryState.CHARGING) chargeSegments.add(r)
+                }
+                while (dischargeSegments.size > BatteryEstimatorMath.MAX_SEGMENTS_PER_DIRECTION) dischargeSegments.removeAt(0)
+                while (chargeSegments.size > BatteryEstimatorMath.MAX_SEGMENTS_PER_DIRECTION) chargeSegments.removeAt(0)
+            }
 
-            combined = BatteryEstimatorMath.combineDirections(
-                            dischargeSegments, chargeSegments,
-                            internalResistanceMohm, calAnchorMah, calAnchorSlow, estimateDesignMahLocked()
-                        )
+            recomputeCombinedLocked()
             lastLoggedCombinedMah = combined.combinedMah
             // Never resume an in-flight segment after restart
             discardInFlightLocked()
