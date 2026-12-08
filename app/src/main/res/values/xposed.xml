@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="xposed_description" translatable="false">CoreGovernor keep-alive: stops Android from killing the apps you set as Preferred or Favorite in App Control (system framework only).</string>
+    <string-array name="xposed_scope" translatable="false">
+        <item>android</item>
+    </string-array>
+</resources>

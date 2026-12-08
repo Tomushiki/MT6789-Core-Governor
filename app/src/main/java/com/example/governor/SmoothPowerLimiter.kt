@@ -124,6 +124,157 @@ object SmoothPowerLimiter {
         return Plan(lo, hi, duty, true, "")
     }
 
+    /** v5.3.2: the bank holds at most this many seconds of unused budget. */
+    const val BANK_SECONDS = 1.0f
+    /** v5.3.2: largest instant tightening when the bank is empty and the draw is still over the limit. */
+    const val TIGHTEN_MAX = 0.2f
+
+    /**
+     * v5.3.2 budget-aware plan. Differences from [plan]:
+     *  - Thermal and power are separate inputs. Thermal is read as a share of the FREQUENCY range (the same
+     *    meaning it has everywhere else), converted to power through the model. Power is read as a share of the
+     *    power range. The two are then combined with the same agreement step as the plain caps.
+     *  - [overFrac] (0..1) raises the power side's allowance for a while. It comes from the [Bank], so it only
+     *    exists when earlier draw stayed under the limit.
+     *  - [plainCapPct] is the already merged plain cap, used when the model is not trusted.
+     *  - v5.3.3: [powerAllowMw] (>= 0) is this part's power allowance in the model's own units (see [PowerSplit]). It replaces
+     *    [powerCapPct] as the power side: the part is held to that many mW instead of to a share of its own power range.
+     *    Thermal stays a frequency ceiling and the agreement step is unchanged. A negative value = the previous behaviour.
+     * The alternated steps stay adjacent: for convex power that gives the highest average frequency for the power.
+     */
+    fun planBudget(
+        steps: List<Step>,
+        thermalCapPct: Float,
+        powerCapPct: Float,
+        plainCapPct: Float,
+        blend: Float,
+        minConfidencePct: Float,
+        trim: Float,
+        overFrac: Float,
+        powerAllowMw: Float = -1f
+    ): Plan {
+        val n = steps.size
+        if (n == 0) return Plan(0, 0, 0f, false, "no steps")
+        val hasAllow = powerAllowMw >= 0f && powerAllowMw.isFinite()
+        val f0 = steps.first().freqKhz
+        val fn = steps.last().freqKhz
+        val thresholdKhz = f0 + ((fn - f0).toDouble() * (plainCapPct / 100f).coerceIn(0f, 1f)).toLong()
+        var plainIdx = 0
+        for (i in 0 until n) if (steps[i].freqKhz <= thresholdKhz) plainIdx = i
+        val plain = Plan(plainIdx, plainIdx, 0f, false, "")
+        if (n < 2) return plain.copy(reason = "single step")
+        // With a watt allowance the "no cap" case is decided below, from the model's own ladder (a budget at or above the top step is no cap).
+        if (!hasAllow && thermalCapPct >= 99.5f && powerCapPct + trim * 100f >= 99.5f) return plain.copy(reason = "no cap")
+
+        var confSum = 0f
+        for (s in steps) {
+            if (!(s.powerMw >= 0f)) return plain.copy(reason = "bad model value")
+            confSum += s.confidencePct
+        }
+        val avgConf = confSum / n
+        if (avgConf < minConfidencePct) {
+            return plain.copy(reason = "low model confidence (avg ${avgConf.toInt()}% < ${minConfidencePct.toInt()}%)")
+        }
+        val p = FloatArray(n)
+        var run = 0f
+        for (i in 0 until n) {
+            run = maxOf(run, steps[i].powerMw)
+            p[i] = run
+        }
+        if (p[n - 1] < p[0] * 1.05f + 1f) return plain.copy(reason = "flat model")
+        val range = p[n - 1] - p[0]
+
+        // Thermal: frequency threshold -> power (linear between the two steps around it).
+        val fth = f0 + (fn - f0).toDouble() * (thermalCapPct / 100f).coerceIn(0f, 1f)
+        var pT = p[n - 1]
+        if (fth < fn) {
+            var i = 0
+            while (i < n - 2 && steps[i + 1].freqKhz <= fth) i++
+            val fa = steps[i].freqKhz.toDouble()
+            val fb = steps[i + 1].freqKhz.toDouble()
+            val t = if (fb > fa) ((fth - fa) / (fb - fa)).coerceIn(0.0, 1.0) else 0.0
+            pT = (p[i] + t * (p[i + 1] - p[i])).toFloat()
+        }
+        val fT = ((pT - p[0]) / range).coerceIn(0f, 1f)
+
+        // Power: share of the power range, plus trim, plus the temporary allowance from the bank.
+        // v5.3.3: with a watt allowance the power side is that many mW (plus trim as a share of the range, plus the bank allowance).
+        val pAbs = if (hasAllow) {
+            (powerAllowMw + trim * range).coerceAtLeast(0f) * (1f + overFrac.coerceIn(0f, 1f))
+        } else {
+            val fP0 = (powerCapPct / 100f + trim).coerceIn(0f, 1f)
+            (p[0] + fP0 * range) * (1f + overFrac.coerceIn(0f, 1f))
+        }
+        val fP = ((pAbs - p[0]) / range).coerceIn(0f, 1f)
+
+        // Agreement: both limits are heard (same rule as the plain caps).
+        val m = (ThermalArbiter.merge(100f * fT, 100f * fP, 0f, blend) / 100f).coerceIn(0f, 1f)
+        val target = p[0] + m * range
+        var lo = 0
+        for (i in 0 until n) if (p[i] <= target) lo = i
+        if (lo >= n - 1) return Plan(n - 1, n - 1, 0f, true, "")
+        var hi = lo + 1
+        while (hi < n - 1 && p[hi] <= p[lo]) hi++
+        val floor = minConfidencePct * BRACKET_CONF_FRAC
+        if (steps[lo].confidencePct < floor || steps[hi].confidencePct < floor) {
+            return plain.copy(
+                reason = "low model confidence (steps in use ${steps[lo].confidencePct.toInt()}%/${steps[hi].confidencePct.toInt()}% < ${floor.toInt()}%)"
+            )
+        }
+        val span = p[hi] - p[lo]
+        if (span <= 0.5f) return Plan(lo, lo, 0f, true, "")
+        val duty = ((target - p[lo]) / span).coerceIn(0f, 1f)
+        return Plan(lo, hi, duty, true, "")
+    }
+
+    /**
+     * v5.3.2 energy bank. Every moment the measured draw is under the limit, the unused watts are saved (up to
+     * [BANK_SECONDS] worth). While there is something saved, the power side may run up to [maxOverFrac] above its
+     * budget, in proportion to how full the bank is. Running over spends the bank, so the average over a short
+     * window cannot stay above the limit, and the overshoot is bounded by the bank size. When the bank is empty
+     * and the draw is still over the limit, [tighten] gives an immediate (negative) correction.
+     */
+    class Bank {
+        var levelMj = 0f
+            private set
+        var overFrac = 0f
+            private set
+        var tighten = 0f
+            private set
+        var fillPct = 0
+            private set
+        private var lastMs = -1L
+
+        fun reset() {
+            levelMj = 0f
+            overFrac = 0f
+            tighten = 0f
+            fillPct = 0
+            lastMs = -1L
+        }
+
+        fun update(nowMs: Long, watts: Float, limitWatts: Float, maxOverFrac: Float) {
+            if (limitWatts <= 0f || !(watts >= 0f)) {
+                reset()
+                return
+            }
+            if (lastMs < 0L) {
+                lastMs = nowMs
+                return
+            }
+            val dt = (nowMs - lastMs).coerceIn(0L, 1000L)
+            lastMs = nowMs
+            val capMj = limitWatts * BANK_SECONDS * 1000f
+            levelMj = (levelMj + (limitWatts - watts) * dt).coerceIn(0f, capMj)
+            val fill = (levelMj / capMj).coerceIn(0f, 1f)
+            fillPct = (fill * 100f).toInt()
+            overFrac = maxOverFrac.coerceIn(0f, 1f) * fill
+            tighten = if (fill <= 0.01f && watts > limitWatts * 1.05f) {
+                -minOf(TIGHTEN_MAX, (watts / limitWatts - 1f) * 0.5f)
+            } else 0f
+        }
+    }
+
     /** Why smoothing must not run right now, or null when it may. */
     fun gate(
         pollMs: Long,

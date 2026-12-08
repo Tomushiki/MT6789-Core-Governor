@@ -103,6 +103,7 @@ class LmkdProtocolTest {
         // The helper is on by default; the global lmkd change is opt-in.
         assertTrue(s.lmkdProtect)
         assertFalse(s.relaxLmkd)
+        assertTrue(s.forceProc)
         // Normalizing keeps them.
         val n = AppControlLogic.normalize(s.copy(lmkdProtect = false, relaxLmkd = true))
         assertFalse(n.lmkdProtect)

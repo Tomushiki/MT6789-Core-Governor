@@ -15,12 +15,15 @@
 
 package com.example.governor
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import com.example.model.LogLevel
+import com.example.root.RootOneShot
 import com.example.root.RootShell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +40,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 
 /** Settings of the App Control tab, kept in their own file (they do not touch the main config). */
 class AppControlStore(private val file: File) {
@@ -67,7 +74,8 @@ class AppControlStore(private val file: File) {
                     freezeScreenOn = o.optBoolean("freezeScreenOn", false),
                     freeMemFirst = o.optBoolean("freeMemFirst", false),
                     lmkdProtect = o.optBoolean("lmkdProtect", true),
-                    relaxLmkd = o.optBoolean("relaxLmkd", false)
+                    relaxLmkd = o.optBoolean("relaxLmkd", false),
+                    forceProc = o.optBoolean("forceProc", true)
                 )
             )
         } catch (_: Exception) {
@@ -96,6 +104,7 @@ class AppControlStore(private val file: File) {
                 .put("freeMemFirst", s.freeMemFirst)
                 .put("lmkdProtect", s.lmkdProtect)
                 .put("relaxLmkd", s.relaxLmkd)
+                .put("forceProc", s.forceProc)
                 .put("rules", arr)
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(o.toString())
@@ -177,6 +186,36 @@ class AppControlManager(
     private val prevAlarm = HashMap<String, Int>()
     private val prevMainPids = HashMap<String, Set<Int>>()
     private val frozen = HashMap<String, Map<Int, Int>>() // pkg -> (pid -> uid) that this class froze
+
+    /**
+     * v5.1.1: a read-only copy of [frozen] that any thread may read without the pass lock. The emergency thaw
+     * uses it, because the lock and the shared root shell are exactly what a stalled pass is holding.
+     */
+    @Volatile private var frozenView: Map<String, Map<Int, Int>> = emptyMap()
+    @Volatile private var passStartedMs = 0L
+    @Volatile private var freezePausedUntilMs = 0L
+    @Volatile private var stallThawed = false
+    private var lastStallMs = 0L
+    private var watchdogJob: Job? = null
+    private var binderGuardJob: Job? = null
+
+    /**
+     * v5.2.3: packages that a caller got stuck on while they were frozen (pkg -> thawed until). The pass leaves them
+     * thawed until the time is up; each repeat makes the hold longer (see [AppControlLogic.binderHoldMs]).
+     */
+    private val binderHoldUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val binderStrikes = HashMap<String, Int>()
+    private val binderLastStrikeMs = HashMap<String, Long>()
+    private var binderLogMissingNoted = false
+
+    /** v5.2.4: true once the root helper that freezes the binder side of a process is installed and starts. */
+    @Volatile private var binderHelperReady = false
+    private var binderFreezeMode = ""
+    private val guardKick = Channel<Unit>(Channel.CONFLATED)
+    private var probeFuture: Future<*>? = null
+    private val probeExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "CoreGov-Liveness").apply { isDaemon = true }
+    }
     private val appliedOps = HashMap<String, String>()   // pkg -> allow / ignore (absent = default)
     private val prioApplied = HashMap<String, Long>()    // pkg -> last whitelist time
     private val lastStopMs = HashMap<String, Long>()
@@ -187,6 +226,11 @@ class AppControlManager(
     @Volatile private var pendingReload = false
     @Volatile private var reloadAskedMs = 0L
     private var rankMode = ""
+    /** v5.2.0: last list written for the LSPosed keep-alive hook (null = never written this run). */
+    private var keepConf: String? = null
+    /** v5.2.6: pids seen per priority app on the last pass, and the largest resident size seen (KB). */
+    private val lastPids = HashMap<String, Set<Int>>()
+    private val peakRssKb = HashMap<String, Long>()
     private var tuneApplied = false
     private var daemonFailLogged = false
 
@@ -208,7 +252,12 @@ class AppControlManager(
     fun start() {
         if (loopJob?.isActive == true) return
         if (!isScreenOn()) screenOffSinceMs = System.currentTimeMillis()
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch(Dispatchers.IO) { watchdogLoop() }
+        binderGuardJob?.cancel()
+        binderGuardJob = scope.launch(Dispatchers.IO) { binderGuardLoop() }
         loopJob = scope.launch(Dispatchers.IO) {
+            installBinderHelper()
             try {
                 recoverFrozen()
             } catch (e: CancellationException) {
@@ -233,6 +282,13 @@ class AppControlManager(
     fun stop() {
         loopJob?.cancel()
         loopJob = null
+        watchdogJob?.cancel()
+        watchdogJob = null
+        binderGuardJob?.cancel()
+        binderGuardJob = null
+        binderHoldUntil.clear()
+        // Thaw first on a path that cannot be stuck behind the shared shell.
+        emergencyThaw("stopping")
         scope.launch(Dispatchers.IO) {
             mutex.withLock {
                 try {
@@ -263,8 +319,18 @@ class AppControlManager(
 
     fun onScreenOn() {
         wakeSeq.incrementAndGet()
+        guardKick.trySend(Unit)
         screenOffSinceMs = 0L
         if (loopJob?.isActive != true) return
+        // v5.1.1: give frozen apps back at once, without waiting for a running pass or the shared root shell.
+        if (!_settings.value.freezeScreenOn) {
+            emergencyThaw("screen on")
+        } else {
+            // v5.2.2: with "always freeze on screen on" the apps stay frozen into the wake-up. Give back at once the
+            // ones that must never be frozen with the screen on (system apps, status bar services), so the battery %
+            // and other status updates do not stall until the next pass.
+            emergencyThaw("screen on (system apps)") { AppControlLogic.screenOnFreezeBlocked(it, isSystemImageApp(it)) }
+        }
         if (lmkd.isAlive) {
             lmkd.setInterval(LMKD_ON_MS)
             lmkd.nudge()
@@ -283,7 +349,8 @@ class AppControlManager(
         if (pkg.isEmpty() || loopJob?.isActive != true) return
         // The system re-ranks processes around an app switch; have the helper look right away and often.
         if (lmkd.isAlive) lmkd.nudge()
-        if (pkg !in frozen) return
+        if (pkg !in frozenView) return
+        emergencyThaw("app opened", pkg)
         scope.launch(Dispatchers.IO) {
             mutex.withLock { thawPkgLocked(pkg) }
         }
@@ -293,6 +360,23 @@ class AppControlManager(
 
     private suspend fun runPass() {
         mutex.withLock {
+            passStartedMs = System.currentTimeMillis()
+            try {
+                runPassLocked()
+            } finally {
+                passStartedMs = 0L
+            }
+        }
+    }
+
+    private suspend fun runPassLocked() {
+        run {
+            if (stallThawed) {
+                // The watchdog already thawed everything (see stallRecover); drop the stale bookkeeping.
+                stallThawed = false
+                frozen.clear()
+                publishFrozen()
+            }
             val s = _settings.value
             if (!s.enabled || (s.rules.isEmpty() && !s.relaxLmkd)) {
                 if (hasState()) {
@@ -340,7 +424,7 @@ class AppControlManager(
             if (wakeInterrupted()) return
 
             val sleeping = !screenOn && screenOffSinceMs > 0L && now - screenOffSinceMs >= SLEEP_GRACE_MS
-            val freezeActive = sleeping || (screenOn && s.freezeScreenOn)
+            val freezeActive = (sleeping || (screenOn && s.freezeScreenOn)) && now >= freezePausedUntilMs
 
             val wantFrozen = LinkedHashSet<String>()
             val wantStop = ArrayList<String>()
@@ -357,8 +441,10 @@ class AppControlManager(
                     if (rule.mode != BgMode.FREEZE) continue
                 }
                 if (pkg in freezeProtected) continue
+                // v5.2.3: something was waiting on this app while it was frozen; keep it thawed for now.
+                if ((binderHoldUntil[pkg] ?: 0L) > now) continue
                 // v4.6.2: with the screen on, never freeze system-critical packages (stalls System UI updates).
-                if (screenOn && !AppControlLogic.isScreenOnSafeToFreeze(pkg)) continue
+                if (screenOn && AppControlLogic.screenOnFreezeBlocked(pkg, isSystemImageApp(pkg))) continue
                 val isFg = pkg == fg
                 val over = rule.mode == BgMode.KEEP &&
                     AppControlLogic.budgetUsedUp(wakesUsed[pkg] ?: 0, rule.maxWakes)
@@ -387,6 +473,10 @@ class AppControlManager(
             val wokeMeanwhile = wakeInterrupted() || isScreenOn()
             if (wokeMeanwhile) wantStop.clear()
             if (wokeMeanwhile && !s.freezeScreenOn) wantFrozen.clear()
+            // v5.2.2: a pass that decided while the screen was off must not re-freeze system apps after the wake-up.
+            if (wokeMeanwhile && s.freezeScreenOn) {
+                wantFrozen.removeAll { AppControlLogic.screenOnFreezeBlocked(it, isSystemImageApp(it)) }
+            }
             reconcileLocked(wantFrozen, wantOps, wantPriority, byPkg)
 
             if (wantStop.isNotEmpty()) {
@@ -453,8 +543,10 @@ class AppControlManager(
             for ((pid, uid) in map) freezeTargets.add(AppControlLogic.FreezeTarget(pid, uid))
         }
         if (freezeTargets.isNotEmpty()) {
-            shell.exec(AppControlLogic.buildFreezeScript(freezeTargets))
-            saveFrozenState()
+            // v5.1.1: record the targets BEFORE freezing, so a thaw can always find them even if the freeze stalls.
+            publishFrozen()
+            val res = shell.exec(AppControlLogic.buildFreezeScript(freezeTargets, if (binderHelperReady) AppControlLogic.BINDER_HELPER_PATH else null))
+            if (binderHelperReady) noteBinderFreeze(AppControlLogic.parseBinderFreezeResult(res.stdout))
         }
 
         // Background rights.
@@ -514,6 +606,8 @@ class AppControlManager(
             val adj = AppControlLogic.adjFor(prio)
             if (adj != 0) wanted[pkg] = adj
         }
+        syncKeepAliveList(wanted)
+        diagnosePriorityApps(wanted.keys, byPkg)
         // With the helper switched off nothing is held by it; it may still run once to ask lmkd for a reload.
         val daemonWanted: Map<String, Int> = if (s.lmkdProtect) wanted else emptyMap()
         if (daemonWanted.isNotEmpty() || pendingReload) {
@@ -521,6 +615,7 @@ class AppControlManager(
             if (up) {
                 daemonFailLogged = false
                 lmkd.setInterval(if (screenOn) LMKD_ON_MS else LMKD_OFF_MS)
+                lmkd.setProcOnly(s.forceProc)
                 lmkd.setWanted(daemonWanted)
                 if (pendingReload) {
                     pendingReload = false
@@ -549,6 +644,40 @@ class AppControlManager(
         if (pairs.isNotEmpty()) shell.exec(AppControlLogic.buildOomScript(pairs))
     }
 
+    /**
+     * v5.2.6: tells you why a priority app lost its process (asks the system's exit record) and when its memory was
+     * pushed out to ZRAM while the process is still alive (resident size collapses but VmSwap holds it).
+     */
+    private suspend fun diagnosePriorityApps(pkgs: Set<String>, byPkg: Map<String, AppControlLogic.PkgProcs>) {
+        for (pkg in pkgs) {
+            if (!AppControlLogic.isValidPackage(pkg)) continue
+            val cur = byPkg[pkg]?.pids?.toSet() ?: emptySet()
+            val before = lastPids[pkg] ?: emptySet()
+            if (before.isNotEmpty() && cur.isEmpty()) {
+                val q = ProtectionCommands.shellQuote(pkg)
+                val r = shell.exec("dumpsys activity exit-info $q 2>/dev/null | head -n 12; true")
+                val text = r.stdout.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ").take(600)
+                log(LogLevel.WARN, TAG, "Priority app $pkg lost its process. System record: " +
+                    (if (text.isEmpty()) "none available" else text))
+                peakRssKb.remove(pkg)
+            }
+            lastPids[pkg] = cur
+            val rss = byPkg[pkg]?.rssKb ?: 0L
+            if (cur.isEmpty() || rss <= 0L) continue
+            val peak = peakRssKb[pkg] ?: 0L
+            if (rss > peak) {
+                peakRssKb[pkg] = rss
+            } else if (peak >= 400_000L && rss < peak / 3) {
+                val pid = cur.first()
+                val r = shell.exec("grep -E 'VmRSS|VmSwap' /proc/$pid/status 2>/dev/null; true")
+                val swap = Regex("VmSwap:\\s*(\\d+)").find(r.stdout)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                log(LogLevel.WARN, TAG, "Priority app $pkg is alive but its resident memory fell from " +
+                    "${peak / 1024} MB to ${rss / 1024} MB; ${swap / 1024} MB of it sits in swap/ZRAM.")
+                peakRssKb[pkg] = rss
+            }
+        }
+    }
+
     /** Puts everything back: lmkd values, the helper. Called with the mutex held and a working root session. */
     private suspend fun releaseRankAndTuningLocked() {
         val r = tuner.sync(false)
@@ -567,6 +696,22 @@ class AppControlManager(
         pendingReload = false
         rankMode = ""
         tuneApplied = false
+        syncKeepAliveList(emptyMap())
+    }
+
+    /**
+     * v5.2.0: hands the priority apps to the LSPosed keep-alive hook (inert until that module is switched on in
+     * LSPosed). Only writes when the list changed. Failure is harmless: the root helper above still does its job.
+     */
+    private suspend fun syncKeepAliveList(wanted: Map<String, Int>) {
+        val body = KeepAliveLogic.format(wanted)
+        if (body == keepConf) return
+        keepConf = body
+        try {
+            shell.exec(KeepAliveLogic.buildWriteScript(wanted))
+        } catch (_: Throwable) {
+            keepConf = null
+        }
     }
 
     /** Rank readings arrive between passes; fold them into the published status right away. */
@@ -678,11 +823,194 @@ class AppControlManager(
     private fun hasState() = frozen.isNotEmpty() || appliedOps.isNotEmpty() || prioApplied.isNotEmpty() ||
         lmkd.isAlive || tuner.hasSavedState()
 
+    private val systemImageCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * True for an app that ships on the system image and was never updated (Settings, Clock, Camera and the like).
+     * Updated system apps such as YouTube or Chrome are not counted, so they can still be frozen.
+     */
+    private fun isSystemImageApp(pkg: String): Boolean = systemImageCache.getOrPut(pkg) {
+        try {
+            val f = ctx.packageManager.getApplicationInfo(pkg, 0).flags
+            (f and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                (f and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
     private suspend fun thawPkgLocked(pkg: String) {
         val map = frozen.remove(pkg) ?: return
         log(LogLevel.INFO, TAG, "Thawed $pkg.")
         shell.exec(AppControlLogic.buildThawScript(map.map { AppControlLogic.FreezeTarget(it.key, it.value) }))
+        publishFrozen()
+    }
+
+    /** Copies [frozen] into [frozenView] and saves it (the saved list thaws apps left frozen by a crash). */
+    private fun publishFrozen() {
+        frozenView = frozen.mapValues { HashMap(it.value) }
         saveFrozenState()
+    }
+
+    /**
+     * v5.1.1: thaws on its own `su` process with a time limit. It takes neither the pass lock nor the shared root
+     * shell, so it works even when a stalled pass is holding both. Thawing twice does no harm.
+     */
+    private fun emergencyThaw(reason: String, onlyPkg: String? = null, filter: ((String) -> Boolean)? = null) {
+        val view = frozenView
+        val targets = ArrayList<AppControlLogic.FreezeTarget>()
+        for ((pkg, map) in view) {
+            if (onlyPkg != null && pkg != onlyPkg) continue
+            if (filter != null && !filter(pkg)) continue
+            for ((pid, uid) in map) targets.add(AppControlLogic.FreezeTarget(pid, uid))
+        }
+        if (targets.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            val ok = RootOneShot.run(AppControlLogic.buildThawScript(targets))
+            if (!ok) log(LogLevel.WARN, TAG, "Emergency thaw ($reason) did not finish in time.")
+        }
+    }
+
+    /** Runs while something is frozen: looks for a stalled pass or a system that has stopped answering. */
+    private suspend fun watchdogLoop() {
+        while (currentCoroutineContext().isActive) {
+            delay(if (frozenView.isEmpty()) WATCHDOG_IDLE_MS else WATCHDOG_MS)
+            if (frozenView.isEmpty()) continue
+            val now = System.currentTimeMillis()
+            val started = passStartedMs
+            if (started > 0L && now - started >= PASS_STUCK_MS) {
+                stallRecover("a pass has been stuck for ${(now - started) / 1000}s", freeShell = true)
+            } else if (!systemAnswers()) {
+                stallRecover("the system stopped answering", freeShell = false)
+            }
+        }
+    }
+
+    /**
+     * v5.2.3: the real cause of the frozen battery % (v4.6.2 and v5.2.2 only looked at WHO was calling).
+     * A frozen app can still be called by the system. The call is synchronous, so the caller (System UI, system_server)
+     * waits inside the kernel until the app runs again. Opening the app thaws it and the waiting call finally
+     * returns, which is why the battery % suddenly jumped to the right value.
+     * Every second while the screen is on (rarely while it is off) this reads the kernel's list of waiting binder
+     * calls. If one is waiting on a frozen process, that app is thawed on the spot and kept thawed for a while.
+     */
+    private suspend fun binderGuardLoop() {
+        while (currentCoroutineContext().isActive) {
+            // The slow screen-off rhythm is cut short by a screen-on, so the first look comes right at the wake-up.
+            withTimeoutOrNull(if (isScreenOn()) BINDER_GUARD_ON_MS else BINDER_GUARD_OFF_MS) { guardKick.receive() }
+            val view = frozenView
+            if (view.isEmpty()) continue
+            try {
+                guardOnce(view)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun guardOnce(view: Map<String, Map<Int, Int>>) {
+        val pidToPkg = HashMap<Int, String>()
+        for ((pkg, map) in view) for (pid in map.keys) pidToPkg[pid] = pkg
+        val out = RootOneShot.runForOutput(AppControlLogic.BINDER_TX_COMMAND) ?: return
+        if (out.trim() == AppControlLogic.BINDER_NO_LOG) {
+            if (!binderLogMissingNoted) {
+                binderLogMissingNoted = true
+                log(LogLevel.WARN, TAG, "Binder guard: the kernel binder log cannot be read here, so a stuck caller " +
+                    "(frozen battery %) cannot be detected.")
+            }
+            return
+        }
+        val blocked = AppControlLogic.parseBinderBlocked(out, pidToPkg.keys)
+        if (blocked.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val pkgs = blocked.mapNotNull { pidToPkg[it] }.toSortedSet()
+        for (pkg in pkgs) {
+            val last = binderLastStrikeMs[pkg] ?: 0L
+            val strikes = if (now - last > BINDER_STRIKE_RESET_MS) 1 else (binderStrikes[pkg] ?: 0) + 1
+            binderStrikes[pkg] = strikes
+            binderLastStrikeMs[pkg] = now
+            val hold = AppControlLogic.binderHoldMs(strikes)
+            binderHoldUntil[pkg] = now + hold
+            log(LogLevel.WARN, TAG, "Binder guard: a system call was waiting on frozen $pkg. Thawed it for " +
+                "${hold / 1000}s (strike $strikes).")
+            emergencyThaw("binder call waiting", pkg)
+        }
+        // Let the pass drop the thawed apps from its bookkeeping now instead of at its next scheduled run.
+        kick.trySend(Unit)
+    }
+
+    /** True when a small call into the system (made from this app) comes back quickly. */
+    private fun systemAnswers(): Boolean {
+        val pending = probeFuture
+        if (pending != null && !pending.isDone) return false // the earlier probe is still waiting
+        val f = try {
+            probeExecutor.submit(Callable {
+                ActivityManager.getMyMemoryState(ActivityManager.RunningAppProcessInfo())
+            })
+        } catch (_: Throwable) {
+            return true
+        }
+        probeFuture = f
+        return try {
+            f.get(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            true
+        } catch (_: java.util.concurrent.TimeoutException) {
+            false
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /**
+     * v5.2.4: installs the bundled `cgbinder` helper. It does what Android's own freezer does before it freezes an app:
+     * it freezes the app's binder side, so calls into it fail at once instead of hanging System UI (battery %).
+     * Without it (no root, helper cannot run) freezing works as before and the binder guard stays the safety net.
+     */
+    private fun installBinderHelper() {
+        try {
+            val src = File(ctx.filesDir, "cgbinder")
+            val bytes = ctx.assets.open("cgbinder").use { it.readBytes() }
+            if (!src.exists() || src.length() != bytes.size.toLong() || !src.readBytes().contentEquals(bytes)) {
+                src.writeBytes(bytes)
+            }
+            binderHelperReady = RootOneShot.run(AppControlLogic.buildHelperInstallScript(src.absolutePath))
+            log(LogLevel.INFO, TAG, if (binderHelperReady) "Binder freeze helper ready." else
+                "Binder freeze helper could not be started; apps are frozen the plain way (binder guard stays on).")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            binderHelperReady = false
+            log(LogLevel.WARN, TAG, "Binder freeze helper not installed: ${e.message}")
+        }
+    }
+
+    /** Logs what the helper did, once per change: binder frozen, busy (retried next pass) or plain fallback. */
+    private fun noteBinderFreeze(r: Triple<Int, Int, Int>) {
+        val (ok, busy, raw) = r
+        if (ok + busy + raw == 0) return
+        val mode = if (ok > 0 && raw == 0) "binder" else if (ok == 0 && busy == 0) "plain" else "mixed"
+        if (mode == binderFreezeMode) return
+        binderFreezeMode = mode
+        log(LogLevel.INFO, TAG, when (mode) {
+            "binder" -> "Binder freeze works: calls into frozen apps now fail at once instead of hanging the caller."
+            "plain" -> "Binder freeze is not supported by this kernel: apps are frozen the plain way (binder guard covers it)."
+            else -> "Binder freeze: $ok frozen, $busy busy (retried next pass), $raw plain."
+        })
+    }
+
+    /** Thaws everything now, pauses freezing for a while, frees a stuck shell, and names what was frozen. */
+    private fun stallRecover(reason: String, freeShell: Boolean) {
+        val now = System.currentTimeMillis()
+        if (now - lastStallMs < STALL_REPEAT_MS) return
+        lastStallMs = now
+        freezePausedUntilMs = now + FREEZE_PAUSE_MS
+        val names = frozenView.keys.sorted().joinToString(", ")
+        log(LogLevel.WARN, TAG, "Stall while apps were frozen ($reason). Thawed everything and paused freezing for " +
+            "${FREEZE_PAUSE_MS / 60_000L} min. Frozen then: $names")
+        stallThawed = true
+        emergencyThaw("stall")
+        if (freeShell) shell.abortRunningCommand()
     }
 
     private suspend fun thawAllLocked() {
@@ -724,5 +1052,14 @@ class AppControlManager(
         const val LMKD_OFF_MS = 2_000L
         const val RELOAD_GRACE_MS = 10_000L
         const val RELOAD_WAIT_MS = 2_500L
+        const val WATCHDOG_MS = 3_000L
+        const val BINDER_GUARD_ON_MS = 1_000L
+        const val BINDER_GUARD_OFF_MS = 15_000L
+        const val BINDER_STRIKE_RESET_MS = 30 * 60_000L
+        const val WATCHDOG_IDLE_MS = 10_000L
+        const val PASS_STUCK_MS = 12_000L
+        const val PROBE_TIMEOUT_MS = 4_000L
+        const val STALL_REPEAT_MS = 5_000L
+        const val FREEZE_PAUSE_MS = 10 * 60_000L
     }
 }

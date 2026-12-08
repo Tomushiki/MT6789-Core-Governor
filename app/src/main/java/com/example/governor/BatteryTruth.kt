@@ -94,6 +94,21 @@ object BatteryTruthMath {
         return hiP * 5f
     }
 
+    /** v5.3.0: resting voltage (V) at a charge level, interpolated on the standard or the high-voltage curve. */
+    fun ocvAtPct(pct: Float, hv: Boolean = false): Float {
+        val v = if (hv) HV_V else STD_V
+        val p = if (hv) HV_P else STD_P
+        val x = pct.coerceIn(0f, 100f)
+        for (i in 0 until p.size - 1) {
+            if (x <= p[i] && x >= p[i + 1]) {
+                val span = p[i] - p[i + 1]
+                val t = if (span > 0f) (x - p[i + 1]) / span else 0f
+                return v[i + 1] + (v[i] - v[i + 1]) * t
+            }
+        }
+        return v[v.size - 1]
+    }
+
     fun socFromOcv(ocvV: Float, hv: Boolean): Float {
         val v = if (hv) HV_V else STD_V
         val p = if (hv) HV_P else STD_P

@@ -34,6 +34,11 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    // v5.2.0: Xposed API (compileOnly, keep-alive module).
+    maven {
+      url = uri("https://api.xposed.info/")
+      content { includeGroup("de.robv.android.xposed") }
+    }
   }
 }
 

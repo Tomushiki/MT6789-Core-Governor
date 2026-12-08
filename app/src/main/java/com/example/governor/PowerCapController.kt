@@ -42,6 +42,10 @@ object PowerCapController {
     const val SPIKE_RATIO = 1.35f
     const val RELEASE_BELOW_RATIO = 0.95f
     const val ENGAGED_BELOW_PCT = 99.5f
+    /** v5.3.1: while the thermal cap is the one holding the clocks down, the power cap only lifts at this share of its speed. */
+    const val HELD_RELEASE_FACTOR = 0.25f
+    /** v5.3.1: with the phone fully warmed up (pressure 1) the power cap steps down this much (x) harder. */
+    const val HEAT_STEP_GAIN = 0.5f
 
     data class State(
         val capPct: Float = 100f,
@@ -58,7 +62,11 @@ object PowerCapController {
         fastWatts: Float,
         cfg: PowerThrottleConfig,
         floorPct: Float,
-        bypassed: Boolean
+        bypassed: Boolean,
+        /** v5.3.1: thermal is the tighter limiter right now, so the low draw is its doing: do not release the power cap. */
+        thermalHolding: Boolean = false,
+        /** v5.3.1: 0..1 how close the phone is to its thermal limits; makes the power cap react earlier when warm. */
+        heatPressure: Float = 0f
     ): State {
         val limit = cfg.limitWatts.coerceAtLeast(0.1f)
         val engaged = prev.capPct < ENGAGED_BELOW_PCT
@@ -78,7 +86,7 @@ object PowerCapController {
             val tooSoon = nowMs - prev.lastStepMs < STEP_INTERVAL_MS
             if (waiting || tooSoon) return prev.copy(overSinceMs = since, lastOverMs = nowMs)
             val overFrac = overW / limit - 1f
-            val mult = (1f + overFrac * 6f).coerceIn(1f, MAX_STEP_MULT)
+            val mult = (1f + overFrac * 6f).coerceIn(1f, MAX_STEP_MULT) * (1f + HEAT_STEP_GAIN * heatPressure.coerceIn(0f, 1f))
             val next = (prev.capPct - cfg.stepPct * mult).coerceIn(floorPct, 100f)
             return State(capPct = next, overSinceMs = since, lastStepMs = nowMs, lastOverMs = nowMs)
         }
@@ -91,7 +99,8 @@ object PowerCapController {
             nowMs - prev.lastStepMs >= STEP_INTERVAL_MS
         ) {
             val headroom = RELEASE_BELOW_RATIO - releaseW / limit
-            val mult = (1f + headroom * RELEASE_HEADROOM_GAIN).coerceIn(1f, MAX_RELEASE_MULT)
+            val baseMult = (1f + headroom * RELEASE_HEADROOM_GAIN).coerceIn(1f, MAX_RELEASE_MULT)
+            val mult = if (thermalHolding) baseMult * HELD_RELEASE_FACTOR else baseMult
             next = (prev.capPct + cfg.releaseStepPct * mult).coerceIn(floorPct, 100f)
             lastStep = nowMs
         }

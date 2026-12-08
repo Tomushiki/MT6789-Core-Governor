@@ -285,6 +285,14 @@ private fun SettingsCard(
         )
         Spacer(Modifier.height(8.dp))
         SettingSwitchRow(
+            title = stringResource(R.string.ac_force_proc_title),
+            explanation = stringResource(R.string.ac_force_proc_desc),
+            checked = settings.forceProc,
+            onCheckedChange = { v -> onUpdate { it.copy(forceProc = v) } },
+            testTag = "app_control_force_proc"
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingSwitchRow(
             title = stringResource(R.string.ac_lmkd_title),
             explanation = stringResource(R.string.ac_lmkd_desc),
             checked = settings.lmkdProtect,

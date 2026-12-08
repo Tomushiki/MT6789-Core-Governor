@@ -45,6 +45,7 @@ import com.example.R
 import com.example.model.BatteryState
 import com.example.model.GovernorConfig
 import com.example.model.HardwareSpec
+import com.example.model.HeatZone
 import com.example.model.PowerPolarity
 import com.example.model.PowerUnitScale
 import com.example.model.TelemetryState
@@ -538,5 +539,179 @@ fun PowerThrottleSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+
+/** v5.3.1: heat zones (CPU / GPU / system), hard CPU+GPU safety cutoffs, and the thermal/power agreement. */
+@Composable
+fun ThermalAgreementSection(
+    config: GovernorConfig,
+    telemetryFlow: StateFlow<TelemetryState>,
+    onUpdate: (
+        zoneAware: Boolean?,
+        componentStartC: Float?,
+        cpuCutoffC: Float?,
+        gpuCutoffC: Float?,
+        agreementEnabled: Boolean?,
+        agreementBlend: Float?
+    ) -> Unit
+) {
+    val telemetry by telemetryFlow.collectAsStateWithLifecycle()
+    val ext = LocalExtendedColors.current
+    val t = config.tempThrottle
+    val cutoffHolding = telemetry.cpuCutoffActive || telemetry.gpuCutoffActive
+
+    EcuCard(accentBorder = if (cutoffHolding) ext.throttle else null) {
+        Text(
+            text = stringResource(R.string.agree_header),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        val zoneLabel = when (telemetry.heatZone) {
+            HeatZone.NONE -> stringResource(R.string.agree_zone_none)
+            HeatZone.CPU -> stringResource(R.string.agree_zone_cpu)
+            HeatZone.GPU -> stringResource(R.string.agree_zone_gpu)
+            HeatZone.SYSTEM -> stringResource(R.string.agree_zone_system)
+        }
+        Text(
+            text = stringResource(R.string.agree_live, zoneLabel, telemetry.cpuTempC.roundToInt(), telemetry.gpuTempC.roundToInt()),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (telemetry.heatZone == HeatZone.NONE) ext.optimal else ext.throttle
+        )
+        if (cutoffHolding) {
+            Text(
+                text = stringResource(R.string.agree_cutoff_holding),
+                style = MaterialTheme.typography.bodySmall,
+                color = ext.throttle
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SettingSwitchRow(
+            title = stringResource(R.string.agree_zone_aware),
+            explanation = stringResource(R.string.agree_zone_aware_desc),
+            checked = t.zoneAware,
+            onCheckedChange = { onUpdate(it, null, null, null, null, null) },
+            testTag = "zone_aware_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SettingSliderRow(
+            title = stringResource(R.string.agree_comp_start),
+            valueText = "${t.componentStartC.roundToInt()} °C",
+            explanation = stringResource(R.string.agree_comp_start_desc),
+            value = t.componentStartC,
+            valueRange = 40f..(t.cpuCutoffC.coerceAtMost(t.gpuCutoffC) - 5f).coerceAtLeast(45f),
+            onValueChange = { onUpdate(null, it.roundToInt().toFloat(), null, null, null, null) },
+            enabled = t.zoneAware,
+            testTag = "comp_start_slider"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SettingSliderRow(
+            title = stringResource(R.string.agree_cpu_cutoff),
+            valueText = "${t.cpuCutoffC.roundToInt()} °C",
+            explanation = stringResource(R.string.agree_cutoff_desc),
+            value = t.cpuCutoffC,
+            valueRange = 70f..95f,
+            onValueChange = { onUpdate(null, null, it.roundToInt().toFloat(), null, null, null) },
+            testTag = "cpu_cutoff_slider"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SettingSliderRow(
+            title = stringResource(R.string.agree_gpu_cutoff),
+            valueText = "${t.gpuCutoffC.roundToInt()} °C",
+            explanation = stringResource(R.string.agree_cutoff_desc),
+            value = t.gpuCutoffC,
+            valueRange = 70f..95f,
+            onValueChange = { onUpdate(null, null, null, it.roundToInt().toFloat(), null, null) },
+            testTag = "gpu_cutoff_slider"
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        SettingSwitchRow(
+            title = stringResource(R.string.agree_enable),
+            explanation = stringResource(R.string.agree_enable_desc),
+            checked = t.agreementEnabled,
+            onCheckedChange = { onUpdate(null, null, null, null, it, null) },
+            testTag = "agreement_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SettingSliderRow(
+            title = stringResource(R.string.agree_blend),
+            valueText = "${(t.agreementBlend * 100f).roundToInt()}%",
+            explanation = stringResource(R.string.agree_blend_desc),
+            value = t.agreementBlend,
+            valueRange = 0f..1f,
+            onValueChange = { onUpdate(null, null, null, null, null, (it * 20f).roundToInt() / 20f) },
+            enabled = t.agreementEnabled,
+            testTag = "agreement_blend_slider"
+        )
+    }
+}
+
+
+/** v5.3.2: budget-aware smooth limiter. Uses the thermal and power limits together and an energy bank for brief extra headroom. v5.3.3: also the real CPU/GPU power split. */
+@Composable
+fun BudgetSmoothSection(
+    config: GovernorConfig,
+    telemetryFlow: StateFlow<TelemetryState>,
+    onUpdate: (budgetAware: Boolean?, maxOverPct: Float?, powerAwareSplit: Boolean?) -> Unit
+) {
+    val p = config.powerThrottle
+    val telemetry by telemetryFlow.collectAsStateWithLifecycle()
+    val ext = LocalExtendedColors.current
+    EcuCard {
+        Text(
+            text = stringResource(R.string.budget_header),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingSwitchRow(
+            title = stringResource(R.string.budget_enable),
+            explanation = stringResource(R.string.budget_enable_desc),
+            checked = p.budgetAware,
+            onCheckedChange = { onUpdate(it, null, null) },
+            testTag = "budget_aware_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingSliderRow(
+            title = stringResource(R.string.budget_over),
+            valueText = "+${p.budgetMaxOverPct.roundToInt()}%",
+            explanation = stringResource(R.string.budget_over_desc),
+            value = p.budgetMaxOverPct,
+            valueRange = 0f..50f,
+            onValueChange = { onUpdate(null, (it / 5f).roundToInt() * 5f, null) },
+            enabled = p.budgetAware && p.smoothPowerLimit,
+            testTag = "budget_over_slider"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingSwitchRow(
+            title = stringResource(R.string.power_split_enable),
+            explanation = stringResource(R.string.power_split_enable_desc),
+            checked = p.powerAwareSplit,
+            onCheckedChange = { onUpdate(null, null, it) },
+            testTag = "power_split_switch"
+        )
+        if (p.powerAwareSplit && telemetry.splitActive) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.power_split_live, telemetry.splitCpuW, telemetry.splitGpuW, telemetry.splitRestW),
+                style = MaterialTheme.typography.bodySmall,
+                color = ext.optimal
+            )
+        } else if (p.powerAwareSplit && p.enabled && telemetry.powerThrottleActive) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.power_split_waiting),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

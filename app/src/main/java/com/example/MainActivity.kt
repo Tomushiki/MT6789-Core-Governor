@@ -135,7 +135,16 @@ enum class NavTab(
     LOG(R.string.nav_log, Icons.Filled.ListAlt, Icons.Outlined.ListAlt)
 }
 
+data class HudDeepLinkRequest(
+    val tabName: String? = null,
+    val monitorPage: Int? = null,
+    val nonce: Int = 0
+)
+
 class MainActivity : ComponentActivity() {
+    private var navRequestState by mutableStateOf<HudDeepLinkRequest?>(null)
+    private var navNonce = 0
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrap(newBase))
     }
@@ -144,13 +153,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.example.ui.theme.Appearance.init(applicationContext)
+        handleNavIntent(intent)
         setContent {
             CoreGovernorTheme {
                 com.example.ui.AppearanceBackground {
-                    CoreGovernorRootScreen()
+                    CoreGovernorRootScreen(navRequest = navRequestState)
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNavIntent(intent)
+    }
+
+    private fun handleNavIntent(intent: Intent?) {
+        val tabName = intent?.getStringExtra(EXTRA_NAV_TAB) ?: return
+        val monitorPage = if (intent.hasExtra(EXTRA_MONITOR_PAGE)) {
+            intent.getIntExtra(EXTRA_MONITOR_PAGE, -1).takeIf { it in 0..2 }
+        } else null
+        navNonce += 1
+        navRequestState = HudDeepLinkRequest(tabName = tabName, monitorPage = monitorPage, nonce = navNonce)
     }
 
     override fun onStop() {
@@ -161,12 +186,18 @@ class MainActivity : ComponentActivity() {
         engine.appDemand.flush()
         engine.batteryEstimator.flush()
     }
+
+    companion object {
+        const val EXTRA_NAV_TAB = "extra_nav_tab"
+        const val EXTRA_MONITOR_PAGE = "extra_monitor_page"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoreGovernorRootScreen(
-    vm: CoreGovernorViewModel = viewModel()
+    vm: CoreGovernorViewModel = viewModel(),
+    navRequest: HudDeepLinkRequest? = null
 ) {
     val context = LocalContext.current
     val ext = LocalExtendedColors.current
@@ -198,9 +229,23 @@ fun CoreGovernorRootScreen(
     val smartControls by vm.appControls.collectAsStateWithLifecycle()
     val appControlSettings by vm.appControlSettings.collectAsStateWithLifecycle()
     var currentTab by rememberSaveable { mutableStateOf(NavTab.MONITOR) }
+    var monitorRequestedPage by rememberSaveable { mutableStateOf<Int?>(null) }
+    var monitorRequestedNonce by rememberSaveable { mutableStateOf(0) }
     var autoTunePkg by rememberSaveable { mutableStateOf<String?>(null) }
     var detailSessionFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var compareSessionFiles by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(navRequest?.nonce) {
+        val req = navRequest ?: return@LaunchedEffect
+        val targetTab = NavTab.entries.firstOrNull { it.name == req.tabName } ?: return@LaunchedEffect
+        autoTunePkg = null
+        detailSessionFileName = null
+        compareSessionFiles = emptyList()
+        currentTab = targetTab
+        if (targetTab == NavTab.MONITOR && req.monitorPage != null) {
+            monitorRequestedPage = req.monitorPage
+            monitorRequestedNonce += 1
+        }
+    }
     var detailCsvTarget by remember { mutableStateOf<SessionInfo?>(null) }
     val detailCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -561,6 +606,8 @@ fun CoreGovernorRootScreen(
                             modifier = Modifier
                         )
                     },
+                    requestedPage = monitorRequestedPage,
+                    requestedPageNonce = monitorRequestedNonce,
                     modifier = Modifier
                 )
             }
@@ -728,12 +775,17 @@ fun CoreGovernorRootScreen(
                 onSetOverlayShowCpuGpuTemps = vm::setOverlayShowCpuGpuTemps,
                 onSelectCpuTempSensor = vm::selectCpuTempSensor,
                 onSelectGpuTempSensor = vm::selectGpuTempSensor,
+                onSetOverlayExtras = vm::setOverlayExtras,
+                onSetFpsMeasure = vm::setFpsMeasure,
+                onSetOverlayRefreshMs = vm::setOverlayRefreshMs,
                 onUpdateRamPin = vm::updateRamPin,
                 onUpdateClusterRange = vm::updateClusterRange,
                 onUpdateGpuRange = vm::updateGpuRange,
                 onUpdateModeScalingParams = vm::updateModeScalingParams,
                 onSelectTempSensor = vm::selectTempSensor,
                 onUpdateTempThrottle = vm::updateTempThrottle,
+                onUpdateThermalAgreement = vm::updateThermalAgreement,
+                onUpdateBudgetSmooth = vm::updateBudgetSmooth,
                 onUpdatePowerThrottle = vm::updatePowerThrottle,
                 onSetSmoothPowerLimit = vm::setSmoothPowerLimit,
                 onSetSmoothMinConfidence = vm::setSmoothMinConfidence,

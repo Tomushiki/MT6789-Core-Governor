@@ -41,6 +41,7 @@ import kotlin.system.exitProcess
  *   W pkg=adj,pkg=adj   the full wanted set ("W" alone clears it)
  *   N                   an app switch happened: check fast for a few seconds
  *   T <ms>              normal check interval (250..10000)
+ *   P 0|1               1 = also force ranks through /proc and report them that way (lmkd is still told)
  *   U                   ask lmkd to re-read its properties (after device_config changes)
  *   Q                   quit
  * Helper -> app (stdout):
@@ -61,6 +62,8 @@ object LmkdDaemon {
 
     @Volatile private var wanted: Map<String, Int> = emptyMap()
     @Volatile private var intervalMs = DEFAULT_INTERVAL_MS
+    @Volatile private var procOnly = false
+    @Volatile private var resetState = false
     @Volatile private var burstUntil = 0L
     private val wake = LinkedBlockingQueue<Int>()
 
@@ -143,6 +146,14 @@ object LmkdDaemon {
             line.startsWith("T ") -> {
                 line.substring(2).trim().toLongOrNull()?.let { intervalMs = it.coerceIn(250L, 10_000L) }
             }
+            line.startsWith("P ") -> {
+                val on = line.substring(2).trim() == "1"
+                if (on != procOnly) {
+                    procOnly = on
+                    resetState = true
+                    wake.offer(1)
+                }
+            }
             line == "U" -> Thread { reloadProps() }.apply { isDaemon = true; name = "cg-lmkd-reload"; start() }
             line == "Q" -> exitProcess(0)
         }
@@ -151,6 +162,11 @@ object LmkdDaemon {
     // ------------------------------------------------------------------ one pass
 
     private fun pass(now: Long) {
+        if (resetState) {
+            resetState = false
+            setTo.clear()
+            viaLmkd.clear()
+        }
         val want = wanted
         if (want.isEmpty()) {
             if (lastBlock.isNotEmpty()) {
@@ -222,6 +238,8 @@ object LmkdDaemon {
 
     private fun applyTodo(todo: List<Todo>) {
         val packets = ArrayList<ByteArray>()
+        // v5.2.6: lmkd keeps its own table and kills from it whatever /proc says, so lmkd is always told. In
+        // /proc mode the value is then also forced into /proc and reported as "forced through /proc".
         for (t in todo) {
             val uid = uidOf(t.pid)
             if (uid >= 0) packets.add(LmkdProtocol.packProcPrio(t.pid, uid, t.adj))
@@ -238,7 +256,8 @@ object LmkdDaemon {
                 after = readAdj(t.pid) ?: continue
             }
             if (after == t.adj) setTo[t.pid] = t.adj
-            if (provedByLmkd) viaLmkd.add(t.pkg) else if (needsForce) viaLmkd.remove(t.pkg)
+            if (procOnly) viaLmkd.remove(t.pkg)
+            else if (provedByLmkd) viaLmkd.add(t.pkg) else if (needsForce) viaLmkd.remove(t.pkg)
         }
     }
 

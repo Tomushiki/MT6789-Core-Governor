@@ -41,6 +41,7 @@ import com.example.model.AfterburnState
 import com.example.model.LogEntry
 import com.example.model.LogLevel
 import com.example.model.ModeOverride
+import com.example.model.PowerUnitScale
 import com.example.model.PresetItem
 import com.example.model.TelemetrySample
 import com.example.model.TelemetryState
@@ -546,6 +547,15 @@ class GovernorEngine(context: Context) {
     private var latchedPeakTempC = 0f
     private var currentTempCpuCapPct = 100f
     private var currentTempGpuCapPct = 100f
+    // v5.3.1: the system-sensor curve keeps its own smoothing memory; currentTemp*CapPct is the final thermal cap
+    // (system curve and the per-component CPU/GPU view together, lower of the two).
+    private var sysTempCpuCapPct = 100f
+    private var sysTempGpuCapPct = 100f
+    private var arbiterState = ThermalArbiter.State()
+    private var heatZone = com.example.model.HeatZone.NONE
+    private var heatPressure = 0f
+    private var lastHeatZoneLogMs = 0L
+    private var lastLoggedHeatZone = com.example.model.HeatZone.NONE
 
     // v3.0.0 Afterburn state
     private var afterburnDecision = AfterburnDecision(0f, AfterburnState.OFF)
@@ -575,17 +585,36 @@ class GovernorEngine(context: Context) {
     private var currentPowerCapPct = 100f
     private var gpuShareSmoothed = 0.5f
     private val smoothedClusterShare = mutableMapOf<Int, Float>()
+
+    // v5.3.3 power-aware CPU/GPU split. Everything is sized once; the tick only reads and writes these.
+    private val powerSplitter = PowerSplit.Splitter(PowerModel.MAX_CLUSTERS + 1)
+    private val splitPolicyIds = IntArray(PowerModel.MAX_CLUSTERS + 1) { -1 }
+    private val splitCompIds = arrayOfNulls<String>(PowerModel.MAX_CLUSTERS + 1)
+    private var splitCpuParts = 0
+    private var splitGpuIdx = -1
+    private var splitWasWanted = false
+    private var splitShown = false
+    private var splitCpuW = 0f
+    private var splitGpuW = 0f
+    private var splitRestW = 0f
+    private var splitAllowActive = false
+    private var splitLimitW = 0f
     private var lastPowerSplitLogMs = 0L
     private var lastDominantComponent: String? = null
 
     // v3.8.0 smooth power limit state
     private val smoothTrim = SmoothPowerLimiter.Trim()
+    // v5.3.2: energy saved while the draw is under the limit; funds brief extra headroom for the smooth limiter.
+    private val powerBank = SmoothPowerLimiter.Bank()
     private val smoothSched = java.util.concurrent.ConcurrentHashMap<String, SmoothPowerLimiter.DutyScheduler>()
     private val fastPlans = java.util.concurrent.ConcurrentHashMap<String, FastPlan>()
     private val fastOwnedPrev = HashSet<String>()
     private var fastJob: Job? = null
     private val FAST_TICK_MS = 20L
     private val FAST_PLAN_STALE_MS = 1500L
+    private val WATCHDOG_PERIOD_MS = 1_000L
+    private val TICK_STALL_MS = 3_000L
+    private val TICK_STALL_REPEAT_MS = 4_000L
     /** v5.0.1: longest the fast switcher sleeps without looking, even when nothing is due. */
     private val FAST_SLEEP_CAP_MS = 100L
     /** v5.0.1: poked when a new plan or a forced rewrite is published, so a sleeping fast switcher looks right away. */
@@ -764,7 +793,15 @@ class GovernorEngine(context: Context) {
         curKhz: Long,
         scenarioKey: String,
         minConfidencePct: Float,
-        trim: Float
+        trim: Float,
+        // v5.3.2 budget-aware inputs (ignored unless budgetAware)
+        budgetAware: Boolean = false,
+        thermalCapPct: Float = capPct,
+        powerCapPct: Float = capPct,
+        blend: Float = 0f,
+        overFrac: Float = 0f,
+        // v5.3.3: this part's watt allowance in model units (< 0 = none: the power side is the cap percentage)
+        powerAllowMw: Float = -1f
     ): SmoothStep? {
         if (stepsKhz.size < 2) {
             smoothSched[compId]?.reset()
@@ -777,7 +814,11 @@ class GovernorEngine(context: Context) {
             val (mw, conf) = powerModel.predictPowerMw(compId, (f / 1000L).toInt(), util, scenarioKey)
             steps.add(SmoothPowerLimiter.Step(f, mw, conf))
         }
-        val plan = SmoothPowerLimiter.plan(steps, capPct / 100f, minConfidencePct, trim)
+        val plan = if (budgetAware) {
+            SmoothPowerLimiter.planBudget(steps, thermalCapPct, powerCapPct, capPct, blend, minConfidencePct, trim, overFrac, powerAllowMw)
+        } else {
+            SmoothPowerLimiter.plan(steps, capPct / 100f, minConfidencePct, trim)
+        }
         if (!plan.smooth) {
             smoothSched[compId]?.reset()
             smoothPlanText[compId] = "plain (${plan.reason})"
@@ -792,6 +833,82 @@ class GovernorEngine(context: Context) {
         return SmoothStep(steps[plan.lowIdx].freqKhz, steps[plan.highIdx].freqKhz, if (twoSteps) plan.duty else 0f)
     }
 
+    /**
+     * v5.3.3: feeds the power-aware split for this tick. Reads the CURRENT frequency and load of every CPU cluster and the GPU,
+     * asks the power model for each part's draw there, and lets [PowerSplit.Splitter] scale the estimates to the measured watts.
+     * Returns true when the split is model-backed; false = the old load x freq^2 proxy applies (nothing here is then used).
+     * Index loops and cached ids only; the model call itself returns a small pair, as it does for the smooth limiter.
+     */
+    private fun updatePowerSplit(
+        wanted: Boolean,
+        nowMs: Long,
+        tel: TelemetryState,
+        scenarioKey: String,
+        measuredW: Float,
+        minConfPct: Float
+    ): Boolean {
+        if (!wanted) {
+            if (splitWasWanted) {
+                // Keep the learned rest allowance; only the short-term state is dropped (charging, limit off, switch off).
+                powerSplitter.softReset()
+                splitWasWanted = false
+                splitShown = false
+                splitCpuParts = 0
+                splitGpuIdx = -1
+            }
+            return false
+        }
+        splitWasWanted = true
+        val clusters = tel.clusters
+        val gpu = tel.gpu
+        val maxCpu = splitPolicyIds.size - 1
+        val cpuParts = if (clusters.size < maxCpu) clusters.size else maxCpu
+        val hasGpu = gpu.available && gpu.maxAvailableKhz > 0L
+        powerSplitter.begin(cpuParts + if (hasGpu) 1 else 0)
+        for (n in 0 until cpuParts) {
+            val c = clusters[n]
+            if (splitPolicyIds[n] != c.policyId || splitCompIds[n] == null) {
+                splitPolicyIds[n] = c.policyId
+                splitCompIds[n] = "cpu_${c.policyId}"
+            }
+            val freqKhz = c.actualFreqKhz
+            val (mw, conf) = if (freqKhz > 0L) {
+                powerModel.predictPowerMw(splitCompIds[n] ?: "", (freqKhz / 1000L).toInt(), c.smoothedLoadPct, scenarioKey)
+            } else {
+                0f to 0f
+            }
+            val cores = if (c.relatedCpus.size > 0) c.relatedCpus.size else 1
+            powerSplitter.set(n, false, mw, conf, PowerSplit.proxyActivity(c.smoothedLoadPct, freqKhz, c.maxAvailableKhz) * cores)
+        }
+        splitCpuParts = cpuParts
+        splitGpuIdx = if (hasGpu) cpuParts else -1
+        if (hasGpu) {
+            val (mw, conf) = if (gpu.currentFreqKhz > 0L) {
+                powerModel.predictPowerMw("gpu", (gpu.currentFreqKhz / 1000L).toInt(), gpu.smoothedLoadPct, scenarioKey)
+            } else {
+                0f to 0f
+            }
+            powerSplitter.set(cpuParts, true, mw, conf, PowerSplit.proxyActivity(gpu.smoothedLoadPct, gpu.currentFreqKhz, gpu.maxAvailableKhz))
+        }
+        val ok = powerSplitter.update(nowMs, measuredW, isScreenInteractive, minConfPct)
+        if (ok) {
+            splitCpuW = powerSplitter.cpuW()
+            splitGpuW = powerSplitter.gpuW()
+            splitRestW = powerSplitter.restW
+        }
+        splitShown = ok
+        return ok
+    }
+
+    private fun splitPartIndexOfPolicy(policyId: Int): Int {
+        for (i in 0 until splitCpuParts) if (splitPolicyIds[i] == policyId) return i
+        return -1
+    }
+
+    /** Watt allowance (model units) for part [idx] this tick, or -1 when the plain cap percentage applies. */
+    private fun splitAllowFor(idx: Int): Float =
+        if (splitAllowActive && idx >= 0) powerSplitter.allowMw(idx, splitLimitW) else -1f
+
     // RAM pin state
     private var ramPinned = false
     private var ramOrigMinHz = 0L
@@ -803,20 +920,21 @@ class GovernorEngine(context: Context) {
     private var fpsDaemon: FpsDaemonClient? = null
     private var fpsDaemonFailed = false
     private var fpsDaemonStartRt = 0L
+    private var fpsDaemonMode = ""
 
     // Power model staging & cached battery/refresh state (zero-alloc on tick)
     private val pmClusterPolicyIds = IntArray(PowerModel.MAX_CLUSTERS)
     private val pmClusterFreqMhz = IntArray(PowerModel.MAX_CLUSTERS)
     private val pmClusterUtilPct = FloatArray(PowerModel.MAX_CLUSTERS)
     private val pmClusterCoreCounts = IntArray(PowerModel.MAX_CLUSTERS)
-    private var cachedBatteryPct = -1
-    private var lastBatteryCheckMs = 0L
+    @Volatile private var cachedBatteryPct = -1
+    @Volatile private var lastBatteryCheckMs = 0L
     private var lastSlowBattSysfsReadMs = 0L
     @Volatile private var cachedBmStatus = -1
     @Volatile private var cachedBmPlugged = -1
-    private var cachedBattTempC = 0f
-    private var cachedBattVoltMv = 0f
-    private var cachedBattHealthLabel = "n/a"
+    @Volatile private var cachedBattTempC = 0f
+    @Volatile private var cachedBattVoltMv = 0f
+    @Volatile private var cachedBattHealthLabel = "n/a"
     private var cachedChargeCounterMah = -1f
     private var cachedCycleCount = -1
     @Volatile private var stableBatteryState = BatteryState.UNKNOWN
@@ -1014,6 +1132,8 @@ class GovernorEngine(context: Context) {
             }
             startFpsSampler()
             startLiveWattsSampler()
+            startControlWatchdog()
+            startBatteryRefresher()
             sensorPinner.setScreenInteractive(isScreenInteractive)
             sensorPinner.setServiceRunning(true)
 
@@ -1024,7 +1144,14 @@ class GovernorEngine(context: Context) {
                         if (isSleepSaving) {
                             CompletableDeferred<Unit>().also { wakeSignal = it }
                         } else {
-                            runControlTick(_hardwareSpec.value, cycleStart)
+                            tickStartedMs = cycleStart
+                            setTickPhase(TickPhase.START)
+                            try {
+                                runControlTick(_hardwareSpec.value, cycleStart)
+                            } finally {
+                                setTickPhase(TickPhase.IDLE)
+                                tickStartedMs = 0L
+                            }
                             null
                         }
                     }
@@ -1052,6 +1179,7 @@ class GovernorEngine(context: Context) {
                 controlGpuWriter.stop()
                 stopFpsSampler()
                 stopLiveWattsSampler()
+                stopControlWatchdog()
                 sensorPinner.setGameActive(false)
                 sensorPinner.setServiceRunning(false)
                 sleepWatcherJob?.cancel()
@@ -1060,6 +1188,104 @@ class GovernorEngine(context: Context) {
                 restoreOriginalHardwareInternal()
             }
         }
+    }
+
+    /** v5.1.2: when the running control tick began (0 while no tick is running). Read by the watchdog. */
+    @Volatile private var tickStartedMs = 0L
+    private var controlWatchdogJob: Job? = null
+    private var batteryRefresherJob: Job? = null
+    private var gameThreadJob: Job? = null
+
+    /** v5.2.7: which step of the running tick we are in, and since when (read by the watchdog). */
+    @Volatile private var tickPhase = "idle"
+    @Volatile private var tickPhaseSinceMs = 0L
+
+    @Volatile private var lastSlowStepLogMs = 0L
+
+    private fun setTickPhase(phase: String) {
+        val now = System.currentTimeMillis()
+        val prev = tickPhase
+        val tookMs = now - tickPhaseSinceMs
+        if (TickPhase.isSlowStep(prev, tookMs) && now - lastSlowStepLogMs >= 3_000L) {
+            lastSlowStepLogMs = now
+            log(LogLevel.WARN, "Tick", "Slow tick step '$prev' took ${tookMs}ms.")
+        }
+        tickPhase = phase
+        tickPhaseSinceMs = now
+    }
+
+    /**
+     * v5.2.7: BatteryManager.getIntProperty and registerReceiver are binder calls into system_server. They used to run
+     * inside every control tick, so a slow system_server (apps frozen, binder calls waiting) stalled the whole tick,
+     * and the watchdog could not free it because no root shell was involved. They now run here and the tick only
+     * reads the cached values.
+     */
+    private fun startBatteryRefresher() {
+        if (batteryRefresherJob?.isActive == true) return
+        batteryRefresherJob = engineScope.launch(Dispatchers.IO) {
+            var lastSlowLogMs = 0L
+            while (isActive) {
+                if (!isSleepSaving) {
+                    val t0 = System.currentTimeMillis()
+                    try {
+                        refreshBatteryStatusIfDue(t0)
+                    } catch (_: Throwable) {
+                    }
+                    val tookMs = System.currentTimeMillis() - t0
+                    if (tookMs >= 1_000L && t0 - lastSlowLogMs >= 10_000L) {
+                        lastSlowLogMs = t0
+                        log(LogLevel.WARN, "Battery", "Battery status read took ${tookMs}ms (system_server is slow to answer).")
+                    }
+                }
+                delay(1_000L)
+            }
+        }
+    }
+
+    /**
+     * v5.1.2: frees a control tick that hangs (seen after wake-up: a root command that never returns froze every
+     * reading, so the overlay and the Monitor numbers stopped while the rest of the app still worked). Killing the
+     * stuck `su` session makes the blocked read return; the next command opens a fresh session and the loop goes on.
+     */
+    private fun startControlWatchdog() {
+        if (controlWatchdogJob?.isActive == true) return
+        controlWatchdogJob = engineScope.launch(Dispatchers.Default) {
+            var lastAbortMs = 0L
+            while (isActive) {
+                delay(WATCHDOG_PERIOD_MS)
+                val started = tickStartedMs
+                if (started == 0L) continue
+                val now = System.currentTimeMillis()
+                val stuckMs = now - started
+                if (stuckMs < TICK_STALL_MS || now - lastAbortMs < TICK_STALL_REPEAT_MS) continue
+                lastAbortMs = now
+                val phase = tickPhase
+                val phaseMs = now - tickPhaseSinceMs
+                val rootPhase = TickPhase.waitsOnRootCommand(phase)
+                log(
+                    LogLevel.WARN,
+                    "Watchdog",
+                    "Control tick stuck for ${stuckMs}ms in step '$phase' for ${phaseMs}ms " +
+                        "(screen=${if (isScreenInteractive) "on" else "off"}, sleepSaving=$isSleepSaving): " +
+                        if (rootPhase) "restarting the root shells." else "not a root command, root shells left alone."
+                )
+                // Killing su only helps when the tick waits on a root command; for anything else it just disturbs the shells.
+                if (rootPhase) {
+                    rootShell.abortRunningCommand()
+                    fastShell.abortRunningCommand()
+                }
+            }
+        }
+    }
+
+    private fun stopControlWatchdog() {
+        controlWatchdogJob?.cancel()
+        controlWatchdogJob = null
+        batteryRefresherJob?.cancel()
+        batteryRefresherJob = null
+        gameThreadJob?.cancel()
+        gameThreadJob = null
+        tickStartedMs = 0L
     }
 
     fun setInitialScreenInteractive(interactive: Boolean) {
@@ -1318,6 +1544,7 @@ class GovernorEngine(context: Context) {
         metrics.onStopped()
         stopFpsSampler()
         stopLiveWattsSampler()
+        stopControlWatchdog()
         fastShell.releaseFastWriter()
         controlCpuWriter.stop()
         controlGpuWriter.stop()
@@ -1472,10 +1699,11 @@ class GovernorEngine(context: Context) {
             built
         }
 
+        setTickPhase(TickPhase.ROOT_READ)
         val batch = rootShell.readFilesBatch(readPaths)
         if (batch.isEmpty()) return
 
-        refreshBatteryStatusIfDue(nowMs)
+        // v5.2.7: the battery binder calls now run on their own job (startBatteryRefresher), never inside the tick.
         if (readSlowBattSysfs) {
             val fullMah = hw.batteryPower.chargeFullPath?.let { batch[it] }?.let { SysfsParsers.parseCapacityMah(it) }
             val designMah = hw.batteryPower.chargeFullDesignPath?.let { batch[it] }?.let { SysfsParsers.parseCapacityMah(it) }
@@ -1484,7 +1712,9 @@ class GovernorEngine(context: Context) {
         }
 
         // 1. Foreground app & Mode decision
+        setTickPhase(TickPhase.FOREGROUND)
         val fgPkg = foregroundDetector.detectForegroundPackage(nowMs)
+        setTickPhase(TickPhase.COMPUTE)
         val prevFg = lastForegroundPkg
         val appChanged = fgPkg.isNotBlank() && prevFg.isNotBlank() && fgPkg != prevFg && fgPkg != appContext.packageName
         if (fgPkg.isNotBlank()) lastForegroundPkg = fgPkg
@@ -1552,6 +1782,7 @@ class GovernorEngine(context: Context) {
         val burstActive = nowMs < burstEndTimeMs
         val burstRemaining = (burstEndTimeMs - nowMs).coerceAtLeast(0L)
 
+        setTickPhase(TickPhase.POWER)
         // 5. Power & Battery State (with 3s hysteresis)
         // v3.7.0: when the root read lacks the battery nodes, read them directly (no shell, so it cannot
         // queue behind a busy root shell). Falls back to nothing if the app is not allowed to read them.
@@ -1670,17 +1901,62 @@ class GovernorEngine(context: Context) {
         val (nextTempCpuCap, nextTempGpuCap, nextLatchedPeak) = GovernorMath.stepTempCap(
             currentTempC = tempC,
             prevLatchedPeakTempC = latchedPeakTempC,
-            prevCapCpuPct = currentTempCpuCapPct,
-            prevCapGpuPct = currentTempGpuCapPct,
+            prevCapCpuPct = sysTempCpuCapPct,
+            prevCapGpuPct = sysTempGpuCapPct,
             config = effTempThrottle,
             safetyFloorPct = cfg.safetyFloorPct,
             isChargingOrPlugged = stableBatteryState.isPluggedOrCharging
         )
         latchedPeakTempC = nextLatchedPeak
-        currentTempCpuCapPct = nextTempCpuCap
-        currentTempGpuCapPct = nextTempGpuCap
-        val tempThrottleActive = effTempThrottle.enabled &&
-            (currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f)
+        sysTempCpuCapPct = nextTempCpuCap
+        sysTempGpuCapPct = nextTempGpuCap
+        // v5.3.1: which part is hot (CPU, GPU or the whole system) and the hard CPU/GPU safety cutoffs.
+        val arb = ThermalArbiter.step(
+            prev = arbiterState,
+            cpuTempC = cpuTempC,
+            gpuTempC = gpuTempC,
+            systemTempC = tempC,
+            cfg = effTempThrottle,
+            safetyFloorPct = cfg.safetyFloorPct,
+            isChargingOrPlugged = stableBatteryState.isPluggedOrCharging
+        )
+        val prevCpuCutoff = arbiterState.cpuCutoff
+        val prevGpuCutoff = arbiterState.gpuCutoff
+        arbiterState = arb.state
+        heatZone = arb.zone
+        heatPressure = arb.pressure
+        currentTempCpuCapPct = minOf(sysTempCpuCapPct, arb.cpuCapPct)
+        currentTempGpuCapPct = minOf(sysTempGpuCapPct, arb.gpuCapPct)
+        if (arb.cpuCutoffActive != prevCpuCutoff) {
+            log(
+                if (arb.cpuCutoffActive) LogLevel.WARN else LogLevel.INFO,
+                "ThermalCutoff",
+                if (arb.cpuCutoffActive) "CPU safety cutoff reached (${"%.1f".format(Locale.US, cpuTempC)}C >= ${effTempThrottle.cpuCutoffC.roundToInt()}C): CPU forced to the safety floor."
+                else "CPU cooled below the safety cutoff (${"%.1f".format(Locale.US, cpuTempC)}C): cutoff released."
+            )
+        }
+        if (arb.gpuCutoffActive != prevGpuCutoff) {
+            log(
+                if (arb.gpuCutoffActive) LogLevel.WARN else LogLevel.INFO,
+                "ThermalCutoff",
+                if (arb.gpuCutoffActive) "GPU safety cutoff reached (${"%.1f".format(Locale.US, gpuTempC)}C >= ${effTempThrottle.gpuCutoffC.roundToInt()}C): GPU forced to the safety floor."
+                else "GPU cooled below the safety cutoff (${"%.1f".format(Locale.US, gpuTempC)}C): cutoff released."
+            )
+        }
+        if (heatZone != lastLoggedHeatZone && nowMs - lastHeatZoneLogMs >= 5_000L) {
+            lastHeatZoneLogMs = nowMs
+            lastLoggedHeatZone = heatZone
+            if (heatZone != com.example.model.HeatZone.NONE) {
+                log(
+                    LogLevel.INFO,
+                    "HeatZone",
+                    "Hot part: ${heatZone.name} (CPU ${"%.0f".format(Locale.US, arb.cpuHeat * 100f)}%, GPU ${"%.0f".format(Locale.US, arb.gpuHeat * 100f)}%, system ${"%.0f".format(Locale.US, arb.sysHeat * 100f)}%)."
+                )
+            }
+        }
+        val tempThrottleActive = (effTempThrottle.enabled &&
+            (currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f)) ||
+            arbiterState.cpuCutoff || arbiterState.gpuCutoff
 
         // 4b. v3.0.0 Afterburn: decided from temperature + battery together, per selected app.
         batteryTruth = batteryTruthModel.update(
@@ -1744,7 +2020,8 @@ class GovernorEngine(context: Context) {
                 "Afterburn waiting (${afterburnDecision.state.label}): ${"%.1f".format(Locale.US, tempC)}C vs start ${"%.1f".format(Locale.US, effTempThrottle.startTempC)}C (needs ${"%.1f".format(Locale.US, cfg.afterburn.thermalMarginC)}C margin), batt ${effBattPct}% (gauge ${cachedBatteryPct}%), sag ${smoothedSagMv.roundToInt()}mV"
             )
         }
-        val boostLevel = afterburnDecision.level
+        // v5.3.1: a hard CPU/GPU safety cutoff always wins over Afterburn.
+        val boostLevel = if (arbiterState.cpuCutoff || arbiterState.gpuCutoff) 0f else afterburnDecision.level
         if (afterburnDecision.state != prevBoostState) {
             _afterburnEvents.tryEmit(
                 com.example.service.AfterburnTransitionEvent(
@@ -1794,9 +2071,21 @@ class GovernorEngine(context: Context) {
                     fastWatts = fastWatts,
                     cfg = effPowerThrottle,
                     floorPct = cfg.safetyFloorPct,
-                    bypassed = boostLevel > 0f
+                    bypassed = boostLevel > 0f,
+                    // v5.3.1: listen to the thermal side. If it is the tighter limiter the low draw is its doing, so
+                    // the power cap must not release (it used to climb to 100% and then overshoot when thermal let go).
+                    thermalHolding = ThermalArbiter.thermalIsHolding(
+                        thermalCapPct = minOf(currentTempCpuCapPct, currentTempGpuCapPct),
+                        powerCapPct = currentPowerCapPct
+                    ),
+                    heatPressure = heatPressure
                 )
                 currentPowerCapPct = st.capPct
+                val bankWatts = if (wattWindow.isNotEmpty()) wattWindow.toList().takeLast(2).average().toFloat() else avgWatts
+                powerBank.update(
+                    nowMs, bankWatts, effPowerThrottle.limitWatts,
+                    if (effPowerThrottle.budgetAware) effPowerThrottle.budgetMaxOverPct / 100f else 0f
+                )
                 overPowerSinceMs = st.overSinceMs.takeIf { it >= 0L }
                 lastPowerStepMs = st.lastStepMs
                 lastPowerOverMs = st.lastOverMs
@@ -1810,8 +2099,10 @@ class GovernorEngine(context: Context) {
             } else {
                 overPowerSinceMs = null
                 currentPowerCapPct = 100f
+                powerBank.reset()
             }
         } else {
+            powerBank.reset()
             wattWindow.clear()
             liveWattsEma = 0f
             overPowerSinceMs = null
@@ -1827,6 +2118,25 @@ class GovernorEngine(context: Context) {
         val powerThrottleActive = stableBatteryState == BatteryState.DISCHARGING &&
             effPowerThrottle.enabled && currentPowerCapPct < 99.5f
 
+        // 5b2. v5.3.3 power-aware CPU/GPU split: real per-part power estimates from the power model, scaled to the measured watts.
+        val prevTelemetry = _telemetry.value
+        val prevGpu = prevTelemetry.gpu
+        val isGameMode = activeMode == GovernorMode.GAME
+        val scenarioKey = PowerModel.scenarioKeyFor(fgPkg, isGameMode, isScreenInteractive)
+        val splitModelBacked = updatePowerSplit(
+            wanted = effPowerThrottle.powerAwareSplit && effPowerThrottle.enabled && stableBatteryState == BatteryState.DISCHARGING,
+            nowMs = nowMs,
+            tel = prevTelemetry,
+            scenarioKey = scenarioKey,
+            measuredW = avgWatts,
+            minConfPct = cfg.smoothMinConfidencePct.toFloat()
+        )
+        // The split drives the caps and the watt budget only while the limit is engaged and the user wants a component-aware limit.
+        val modelSplitInUse = splitModelBacked && effPowerThrottle.componentAware && powerThrottleActive
+        splitAllowActive = modelSplitInUse && effPowerThrottle.budgetAware && boostLevel <= 0f && effPowerThrottle.limitWatts > 0f
+        splitLimitW = effPowerThrottle.limitWatts
+
+        setTickPhase(TickPhase.SMOOTH_GATE)
         // 5c. v3.8.0 smooth power limit gate (OFF by default; falls back to the plain cap on any doubt)
         run {
             // Gaps over 1 s are a pause (screen off, idle), not loop speed: ignore them. Faster average so one slow tick
@@ -1937,13 +2247,14 @@ class GovernorEngine(context: Context) {
                     LogLevel.INFO,
                     "SmoothLimit",
                     "$plans | ${"%.2f".format(Locale.US, avgWatts)}W of ${"%.1f".format(Locale.US, effPowerThrottle.limitWatts)}W | " +
-                        "tick ${smoothTickGapMs.roundToInt()}ms | ${"%.1f".format(Locale.US, rate)} switches/s | trim ${"%+.2f".format(Locale.US, smoothTrimValue)}"
+                        "tick ${smoothTickGapMs.roundToInt()}ms | ${"%.1f".format(Locale.US, rate)} switches/s | trim ${"%+.2f".format(Locale.US, smoothTrimValue)}" +
+                        (if (effPowerThrottle.budgetAware) " | bank ${powerBank.fillPct}% (+${(powerBank.overFrac * 100f).roundToInt()}%)" else "") +
+                        // v5.3.3: the real split in watts (model estimates scaled to the measured draw) and the rest-of-phone allowance.
+                        (if (splitShown) " | split CPU ${"%.2f".format(Locale.US, splitCpuW)}W GPU ${"%.2f".format(Locale.US, splitGpuW)}W rest ${"%.2f".format(Locale.US, splitRestW)}W" else "")
                 )
             }
         }
 
-        val prevTelemetry = _telemetry.value
-        val prevGpu = prevTelemetry.gpu
         val clusterActByPolicy = mutableMapOf<Int, Float>()
         var totalAct = 0f
         var totalCores = 0
@@ -1961,7 +2272,10 @@ class GovernorEngine(context: Context) {
             (prevGpu.smoothedLoadPct / 100f).coerceIn(0f, 1f) * gpuFreqRatio * gpuFreqRatio
         } else 0f
 
-        if (prevGpu.available) {
+        if (modelSplitInUse && powerSplitter.hasGpu()) {
+            // v5.3.3: the GPU's real share of the draw (model estimate at the current frequency and load); no 1.3x weight.
+            gpuShareSmoothed = powerSplitter.gpuShare().coerceIn(0f, 1f)
+        } else if (prevGpu.available) {
             val weightedGpu = gpuAct * 1.3f
             val denom = weightedGpu + cpuAct
             val rawGpuShare = if (denom >= 0.01f) weightedGpu / denom else 0.5f
@@ -1986,7 +2300,18 @@ class GovernorEngine(context: Context) {
         val clusterCount = hw.cpuPolicies.size.coerceAtLeast(1)
         val clusterFactors = mutableMapOf<Int, Float>()
         val clusterCapPct = mutableMapOf<Int, Float>()
-        if (totalAct >= 0.01f) {
+        val cpuEstSumMw = if (modelSplitInUse) powerSplitter.cpuEstSumMw() else 0f
+        if (modelSplitInUse && cpuEstSumMw >= 1f) {
+            // v5.3.3: each cluster's share of the CPU draw from the power model (same smoothing as before).
+            for (p in hw.cpuPolicies) {
+                val idx = splitPartIndexOfPolicy(p.policyId)
+                val rawShareTimesCount = if (idx >= 0) powerSplitter.estMw(idx) / cpuEstSumMw * clusterCount else 1f
+                val prevShare = smoothedClusterShare[p.policyId] ?: 1.0f
+                val smoothedShare = prevShare + (rawShareTimesCount - prevShare) * 0.2f
+                smoothedClusterShare[p.policyId] = smoothedShare
+                clusterFactors[p.policyId] = GovernorMath.clusterCutFactor(smoothedShare)
+            }
+        } else if (totalAct >= 0.01f) {
             for (p in hw.cpuPolicies) {
                 val act = clusterActByPolicy[p.policyId] ?: 0f
                 val rawShareTimesCount = (act / totalAct) * clusterCount
@@ -2001,6 +2326,8 @@ class GovernorEngine(context: Context) {
             }
         }
 
+        // v5.3.1 agreement step: thermal and power both get a say (see ThermalArbiter.merge). Off = lowest cap wins, as before.
+        val agreementBlend = if (effTempThrottle.agreementEnabled) effTempThrottle.agreementBlend.coerceIn(0f, 1f) else 0f
         val cpuBaseCut = (100f - cpuPowerCap).coerceAtLeast(0f)
         for (p in hw.cpuPolicies) {
             val factor = if (effPowerThrottle.componentAware && powerThrottleActive) {
@@ -2010,11 +2337,11 @@ class GovernorEngine(context: Context) {
             }
             val clusterPowerCap = (100f - cpuBaseCut * factor).coerceIn(cfg.safetyFloorPct, 100f)
             smoothClusterPowerOnlyCap[p.policyId] = clusterPowerCap
-            clusterCapPct[p.policyId] = GovernorMath.combineCaps(currentTempCpuCapPct, clusterPowerCap, cfg.safetyFloorPct)
+            clusterCapPct[p.policyId] = ThermalArbiter.merge(currentTempCpuCapPct, clusterPowerCap, cfg.safetyFloorPct, agreementBlend)
         }
 
-        val effectiveCpuCapPct = GovernorMath.combineCaps(currentTempCpuCapPct, cpuPowerCap, cfg.safetyFloorPct)
-        val effectiveGpuCapPct = GovernorMath.combineCaps(currentTempGpuCapPct, gpuPowerCap, cfg.safetyFloorPct)
+        val effectiveCpuCapPct = ThermalArbiter.merge(currentTempCpuCapPct, cpuPowerCap, cfg.safetyFloorPct, agreementBlend)
+        val effectiveGpuCapPct = ThermalArbiter.merge(currentTempGpuCapPct, gpuPowerCap, cfg.safetyFloorPct, agreementBlend)
 
         if (powerThrottleActive && effPowerThrottle.componentAware) {
             val dominant = if (gpuShareSmoothed >= 0.5f) "GPU" else "CPU"
@@ -2032,7 +2359,7 @@ class GovernorEngine(context: Context) {
                 log(
                     LogLevel.INFO,
                     "PowerSplit",
-                    "$dominant is main power draw (share $sharePct%): CPU cap ${cpuPowerCap.roundToInt()}%, GPU cap ${gpuPowerCap.roundToInt()}%. Biggest CPU cut: $biggestName ${"%.1f".format(Locale.US, biggestFactor)}x"
+                    "$dominant is main power draw (share $sharePct%${if (modelSplitInUse) ", CPU ${"%.1f".format(Locale.US, splitCpuW)}W / GPU ${"%.1f".format(Locale.US, splitGpuW)}W" else ""}): CPU cap ${cpuPowerCap.roundToInt()}%, GPU cap ${gpuPowerCap.roundToInt()}%. Biggest CPU cut: $biggestName ${"%.1f".format(Locale.US, biggestFactor)}x"
                 )
             } else if (lastDominantComponent == null) {
                 lastDominantComponent = dominant
@@ -2041,11 +2368,10 @@ class GovernorEngine(context: Context) {
             lastDominantComponent = null
         }
 
-        val isGameMode = activeMode == GovernorMode.GAME
-        val scenarioKey = PowerModel.scenarioKeyFor(fgPkg, isGameMode, isScreenInteractive)
         val latestFps = prevTelemetry.fps
         val effBatteryPct = cachedBatteryPct.coerceAtLeast(0)
 
+        setTickPhase(TickPhase.SMART_PROFILE)
         // 5b. v2.7.0 smart app profiles (learning + ceilings/floors). Skipped entirely when disabled.
         val needTouch = cfg.smartAppProfilesEnabled || cfg.adaptiveRefreshEnabled
         interaction.setActive(needTouch, isScreenInteractive && !isSleepSaving)
@@ -2093,6 +2419,7 @@ class GovernorEngine(context: Context) {
         }
         val smartApply = smartOn && !isGameMode && appDemand.outputsActive
 
+        setTickPhase(TickPhase.CPU_WRITE)
         // 6. CPU cluster target selection & write-on-change (min = max)
         val clusterLiveList = mutableListOf<ClusterLiveState>()
         var pmClusterIdx = 0
@@ -2144,7 +2471,7 @@ class GovernorEngine(context: Context) {
                 forceMaxDuringBurst = burstActive
             )
             var smoothStep: SmoothStep? = null
-            if (smoothActive && !burstActive && smartCapPct < 99.5f && smartCapPct == baseCapPct) {
+            if (smoothActive && !burstActive && !arbiterState.cpuCutoff && smartCapPct < 99.5f && smartCapPct == baseCapPct) {
                 val cPowerTighter = (smoothClusterPowerOnlyCap[p.policyId] ?: 100f) <= currentTempCpuCapPct + 0.01f
                 val ladder = p.availableFreqsKhz.sorted().filter { it in smartMin..allowedMax }
                 smoothStep = smoothCapStep(
@@ -2155,7 +2482,15 @@ class GovernorEngine(context: Context) {
                     curKhz = batch["${p.path}/scaling_cur_freq"]?.trim()?.toLongOrNull() ?: 0L,
                     scenarioKey = scenarioKey,
                     minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
-                    trim = if (cPowerTighter) smoothTrimValue else 0f
+                    trim = if (effPowerThrottle.budgetAware) {
+                        if (powerThrottleActive) smoothTrimValue + powerBank.tighten else 0f
+                    } else if (cPowerTighter) smoothTrimValue else 0f,
+                    budgetAware = effPowerThrottle.budgetAware,
+                    thermalCapPct = currentTempCpuCapPct,
+                    powerCapPct = smoothClusterPowerOnlyCap[p.policyId] ?: 100f,
+                    blend = agreementBlend,
+                    overFrac = if (powerThrottleActive) powerBank.overFrac else 0f,
+                    powerAllowMw = splitAllowFor(splitPartIndexOfPolicy(p.policyId))
                 )
                 val ss = smoothStep
                 if (ss != null && ss.lowKhz != cappedMax) {
@@ -2471,6 +2806,7 @@ class GovernorEngine(context: Context) {
             )
         }
 
+        setTickPhase(TickPhase.GPU_WRITE)
         // 7. GPU scaling solely via sorted OPP positions -> real oppIndex pinned to /proc/gpufreqv2/fix_target_opp_index
         val gpuSpec = hw.gpu
         var gpuLiveState = GpuLiveState(available = gpuSpec.discovered)
@@ -2525,7 +2861,7 @@ class GovernorEngine(context: Context) {
                 forceMaxDuringBurst = burstActive
             )
             var gSmoothStep: SmoothStep? = null
-            if (selection != null && smoothActive && !burstActive && gSmartCap < 99.5f && gSmartCap == effectiveGpuCapPct) {
+            if (selection != null && smoothActive && !burstActive && !arbiterState.gpuCutoff && gSmartCap < 99.5f && gSmartCap == effectiveGpuCapPct) {
                 val gPowerTighter = gpuPowerCap <= currentTempGpuCapPct + 0.01f
                 val gLadder = gpuSpec.oppTable.map { it.freqKhz }.distinct().sorted().filter { it in gSmartMin..gAllowedMax }
                 gSmoothStep = smoothCapStep(
@@ -2536,7 +2872,15 @@ class GovernorEngine(context: Context) {
                     curKhz = statusParsed.freqKhz ?: selection.targetOpp.freqKhz,
                     scenarioKey = scenarioKey,
                     minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
-                    trim = if (gPowerTighter) smoothTrimValue else 0f
+                    trim = if (effPowerThrottle.budgetAware) {
+                        if (powerThrottleActive) smoothTrimValue + powerBank.tighten else 0f
+                    } else if (gPowerTighter) smoothTrimValue else 0f,
+                    budgetAware = effPowerThrottle.budgetAware,
+                    thermalCapPct = currentTempGpuCapPct,
+                    powerCapPct = gpuPowerCap,
+                    blend = agreementBlend,
+                    overFrac = if (powerThrottleActive) powerBank.overFrac else 0f,
+                    powerAllowMw = splitAllowFor(splitGpuIdx)
                 )
                 val gss = gSmoothStep
                 if (gss != null && gss.lowKhz != selection.cappedMaxKhz) {
@@ -2727,6 +3071,7 @@ class GovernorEngine(context: Context) {
             capacityWh = wearCapWh
         )
 
+        setTickPhase(TickPhase.RAM_PIN)
         // 7b. Keep RAM at max & read DDR frequency if detailed overlay active
         val ddrSpec = hw.ddr
         val desiredPin = cfg.ramPinMax && ddrSpec != null && isScreenInteractive && (!cfg.ramPinGameOnly || activeMode == GovernorMode.GAME)
@@ -2786,6 +3131,7 @@ class GovernorEngine(context: Context) {
         val estSnap = batteryEstimator.snapshot.value
         val resolvedCycles = if (cachedCycleCount >= 0) cachedCycleCount else estSnap.cycleCount
 
+        setTickPhase(TickPhase.TELEMETRY)
         // 8. Push telemetry & history sample
         val pollDuration = System.currentTimeMillis() - nowMs
         _telemetry.update { prev ->
@@ -2839,8 +3185,15 @@ class GovernorEngine(context: Context) {
                 tempThrottleActive = tempThrottleActive,
                 tempCpuCapPct = currentTempCpuCapPct,
                 tempGpuCapPct = currentTempGpuCapPct,
+                heatZone = heatZone,
+                cpuCutoffActive = arbiterState.cpuCutoff,
+                gpuCutoffActive = arbiterState.gpuCutoff,
                 powerThrottleActive = powerThrottleActive,
                 powerCapPct = currentPowerCapPct,
+                splitActive = splitShown,
+                splitCpuW = splitCpuW,
+                splitGpuW = splitGpuW,
+                splitRestW = splitRestW,
                 afterburnState = afterburnDecision.state,
                 afterburnLevelPct = (boostLevel * 100f).roundToInt(),
                 truePct = if (batteryTruth.valid) batteryTruth.truePct else -1f,
@@ -2865,17 +3218,34 @@ class GovernorEngine(context: Context) {
         }
         metrics.onTelemetry(_telemetry.value, nowMs)
 
+        setTickPhase(TickPhase.THREAD_CTL)
         // 8b. v3.6.7 Game Thread Controller (runs >= 2s apart, only when enabled, Game mode, configured game foreground)
-        gameThreadRuntime.onControlTick(
-            nowMs = nowMs,
-            config = cfg.gameThreadController,
-            activeMode = activeMode,
-            fgPkg = fgPkg,
-            gamePackages = cfg.gamePackages,
-            rootAvailable = rootShell.isRootAvailable,
-            availableCpuCount = GameThreadLogic.availableCpuCount(hw),
-            isSleepSaving = isSleepSaving
-        )
+        // v5.2.9: the scan and the per-thread taskset commands took 3-7 s in a busy game and the tick waited for all of
+        // them (every clock update, power cap and reading stalled with it). They now run on their own job, one at a
+        // time; the tick only starts it.
+        if (gameThreadJob?.isActive != true) {
+            val gtConfig = cfg.gameThreadController
+            val gtGamePackages = cfg.gamePackages
+            val gtRoot = rootShell.isRootAvailable
+            val gtCpuCount = GameThreadLogic.availableCpuCount(hw)
+            val gtSleep = isSleepSaving
+            gameThreadJob = engineScope.launch(Dispatchers.Default) {
+                try {
+                    gameThreadRuntime.onControlTick(
+                        nowMs = nowMs,
+                        config = gtConfig,
+                        activeMode = activeMode,
+                        fgPkg = fgPkg,
+                        gamePackages = gtGamePackages,
+                        rootAvailable = gtRoot,
+                        availableCpuCount = gtCpuCount,
+                        isSleepSaving = gtSleep
+                    )
+                } catch (_: Throwable) {
+                    // a failed scan must never reach the control loop
+                }
+            }
+        }
 
         // 9. v2.7.4 adaptive polling: decide how long the loop may sleep before the next tick.
         val pollBase = cfg.pollIntervalMs.coerceIn(50L, 1000L)
@@ -2918,17 +3288,22 @@ class GovernorEngine(context: Context) {
 
     /**
      * v3.8.2: reads the battery current and voltage on its own timer while the overlay is showing, so the
-     * overlay's watts follow the phone even when a game makes the control tick slow. It reads the nodes
-     * directly (no shell); if the app may not read them, it uses its own small root shell, never the main one.
-     * Only the overlay's [TelemetryState.liveWatts] is written here; the limiter, history, logs and
-     * notification keep using the control loop's averaged value.
+     * overlay's watts follow the phone even when a game makes the control tick slow.
+     *
+     * v5.3.9: this used to fall back to a root shell round-trip whenever the direct sysfs read failed. On this
+     * ROM the app may not read /sys/class/power_supply at all (SELinux denies the whole directory), so it fell
+     * back on *every* overlay update - one `su` shell command per second, which is easily a dropped frame and
+     * made the stutter follow the overlay update interval. The current now comes from [BatteryManager] (part of
+     * the framework: no root, no process, no file I/O) and the voltage from the sticky battery broadcast, which
+     * is also how Scene reads it. Only the overlay's [TelemetryState.liveWatts] is written here; the limiter,
+     * history, logs and notification keep using the control loop's averaged value.
      */
     private fun startLiveWattsSampler() {
         if (liveSamplerJob?.isActive == true) return
         liveSamplerJob = engineScope.launch {
             var directFails = 0
-            var liveShell: RootShell? = null
             var ema = 0f
+            var slowLogs = 0
             try {
                 while (isActive) {
                     val cfg = _config.value
@@ -2948,6 +3323,7 @@ class GovernorEngine(context: Context) {
                         }
                         continue
                     }
+                    val startedAt = SystemClock.elapsedRealtime()
                     var cur: Long? = null
                     var volt: Long? = null
                     if (directFails < 3) {
@@ -2957,11 +3333,20 @@ class GovernorEngine(context: Context) {
                         }
                         if (cur == null || volt == null) directFails++ else directFails = 0
                     }
-                    if ((cur == null || volt == null) && directFails >= 3 && rootShell.isRootAvailable) {
-                        val sh = liveShell ?: RootShell().also { liveShell = it }
-                        val m = sh.readFilesBatch(listOf(curPath!!, voltPath!!))
-                        cur = m[curPath]?.trim()?.toLongOrNull()
-                        volt = m[voltPath]?.trim()?.toLongOrNull()
+                    if (cur == null || volt == null) {
+                        val ua = batteryManagerCurrentUa()
+                        val voltMv = cachedBattVoltMv
+                        if (ua != null && voltMv > 0f) {
+                            // Same units the sysfs nodes would have given, so the unit/polarity setting keeps working.
+                            val maMv = cfg.powerThrottle.unitScale == PowerUnitScale.MA_MV
+                            cur = if (maMv) ua / 1000L else ua
+                            volt = if (maMv) voltMv.toLong() else (voltMv * 1000f).toLong()
+                        }
+                    }
+                    val readMs = SystemClock.elapsedRealtime() - startedAt
+                    if (readMs >= 8L && slowLogs < 20) {
+                        slowLogs++
+                        log(LogLevel.INFO, "Watts", "Battery read ${readMs}ms")
                     }
                     val c = cur
                     val v = volt
@@ -2982,16 +3367,30 @@ class GovernorEngine(context: Context) {
                             _telemetry.update { it.copy(liveWatts = out) }
                         }
                     }
-                    delay(LIVE_SAMPLER_PERIOD_MS)
+                    // v5.3.6: the battery read follows the overlay update interval (was a fixed 120 ms, 8 fuel-gauge reads a second).
+                    delay(maxOf(LIVE_SAMPLER_PERIOD_MS, cfg.overlayRefreshMs.toLong()))
                 }
             } finally {
                 liveSamplerPublishedAtMs = 0L
-                try {
-                    withContext(NonCancellable) { liveShell?.close() }
-                } catch (_: Throwable) {
-                }
             }
         }
+    }
+
+    /**
+     * v5.3.9: framework battery current in microamps. Returns null when the HAL does not report it, in which
+     * case the overlay just keeps the control loop's value instead of paying for a root shell.
+     */
+    private fun batteryManagerCurrentUa(): Long? {
+        val bm = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return null
+        val ua = try {
+            bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        } catch (_: Throwable) {
+            return null
+        }
+        // Unsupported values come back as 0 or a huge sentinel; 20 A either way is not a phone.
+        if (ua == 0L || ua == Long.MIN_VALUE) return null
+        if (ua <= -20_000_000L || ua >= 20_000_000L) return null
+        return ua
     }
 
     private fun stopLiveWattsSampler() {
@@ -3200,10 +3599,24 @@ class GovernorEngine(context: Context) {
             }
 
             // Preferred: root task-FPS callback (same method as Metric)
+            // v5.3.4: how heavy the helper's measuring is (settings: Light FPS measurement / Task callback only).
+            val wantedFpsMode = if (cfg.fpsCallbackOnly) "callback" else if (cfg.fpsLightMode) "light" else "full"
+            // v5.3.7: TimeStats recording is a per-frame cost inside SurfaceFlinger and stays on until it
+            // restarts. Only the full mode may leave it on; clear it whenever a lighter mode is selected.
+            if (wantedFpsMode != "full" && timestatsEnabled) {
+                bgShell.exec("dumpsys SurfaceFlinger --timestats -disable")
+                timestatsEnabled = false
+            }
+            if (fpsDaemon != null && fpsDaemonMode != wantedFpsMode) {
+                fpsDaemon?.stop()
+                fpsDaemon = null
+                lastTid = -1
+            }
             if (!fpsDaemonFailed) {
                 var d = fpsDaemon
                 if (d == null) {
-                    d = FpsDaemonClient(appContext.applicationInfo.sourceDir)
+                    d = FpsDaemonClient(appContext.applicationInfo.sourceDir, wantedFpsMode)
+                    fpsDaemonMode = wantedFpsMode
                     fpsDaemon = d
                     fpsDaemonStartRt = SystemClock.elapsedRealtime()
                     if (!d.start()) {
@@ -3218,7 +3631,7 @@ class GovernorEngine(context: Context) {
                         fpsDaemonFailed = true
                         d.stop()
                         fpsDaemon = null
-                    } else if (d.fpsAtRt > 0L || d.latencyAtRt > 0L) {
+                    } else if (d.fpsAtRt > 0L || d.latencyAtRt > 0L || d.globalAtRt > 0L) {
                         diag("Task-FPS helper: task=${d.taskInfo}")
                         if (d.lastError.isNotBlank() && d.lastError != lastHelperNote && nowRt - lastHelperNoteRt > 10000L) {
                             lastHelperNote = d.lastError
@@ -3229,11 +3642,14 @@ class GovernorEngine(context: Context) {
                         if (tid != lastTid) { lastTid = tid; smoothedFps = 0f }
                         // Only values that belong to the app on screen right now are used (never the previous app's).
                         val cbFresh = d.fpsAtRt > 0L && d.fpsTask == tid && nowRt - d.fpsAtRt < 3500L
-                        val latFresh = d.latencyAtRt > 0L && d.latencyTask == tid && nowRt - d.latencyAtRt < 1500L
+                        // v5.3.7: light mode samples the layer every 2 s, so a 1.5 s window would drop every
+                        // other sample and make the overlay blink between a value and 0.
+                        val latWindow = if (wantedFpsMode == "light") 3500L else 1500L
+                        val latFresh = d.latencyAtRt > 0L && d.latencyTask == tid && nowRt - d.latencyAtRt < latWindow
                         val cbV = if (cbFresh) d.fps else -1f
                         val latV = if (latFresh) d.latencyFps else -1f
                         // The task callback can under-report in games, the layer value can be missing in some apps: take the higher.
-                        val glFresh = d.globalAtRt > 0L && d.globalTask == tid && nowRt - d.globalAtRt < 2000L
+                        val glFresh = d.globalAtRt > 0L && d.globalTask == tid && nowRt - d.globalAtRt < 3500L
                         val glV = if (glFresh) d.globalFps else -1f
                         // Apps that draw into a SurfaceView (many games) show up in neither of the two above;
                         // for them use the whole-screen composition rate (ignore the tiny overlay-only updates).
@@ -3261,8 +3677,20 @@ class GovernorEngine(context: Context) {
                     } else {
                         diag("Task-FPS helper: task=${d.taskInfo} err=${d.lastError}")
                         if (nowRt - fpsDaemonStartRt > 8000L) diag("Task-FPS helper running (${d.taskInfo.ifBlank { "no task" }}) but no callback data yet; err=${d.lastError.ifBlank { d.rawTail() }}")
+                        // v5.3.4: in the lighter modes the engine must not fall back to its own SurfaceFlinger dumps while the helper warms up.
+                        if (wantedFpsMode != "full") {
+                            _telemetry.update { it.copy(fps = 0f) }
+                            delay(500L)
+                            continue
+                        }
                     }
                 }
+            }
+            // v5.3.4: callback-only mode never uses the dumpsys backup methods (even when the helper could not start).
+            if (wantedFpsMode == "callback") {
+                _telemetry.update { it.copy(fps = 0f) }
+                delay(1000L)
+                continue
             }
 
             val g = sampleKernel() ?: sampleServiceCall()
@@ -3270,6 +3698,10 @@ class GovernorEngine(context: Context) {
             val sampleRt = SystemClock.elapsedRealtime()
             val fpsVal: Float = if (g != null && g > 0f) {
                 g
+            } else if (wantedFpsMode != "full") {
+                // v5.3.7: light mode never falls back to a TimeStats dump, not even while the helper warms up.
+                source = "waiting"
+                g ?: 0f
             } else {
                 val b = sampleTimestats(pkg)
                 val elapsed = if (lastSampleRt > 0L) (sampleRt - lastSampleRt) / 1000f else 0f
@@ -3687,6 +4119,12 @@ class GovernorEngine(context: Context) {
         resetSmoothPowerLimit()
         gpuShareSmoothed = 0.5f
         smoothedClusterShare.clear()
+        powerSplitter.reset()
+        splitWasWanted = false
+        splitShown = false
+        splitCpuParts = 0
+        splitGpuIdx = -1
+        splitAllowActive = false
         lastPowerSplitLogMs = 0L
         lastDominantComponent = null
         ramPinned = false
@@ -3699,9 +4137,15 @@ class GovernorEngine(context: Context) {
         lastSagSampleMs = 0L
         lastPowerStepMs = 0L
         lastPowerOverMs = 0L
+        powerBank.reset()
         batteryTruthModel.reset()
         currentTempCpuCapPct = 100f
         currentTempGpuCapPct = 100f
+        sysTempCpuCapPct = 100f
+        sysTempGpuCapPct = 100f
+        arbiterState = ThermalArbiter.State()
+        heatZone = com.example.model.HeatZone.NONE
+        heatPressure = 0f
         burstEndTimeMs = 0L
         stableBatteryState = BatteryState.UNKNOWN
         candidateBatteryState = BatteryState.UNKNOWN

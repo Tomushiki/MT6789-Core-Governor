@@ -84,6 +84,11 @@ A small always-visible strip showing CPU, GPU, temperature and power. It is off 
 - Opacity, Compact size and Expanded size: change how it looks. Portrait and landscape each keep their own overlay sizes (as well as positions), and the sliders automatically edit the orientation you are currently holding. The overlay always stays on screen.
 - Horizontal and Vertical position: each style remembers its own position per orientation. It snaps to the screen edges when you drag it. Press Reset position to bring it back without changing your sizes.
 - Show CPU / GPU temperatures (on by default): adds live CPU and GPU temperatures to Compact, Expanded and Detailed overlays (using `SoC` if a phone has no separate GPU thermal zone). You can pick specific thermal zones in Tuning > Overlay or leave both on Auto. Turning it off brings back the 4.3.1 layout, and it never changes the main sensor used for thermal throttling.
+- Overlay extras (5.1.0, all off by default in Tuning > Overlay):
+  - **Show game server ping**: shown only while a configured game from the Apps tab is in the foreground. Measures RTT and jitter (`±ms`) to the game's busiest active socket (green under 60 ms, amber under 120 ms, red above, or `-- ms` if idle).
+  - **Show RAM usage**: displays used RAM % (and used/total in Detailed view) from `/proc/meminfo`.
+  - **Show battery percentage**: adds battery charge % and a charging indicator across all overlay styles.
+  - **Show FPS sparkline**: renders a lightweight 60-sample FPS trend curve with a 1% low readout.
 
 
 ## 7b. Nifty features: sensor pinning
@@ -205,7 +210,7 @@ Turn on **Control background apps**, then tap an app to set its rules. Everythin
 - **Priority.** *Favorite* and *Preferred* apps stay out of Doze, keep background rights, get a low kill rank and are never stopped, frozen or held by this tab, the memory guard, Stutter Hunter or the charge sleep guard. Favorite is the strongest. Use it for the one or two apps that must still be alive when you wake the phone.
 - **In the background.** *Keep* leaves the app alone. *Freeze* keeps it in memory with zero CPU. *Stop* stops it when the screen goes off and blocks background work.
 - **Wake-ups per window.** For Keep: how many times the app may wake in the window before it is held until the window ends. For Freeze: how many short thaw slots it gets per window (0 = frozen until you open it). Pick the window (30, 60 or 120 minutes) and the thaw time (10, 20 or 40 s) in *Rules for all apps*.
-- **Also freeze while the screen is on.** Off by default: apps freeze only while the screen is off (20 seconds after it goes dark). Turn it on to freeze apps as soon as you leave them; an app you open can take a moment to wake.
+- **Also freeze while the screen is on.** Off by default: apps freeze only while the screen is off (20 seconds after it goes dark). Turn it on to freeze apps as soon as you leave them; an app you open can take a moment to wake. Since 5.2.3 a binder guard watches for the system waiting on a frozen app (the cause of a frozen status-bar battery %) and thaws that app at once, then keeps it thawed for 20 s, 2 min and 15 min if it keeps happening. Check the Log tab for `Binder guard` lines to see which app did it. Since 5.2.4 apps are also binder-frozen like Android's own freezer does, so the system gets an instant error instead of waiting on a frozen app; the Log tab shows `Binder freeze works` when your kernel supports it.
 - **Free memory first.** Under real memory pressure, stop the biggest other background apps before a favorite is at risk.
 - A **Frozen** app cannot ring, notify or sync until a wake slot or until you open it. Do not freeze alarms, calls or messengers you rely on. If anything looks stuck, switch the master switch off: every frozen app is thawed at once.
 - **Register priority apps with lmkd (4.6.1, on by default).** Android's low-memory killer (lmkd) keeps its own list of apps and ranks and ignores a rank that is only written to `/proc`. A small root helper tells lmkd the rank of every Preferred / Favorite app and tells it again within a second whenever the system takes it back (right after you leave an app, for instance). Open a priority app's card to see the real rank, whether lmkd accepted it and how many times the system reset it. "Link to lmkd: working" means it listens; if it says failed, the helper falls back to forcing the value through `/proc`, which lmkd may ignore.
@@ -241,8 +246,15 @@ Use at your own risk. See the warning in the README.
 ## Launch boost indicator (4.6.5)
 - When the launch boost is active (app open, load spike, or screen wake), every overlay style shows a cyan lightning bolt in the top-left corner and a cyan rim. It goes away when the boost ends.
 
-## Game HUD (4.7.0)
-- Home tab, **HUD** page. Needs the same Display over other apps permission as the stats overlay.
+## Game HUD (4.7.0, Flagship HUD & Game-mode extras 5.1.0)
+- Home tab, **HUD** page. Crosshair, filter and quick panel need the Display over other apps permission.
+- **In-game quick panel & HUD theme**: pick **Flagship** (default) or **Classic** in the In-game quick panel card:
+  - **Flagship** opens a translucent tactical overlay from the edge handle with slanted CPU/GPU load segment meters, live GHz/MHz readouts, hexagon preset and governor-mode pills, draggable brightness and media-volume sliders, an adaptive control tile grid (Mode, Afterburn, Refresh Rate, Alerts/DND/No Pop-up, Bright Lock, Clean RAM, Ping HUD, Stats HUD, Crosshair, Filter, Colour, Touch Fix), a collapsible quick-tweaks drawer, deep-link shortcuts (`Home`, `Edit HUD`, `Tuning`), and a bottom CoreGovernor status strip with clock, battery, live network speed, and active ping.
+  - **Classic** keeps the original edge slide-out drawer with live switches and sliders.
+- **Game-mode extras** (all off by default, act automatically while a game from the **Apps** tab is in the foreground, and restore everything on exit, screen off, governor stop, crash or reboot):
+  - **Notification suppression:** pick **Off**, **Do Not Disturb** (requires Notification Policy Access; tap the button if not granted) or **Block heads-up only** (root; hides pop-up banners while keeping notifications in the shade).
+  - **Brightness lock:** saves your current brightness and auto-brightness mode at game start, switches to manual mode at your slider % (or keeps the current level), blocks auto-brightness drift during play, and restores everything afterwards. Uses Modify system settings permission or root fallback.
+  - **One-shot RAM clean on game start:** runs at most once per game launch using root to clear cached background apps (and optionally drop kernel caches) while never touching the game, CoreGovernor, the foreground app, music players, Preferred/Favorite/protected apps or system processes, showing a toast and log line with the MB freed.
 - **Crosshair:** switch it on, pick a style and colour, then size, thickness, gap, opacity and position. The preview box shows it live. Turn on **Only in games** to show it just while a game from the Apps tab is in front (leave it off to try it out anywhere).
 - **Screen filter:** switch it on, tap a quick look or set tint, warmth and dimming yourself. It is an overlay, so it is instant and safe; to remove it switch it off.
 - Presets never change your HUD settings.

@@ -154,6 +154,28 @@ class AppControlLogicTest {
     }
 
     @Test
+    fun freezeScriptFreezesBinderFirstAndSkipsBusyApps() {
+        val s = AppControlLogic.buildFreezeScript(
+            listOf(AppControlLogic.FreezeTarget(1234, 10225)), AppControlLogic.BINDER_HELPER_PATH
+        )
+        assertTrue(s.indexOf("cgbinder f 1234") in 0 until s.indexOf("echo 1 >"))
+        assertTrue(s.contains("-ne ${AppControlLogic.BINDER_BUSY}"))
+        assertTrue(s.contains("kill -STOP 1234")) // plain fallback when the helper cannot run
+    }
+
+    @Test
+    fun binderFreezeResultIsCounted() {
+        val t = AppControlLogic.parseBinderFreezeResult("cgb0\ncgb0\ncgb11\nnoise\ncgb1\n")
+        assertEquals(Triple(2, 1, 1), t)
+    }
+
+    @Test
+    fun thawScriptThawsProcessBeforeBinder() {
+        val s = AppControlLogic.buildThawScript(listOf(AppControlLogic.FreezeTarget(77, 10001)))
+        assertTrue(s.indexOf("kill -CONT 77") < s.indexOf("cgbinder t 77"))
+    }
+
+    @Test
     fun thawScriptUndoesBothMethods() {
         val s = AppControlLogic.buildThawScript(listOf(AppControlLogic.FreezeTarget(77, 10001)))
         assertTrue(s.contains("echo 0 >"))
@@ -220,6 +242,16 @@ class AppControlLogicTest {
     }
 
     @Test
+    fun screenOnFreezeBlocked_blocksSystemImageAppsAndListedPackages() {
+        // a never-updated system image app is blocked even when it is not on the fixed list
+        assertTrue(AppControlLogic.screenOnFreezeBlocked("com.example.somesystemthing", true))
+        // a listed package is blocked even when it is not flagged as a system image app
+        assertTrue(AppControlLogic.screenOnFreezeBlocked("com.android.systemui", false))
+        // an ordinary app, or an updated system app such as YouTube, may still be frozen
+        assertFalse(AppControlLogic.screenOnFreezeBlocked("com.netease.newspike", false))
+    }
+
+    @Test
     fun priorityAppsKeepFreezeButNeverStop() {
         val s = AppControlSettings(
             enabled = true,
@@ -237,5 +269,39 @@ class AppControlLogicTest {
         val chat = n.rules.getValue("com.pref.chat")
         assertEquals(BgMode.KEEP, chat.mode)
         assertEquals(AppControlLogic.PRIORITY_PREFERRED, chat.priority)
+    }
+
+    // ---- v5.2.3 binder guard
+
+    private val binderLog = """
+        proc 4321
+        context binder
+          thread 4330: l 00 need_return 0 tr 0
+            outgoing transaction 90001: 0000000000000000 from 4321:4330 to 7777:0 code 2 flags 10 pri 0:120 r1
+          thread 4331: l 00 need_return 0 tr 0
+            outgoing transaction 90002: 0000000000000000 from 4321:4331 to 8888:8890 code 5 flags 11 pri 0:120 r1
+          thread 4332: l 00 need_return 0 tr 0
+            outgoing transaction 90003: 0000000000000000 from 4321:4332 to 9999:0 code 1 flags 10 pri 0:120 r1
+          pending async transaction 90004: 0000000000000000 from 1:2 to 7777:0 code 3 flags 11 pri 0:120 r1
+    """.trimIndent()
+
+    @Test
+    fun binderBlockedFindsSyncCallsToFrozenProcesses() {
+        assertEquals(setOf(7777), AppControlLogic.parseBinderBlocked(binderLog, setOf(7777, 8888)))
+    }
+
+    @Test
+    fun binderBlockedIgnoresOneWayCallsAndOtherProcesses() {
+        assertEquals(emptySet<Int>(), AppControlLogic.parseBinderBlocked(binderLog, setOf(8888)))
+        assertEquals(emptySet<Int>(), AppControlLogic.parseBinderBlocked(binderLog, setOf(1234)))
+        assertEquals(emptySet<Int>(), AppControlLogic.parseBinderBlocked(binderLog, emptySet()))
+        assertEquals(emptySet<Int>(), AppControlLogic.parseBinderBlocked("", setOf(7777)))
+    }
+
+    @Test
+    fun binderHoldGrowsWithEachRepeat() {
+        assertTrue(AppControlLogic.binderHoldMs(1) < AppControlLogic.binderHoldMs(2))
+        assertTrue(AppControlLogic.binderHoldMs(2) < AppControlLogic.binderHoldMs(3))
+        assertEquals(AppControlLogic.binderHoldMs(3), AppControlLogic.binderHoldMs(9))
     }
 }

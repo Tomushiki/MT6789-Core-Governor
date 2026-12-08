@@ -37,6 +37,10 @@
     public static void main(java.lang.String[]);
 }
 
+# 1b. v5.2.0: the LSPosed module entry class is only loaded by name (assets/xposed_init), so R8 would drop it.
+-keep class com.example.xposed.KeepAliveHook { *; }
+-dontwarn de.robv.android.xposed.**
+
 # 2. No renaming. Settings, history and session files store enum names and the code looks classes up by name
 #    (valueOf, class names in shell commands, log text), so every class, method and field keeps its name.
 #    R8 still removes unused code and unused resources and optimizes what is left.

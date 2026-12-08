@@ -28,6 +28,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
@@ -54,11 +55,14 @@ import com.example.model.TelemetryState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -76,6 +80,7 @@ enum class OverlayStyle {
 
 /** v3.8.1: the overlay redraws at most this often (it used to be once per second). */
 private const val OVERLAY_REFRESH_MS = 150L
+private const val SPARKLINE_SAMPLE_INTERVAL_MS = 500L
 
 /** v4.6.5: cyan used for the launch boost indicator (bolt and rim) on every overlay style. */
 private const val LAUNCH_BOOST_COLOR = 0xFF40C4FF.toInt()
@@ -88,12 +93,17 @@ object OverlaySizing {
     const val MAX_SCALE_PCT = 200
     const val DEFAULT_DETAILED_ROW_COUNT = 13
 
-    fun defaultDetailedRowCount(showCpuGpuTemps: Boolean = false): Int =
-        if (showCpuGpuTemps) DEFAULT_DETAILED_ROW_COUNT + 2 else DEFAULT_DETAILED_ROW_COUNT
+    fun defaultDetailedRowCount(showCpuGpuTemps: Boolean = false, extraRows: Int = 0): Int =
+        (if (showCpuGpuTemps) DEFAULT_DETAILED_ROW_COUNT + 2 else DEFAULT_DETAILED_ROW_COUNT) + extraRows
 
-    fun detailedRowCount(clusterCount: Int, totalCoreCount: Int, showCpuGpuTemps: Boolean): Int =
-        if (clusterCount > 0) (if (showCpuGpuTemps) 5 else 3) + clusterCount + totalCoreCount
-        else defaultDetailedRowCount(showCpuGpuTemps)
+    fun detailedRowCount(
+        clusterCount: Int,
+        totalCoreCount: Int,
+        showCpuGpuTemps: Boolean,
+        extraRows: Int = 0
+    ): Int =
+        if (clusterCount > 0) (if (showCpuGpuTemps) 5 else 3) + extraRows + clusterCount + totalCoreCount
+        else defaultDetailedRowCount(showCpuGpuTemps, extraRows)
 
     fun formatTempDeg(tempC: Float): String =
         if (tempC >= 0f && tempC.isFinite()) "${tempC.roundToInt()}°" else "--"
@@ -108,9 +118,14 @@ object OverlaySizing {
         val fullLabel: String = "full",
         val ofHzFormat: String = "of %1\$dHz",
         val naLabel: String = "n/a",
-        val socLabel: String = "SoC"
+        val socLabel: String = "SoC",
+        val ramLabel: String = "RAM",
+        val batLabel: String = "BAT",
+        val pingLabel: String = "PING",
+        val onePctLowFormat: String = "1%%L %1\$s"
     ) {
         fun formatOfHz(hz: Int): String = String.format(Locale.US, ofHzFormat, hz)
+        fun formatOnePctLow(fpsText: String): String = String.format(Locale.US, onePctLowFormat, fpsText)
 
         companion object {
             fun fromContext(context: Context): OverlayStrings {
@@ -124,7 +139,11 @@ object OverlaySizing {
                     fullLabel = context.getString(R.string.overlay_full),
                     ofHzFormat = context.getString(R.string.overlay_of_hz),
                     naLabel = context.getString(R.string.common_na),
-                    socLabel = context.getString(R.string.overlay_soc)
+                    socLabel = context.getString(R.string.overlay_soc),
+                    ramLabel = context.getString(R.string.overlay_ram),
+                    batLabel = context.getString(R.string.overlay_bat),
+                    pingLabel = context.getString(R.string.overlay_ping),
+                    onePctLowFormat = context.getString(R.string.overlay_one_pct_low)
                 )
             }
         }
@@ -186,11 +205,16 @@ object OverlaySizing {
         extraRightColWidthAt1: Float = 0f,
         strings: OverlayStrings = OverlayStrings(),
         textScalePct: Int = 100,
-        showCpuGpuTemps: Boolean = false
+        showCpuGpuTemps: Boolean = false,
+        showPing: Boolean = false,
+        showRam: Boolean = false,
+        showBattery: Boolean = false,
+        showFpsSparkline: Boolean = false
     ): Pair<Float, Float> {
         val d = density.coerceAtLeast(0.5f)
         val tm = textScalePct.coerceIn(70, 160) / 100f
-        val resolvedDetailedRows = (detailedRowCount ?: defaultDetailedRowCount(showCpuGpuTemps)).coerceAtLeast(1)
+        val extraDetailedRows = (if (showBattery) 1 else 0) + (if (showRam) 1 else 0) + (if (showPing) 1 else 0)
+        val resolvedDetailedRows = (detailedRowCount ?: defaultDetailedRowCount(showCpuGpuTemps, extraDetailedRows)).coerceAtLeast(1)
         synchronized(measureLock) {
             return when (style) {
                 OverlayStyle.COMPACT -> {
@@ -219,9 +243,13 @@ object OverlaySizing {
                         compactTextPaint.measureText("\u26A1+10.00W"),
                         compactTextPaint.measureText(strings.plugLabel)
                     )
+                    val ramW = if (showRam) itemGap + compactLabelPaint.measureText(strings.ramLabel) + labelGap + compactTextPaint.measureText("100%") else 0f
+                    val batW = if (showBattery) itemGap + compactTextPaint.measureText("\u26A1100%") else 0f
+                    val pingW = if (showPing) itemGap + compactTextPaint.measureText("999ms") else 0f
+                    val sparkW = if (showFpsSparkline) itemGap + 30f * d else 0f
                     val fm = compactTextPaint.fontMetrics
                     val textH = fm.descent - fm.ascent
-                    val w = hPad * 2f + cpuItemW + itemGap + gpuItemW + itemGap + fpsItemW + itemGap + tempItemW + itemGap + powerItemW
+                    val w = hPad * 2f + cpuItemW + itemGap + gpuItemW + itemGap + fpsItemW + itemGap + tempItemW + itemGap + powerItemW + ramW + batW + pingW + sparkW
                     val h = vPad * 2f + textH
                     w to h
                 }
@@ -255,8 +283,12 @@ object OverlaySizing {
                     val labelH = labelFm.descent - labelFm.ascent
                     val subH = subFm.descent - subFm.ascent
                     val extraSubH = if (showCpuGpuTemps) subGap + subH else 0f
+                    val hasFooter = showBattery || showRam || showPing || showFpsSparkline
+                    val footerH = if (hasFooter) {
+                        6f * d + if (showFpsSparkline) maxOf(22f * d, subH + 4f * d) else subH + 2f * d
+                    } else 0f
                     val w = hPad * 2f + cellWidth * 5f + cellGap * 4f
-                    val h = vPad * 2f + ringSize + labelGap + labelH + subGap + subH + extraSubH
+                    val h = vPad * 2f + ringSize + labelGap + labelH + subGap + subH + extraSubH + footerH
                     w to h
                 }
                 OverlayStyle.DETAILED -> {
@@ -278,7 +310,10 @@ object OverlaySizing {
                         detailedTextPaint.measureText("${strings.pwrShortLabel}  ${strings.plugLabel}"),
                         if (showCpuGpuTemps) detailedTextPaint.measureText("CPU  100°") else 0f,
                         if (showCpuGpuTemps) detailedTextPaint.measureText("GPU  100°") else 0f,
-                        if (showCpuGpuTemps) detailedTextPaint.measureText("${strings.socLabel}  100°") else 0f
+                        if (showCpuGpuTemps) detailedTextPaint.measureText("${strings.socLabel}  100°") else 0f,
+                        if (showBattery) detailedTextPaint.measureText("${strings.batLabel}  \u26A1100%") else 0f,
+                        if (showRam) detailedTextPaint.measureText("${strings.ramLabel}  12.0/16.0G (100%)") else 0f,
+                        if (showPing) detailedTextPaint.measureText("${strings.pingLabel}  999ms ±99") else 0f
                     )
                     val rightW = maxOf(refRightW, extraRightColWidthAt1)
                     val subFm = ringSubPaint.fontMetrics
@@ -286,7 +321,8 @@ object OverlaySizing {
                     val slotH = 66f * d + 4f * d + subH
                     val minLeftColH = 3f * slotH + 2f * (12f * d)
                     val rightColH = resolvedDetailedRows * (14.5f * d * tm * 1.5f)
-                    val contentH = maxOf(minLeftColH, rightColH)
+                    val sparkGraphH = if (showFpsSparkline) 36f * d + subH else 0f
+                    val contentH = maxOf(minLeftColH, rightColH) + sparkGraphH
                     val w = hPad * 2f + leftColW + colGap + rightW
                     val h = vPad * 2f + contentH
                     w to h
@@ -333,7 +369,8 @@ object OverlaySizing {
 class OverlayController(
     context: Context,
     private val engine: GovernorEngine,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val pingMonitor: GamePingMonitor? = null
 ) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -342,6 +379,11 @@ class OverlayController(
     private val screenInteractive = MutableStateFlow(true)
     private var visibilityJob: Job? = null
     private var telemetryJob: Job? = null
+    private var ramJob: Job? = null
+    @Volatile private var cachedRamInfo: RamUsageInfo = RamUsageInfo()
+    private val fpsSparkline = FpsSparklineBuffer(60)
+    private var lastSparklineSampleMs: Long = 0L
+    private var sparklineRev: Int = 0
 
     private var overlayView: OverlayPillView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -437,7 +479,18 @@ class OverlayController(
         val afterburn: AfterburnState = AfterburnState.OFF,
         /** v4.6.5: the launch boost (launch burst or wake boost) is holding clocks at the top right now. */
         val launchBoost: Boolean = false,
-        val clusters: List<ClusterDisplay> = emptyList()
+        val clusters: List<ClusterDisplay> = emptyList(),
+        // v5.1.0 Phase 2 overlay extras
+        val showPing: Boolean = false,
+        val pingMs: Int = -1,
+        val jitterMs: Int = -1,
+        val pingTier: PingColorTier = PingColorTier.UNKNOWN,
+        val showRam: Boolean = false,
+        val ramInfo: RamUsageInfo = RamUsageInfo(),
+        val showBattery: Boolean = false,
+        val batteryPct: Int = -1,
+        val showFpsSparkline: Boolean = false,
+        val sparklineRev: Int = 0
     )
 
     fun start() {
@@ -457,6 +510,14 @@ class OverlayController(
                 val canDraw = Settings.canDrawOverlays(appContext)
                 val modeAllowed = !cfg.overlayGameOnly || activeMode == GovernorMode.GAME
                 val shouldShow = cfg.overlayEnabled && canDraw && interactive && modeAllowed
+                pingMonitor?.setConsumerActive("overlay", shouldShow && cfg.overlayShowPing)
+                syncRamPolling(shouldShow && cfg.overlayShowRam)
+                if (!cfg.overlayShowFpsSparkline || !shouldShow) {
+                    if (fpsSparkline.size() > 0 && !cfg.overlayShowFpsSparkline) {
+                        fpsSparkline.reset()
+                        sparklineRev = 0
+                    }
+                }
                 if (shouldShow) {
                     showOrUpdate(cfg)
                 } else {
@@ -466,9 +527,45 @@ class OverlayController(
         }
     }
 
+    private fun syncRamPolling(active: Boolean) {
+        if (!active) {
+            ramJob?.cancel()
+            ramJob = null
+            if (cachedRamInfo != RamUsageInfo()) cachedRamInfo = RamUsageInfo()
+            return
+        }
+        if (ramJob?.isActive == true) return
+        ramJob = scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val info = readProcMemInfoFast()
+                if (info != cachedRamInfo) {
+                    cachedRamInfo = info
+                }
+                delay(1500L)
+            }
+        }
+    }
+
+    private fun readProcMemInfoFast(): RamUsageInfo = try {
+        val sb = StringBuilder(256)
+        File("/proc/meminfo").bufferedReader().use { reader ->
+            var lines = 0
+            while (lines < 8) {
+                val line = reader.readLine() ?: break
+                sb.append(line).append('\n')
+                lines++
+            }
+        }
+        OverlayExtrasLogic.parseProcMemInfo(sb.toString())
+    } catch (_: Throwable) {
+        RamUsageInfo()
+    }
+
     fun setScreenInteractive(interactive: Boolean) {
         screenInteractive.value = interactive
         if (!interactive) {
+            pingMonitor?.setConsumerActive("overlay", false)
+            syncRamPolling(false)
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 hide()
             } else {
@@ -480,6 +577,8 @@ class OverlayController(
     fun stop() {
         visibilityJob?.cancel()
         visibilityJob = null
+        pingMonitor?.setConsumerActive("overlay", false)
+        syncRamPolling(false)
         if (rotationRegistered) {
             try { appContext.unregisterComponentCallbacks(rotationCallbacks) } catch (_: Throwable) {}
             rotationRegistered = false
@@ -514,7 +613,7 @@ class OverlayController(
             )
             view.setTextScales(cfg.overlayCompactTextScalePct, cfg.overlayExpandedTextScalePct, cfg.overlayDetailedTextScalePct)
             view.setClickThrough(cfg.overlayClickThrough)
-            view.alpha = targetAlpha
+            view.setContentAlpha(targetAlpha)
             view.setBgOpacity(cfg.overlayActiveBgOpacityPct())
 
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -567,13 +666,14 @@ class OverlayController(
         } else {
             var layoutChanged = false
             var needsReposition = false
-            existingView.alpha = targetAlpha
+            existingView.setContentAlpha(targetAlpha)
             existingView.setBgOpacity(cfg.overlayActiveBgOpacityPct())
             existingView.setClickThrough(cfg.overlayClickThrough)
             val effectiveExpanded = cfg.overlayExpanded && !cfg.overlayDetailed
             val modeChanged = existingView.isExpandedMode() != effectiveExpanded || existingView.isDetailedMode() != cfg.overlayDetailed
             val cpuGpuTempVisChanged = existingView.isShowingCpuGpuTemps() != cfg.overlayShowCpuGpuTemps
-            if (modeChanged || cpuGpuTempVisChanged) {
+            val extrasVisChanged = existingView.extrasVisibilityChanged(cfg, engine.telemetry.value)
+            if (modeChanged || cpuGpuTempVisChanged || extrasVisChanged) {
                 existingView.setExpanded(effectiveExpanded)
                 existingView.setDetailed(cfg.overlayDetailed)
                 val fresh = toDisplayData(engine.telemetry.value)
@@ -663,6 +763,8 @@ class OverlayController(
     private fun hide() {
         telemetryJob?.cancel()
         telemetryJob = null
+        pingMonitor?.setConsumerActive("overlay", false)
+        syncRamPolling(false)
         val view = overlayView
         overlayView = null
         layoutParams = null
@@ -682,13 +784,25 @@ class OverlayController(
     private fun startTelemetryCollection() {
         if (telemetryJob?.isActive == true) return
         telemetryJob = scope.launch(Dispatchers.Main.immediate) {
-            engine.telemetry.collect { state ->
+            val pingFlow = pingMonitor?.snapshot ?: MutableStateFlow(PingSnapshot())
+            combine(engine.telemetry, pingFlow) { state, ping -> state to ping }.collect { (state, ping) ->
                 val view = overlayView ?: return@collect
                 val now = System.currentTimeMillis()
-                if (lastAppliedDisplay != null && now - lastApplyTimeMs < OVERLAY_REFRESH_MS) {
+                if (lastAppliedDisplay != null && now - lastApplyTimeMs < engine.config.value.overlayRefreshMs.toLong()) {
                     return@collect
                 }
-                val next = toDisplayData(state)
+                val cfg = engine.config.value
+                if (cfg.overlayShowFpsSparkline && state.fps >= 0f && now - lastSparklineSampleMs >= SPARKLINE_SAMPLE_INTERVAL_MS) {
+                    lastSparklineSampleMs = now
+                    val prevSize = fpsSparkline.size()
+                    val prevLow = fpsSparkline.onePctLow
+                    val lastAdded = lastAppliedDisplay?.fps
+                    fpsSparkline.add(state.fps)
+                    if (prevSize < 2 || lastAdded == null || abs(lastAdded - state.fps) >= 0.05f || abs(prevLow - fpsSparkline.onePctLow) >= 0.05f) {
+                        sparklineRev++
+                    }
+                }
+                val next = toDisplayData(state, ping)
                 lastApplyTimeMs = now
                 if (hasDisplayedValuesChanged(lastAppliedDisplay, next)) {
                     lastAppliedDisplay = next
@@ -713,15 +827,22 @@ class OverlayController(
     /** v4.7.1: the launch boost lasts ~1.4 s, too short to notice, so the indicator stays up for at least this long. */
     private var boostShownUntilMs = 0L
 
-    private fun toDisplayData(state: TelemetryState): DisplayData {
+    private fun isPingVisibleForState(cfg: GovernorConfig, state: TelemetryState): Boolean =
+        cfg.overlayShowPing &&
+            state.activeMode == GovernorMode.GAME &&
+            state.foregroundPackage.isNotBlank() &&
+            state.foregroundPackage in cfg.gamePackages
+
+    private fun toDisplayData(state: TelemetryState, pingSnap: PingSnapshot = pingMonitor?.snapshot?.value ?: PingSnapshot()): DisplayData {
         val nowMs = System.currentTimeMillis()
         if (state.burstActive) boostShownUntilMs = nowMs + LAUNCH_BOOST_MIN_SHOWN_MS
         val boostShown = nowMs < boostShownUntilMs
+        val cfg = engine.config.value
         val cpuLoad = state.totalCpuLoadPct.roundToInt().coerceIn(0, 100)
         val cpuFreqMhz = (state.clusters.maxOfOrNull { it.actualFreqKhz } ?: 0L) / 1000L
         val gpuLoad = state.gpu.smoothedLoadPct.roundToInt().coerceIn(0, 100)
         val gpuFreqMhz = state.gpu.currentFreqKhz / 1000L
-        val showCpuGpuTemps = engine.config.value.overlayShowCpuGpuTemps
+        val showCpuGpuTemps = cfg.overlayShowCpuGpuTemps
         val tempDeg = state.temperatureC.roundToInt()
         val cpuTempDeg = if (state.cpuTempC >= 0f && state.cpuTempC.isFinite()) state.cpuTempC.roundToInt() else -1
         val gpuTempDeg = if (state.gpuTempC >= 0f && state.gpuTempC.isFinite()) state.gpuTempC.roundToInt() else -1
@@ -734,7 +855,7 @@ class OverlayController(
         } catch (_: Throwable) {
             60
         }
-        val clusters = if (engine.config.value.overlayDetailed) {
+        val clusters = if (cfg.overlayDetailed) {
             state.clusters.map { c ->
                 val sortedCpus = c.relatedCpus.sorted()
                 val label = when {
@@ -753,6 +874,7 @@ class OverlayController(
         } else {
             emptyList()
         }
+        val showPing = isPingVisibleForState(cfg, state)
         return DisplayData(
             cpuLoadPct = cpuLoad,
             cpuFreqMhz = cpuFreqMhz,
@@ -776,7 +898,17 @@ class OverlayController(
             refreshHz = refreshHz,
             afterburn = state.afterburnState,
             launchBoost = boostShown,
-            clusters = clusters
+            clusters = clusters,
+            showPing = showPing,
+            pingMs = if (showPing) pingSnap.pingMs else -1,
+            jitterMs = if (showPing) pingSnap.jitterMs else -1,
+            pingTier = if (showPing) pingSnap.colorTier else PingColorTier.UNKNOWN,
+            showRam = cfg.overlayShowRam,
+            ramInfo = if (cfg.overlayShowRam) cachedRamInfo else RamUsageInfo(),
+            showBattery = cfg.overlayShowBattery,
+            batteryPct = state.batteryPct,
+            showFpsSparkline = cfg.overlayShowFpsSparkline,
+            sparklineRev = if (cfg.overlayShowFpsSparkline) sparklineRev else 0
         )
     }
 
@@ -803,7 +935,15 @@ class OverlayController(
             prev.refreshHz != next.refreshHz ||
             prev.afterburn != next.afterburn ||
             prev.launchBoost != next.launchBoost ||
-            prev.clusters != next.clusters
+            prev.clusters != next.clusters ||
+            prev.showPing != next.showPing ||
+            (next.showPing && (prev.pingMs != next.pingMs || prev.jitterMs != next.jitterMs)) ||
+            prev.showRam != next.showRam ||
+            (next.showRam && prev.ramInfo != next.ramInfo) ||
+            prev.showBattery != next.showBattery ||
+            (next.showBattery && prev.batteryPct != next.batteryPct) ||
+            prev.showFpsSparkline != next.showFpsSparkline ||
+            (next.showFpsSparkline && prev.sparklineRev != next.sparklineRev)
     }
 
     private inner class OverlayPillView(
@@ -815,6 +955,7 @@ class OverlayController(
         private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
         private var data = DisplayData()
+        private var lastRenderedData: DisplayData? = null
 
         fun setStrings(next: OverlaySizing.OverlayStrings) {
             if (strings != next) {
@@ -836,6 +977,28 @@ class OverlayController(
         private var textPctExpanded = 100
         private var textPctDetailed = 100
         private var effectiveScale = 1f
+
+        /**
+         * v5.3.9: the opacity setting fades the pill's box (background) only, the way Scene does it with a
+         * translucent shape drawable. Both a window-level `view.alpha` and a canvas `saveLayerAlpha` make the
+         * renderer build an offscreen layer on every redraw, which is a real cost for a pill that only changes
+         * once a second - and this pill has no overlapping parts that need it.
+         */
+        private var contentAlpha = 1f
+        private var bgOpacityPct = 85
+
+        fun setContentAlpha(value: Float) {
+            val next = value.coerceIn(0.05f, 1f)
+            if (abs(next - contentAlpha) < 0.005f) return
+            contentAlpha = next
+            applyPaintAlphas()
+            invalidate()
+        }
+
+        private fun applyPaintAlphas() {
+            val box = ((255 * bgOpacityPct.coerceIn(0, 100)) / 100) * contentAlpha
+            bgPaint.alpha = box.roundToInt().coerceIn(0, 255)
+        }
 
         private fun styleTextPct(): Int = (if (detailed) textPctDetailed else if (expanded) textPctExpanded else textPctCompact)
             .coerceIn(70, 160)
@@ -930,6 +1093,27 @@ class OverlayController(
         private val launchBoostRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val launchBoostPath = Path()
 
+        // Reused sparkline objects (zero allocations per frame)
+        private val sparklinePath = Path()
+        private val sparklineLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val sparklineLowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
+        private val sparklineBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0x4D000000
+        }
+        private val sparklineBoxBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x26FFFFFF
+        }
+        private val sparklineBoxRect = RectF()
+        private val sparklineSamplesScratch = FloatArray(60)
+
         private val pillRect = RectF()
         private val borderRect = RectF()
         private val arcRect = RectF()
@@ -957,6 +1141,9 @@ class OverlayController(
         private fun applyPaintSizes(s: Float) {
             val d = effDensityFor(s)
             borderPaint.strokeWidth = 1f * d
+            sparklineBoxBorderPaint.strokeWidth = 0.8f * d
+            sparklineLinePaint.strokeWidth = 1.4f * d
+            sparklineLowPaint.strokeWidth = 1f * d
             val ringStroke = if (detailed) 6f * d else 4f * d
             trackPaint.strokeWidth = ringStroke
             arcPaint.strokeWidth = ringStroke
@@ -975,6 +1162,14 @@ class OverlayController(
         fun isDetailedMode(): Boolean = detailed
 
         fun isShowingCpuGpuTemps(): Boolean = data.showCpuGpuTemps
+
+        fun extrasVisibilityChanged(cfg: GovernorConfig, state: TelemetryState): Boolean {
+            val pingNow = isPingVisibleForState(cfg, state)
+            return data.showPing != pingNow ||
+                data.showRam != cfg.overlayShowRam ||
+                data.showBattery != cfg.overlayShowBattery ||
+                data.showFpsSparkline != cfg.overlayShowFpsSparkline
+        }
 
         fun setExpanded(value: Boolean) {
             if (expanded != value) {
@@ -1030,25 +1225,40 @@ class OverlayController(
         }
 
         fun setBgOpacity(pct: Int) {
-            val target = (255 * pct.coerceIn(0, 100)) / 100
-            if (bgPaint.alpha != target) {
-                bgPaint.alpha = target
+            bgOpacityPct = pct.coerceIn(0, 100)
+            val before = bgPaint.alpha
+            applyPaintAlphas()
+            if (bgPaint.alpha != before) {
                 invalidate()
             }
         }
 
         fun setDisplayData(next: DisplayData): Boolean {
+            // v5.3.8: ddrMhz used to be part of this test, and the DDR frequency reading flickers to 0 often
+            // enough that "structure changed" fired on many updates - each firing a requestLayout() plus a
+            // real updateViewLayout() (a window transaction) once per update. The DDR row now has a fixed
+            // width, so a value appearing or disappearing cannot resize the pill.
             val structureChanged = data.showCpuGpuTemps != next.showCpuGpuTemps ||
+                data.showPing != next.showPing ||
+                data.showRam != next.showRam ||
+                data.showBattery != next.showBattery ||
+                data.showFpsSparkline != next.showFpsSparkline ||
                 (detailed && (
                     data.clusters.size != next.clusters.size ||
-                        data.clusters.sumOf { it.cores.size } != next.clusters.sumOf { it.cores.size } ||
-                        (data.ddrMhz == 0L) != (next.ddrMhz == 0L)
+                        data.clusters.sumOf { it.cores.size } != next.clusters.sumOf { it.cores.size }
                     ))
             data = next
             if (structureChanged) {
                 requestLayout()
             }
-            invalidate()
+            // v5.3.10: fire the redraw only when the frame really changes - same idea as Scene, whose timer
+            // only posts text that actually changed. Redraws fired without a real content change are pure cost:
+            // one custom-draw pass plus one window transaction per overlay update.
+            val valuesChanged = lastRenderedData == null || hasDisplayedValuesChanged(lastRenderedData, next)
+            if (structureChanged || valuesChanged) {
+                lastRenderedData = next
+                invalidate()
+            }
             return structureChanged
         }
 
@@ -1072,63 +1282,45 @@ class OverlayController(
             return maxOf(ringSize, widestLabel, widestSub2)
         }
 
-        private fun detailedRowStrings(dData: DisplayData): Pair<List<String>, List<String>> {
-            val regularRows = mutableListOf<String>()
-            val boldRows = mutableListOf<String>()
-            val ddrVal = if (dData.ddrMhz == 0L) "--" else "${dData.ddrMhz} MHz"
-            regularRows.add("DDR  $ddrVal")
-            for (c in dData.clusters) {
-                boldRows.add("${c.label}  ${c.freqMhz}MHz")
-                for (core in c.cores) {
-                    val pctCol = String.format(Locale.US, "%3d%%", core.loadPct)
-                    regularRows.add("$pctCol  ${core.effMhz}M")
-                }
-            }
-            if (dData.showCpuGpuTemps) {
-                val cpuT = if (dData.cpuTempDeg >= 0) "${dData.cpuTempDeg}°" else "--"
-                val gpuLbl = if (dData.gpuTempIsSocFallback) strings.socLabel else "GPU"
-                val gpuT = if (dData.gpuTempDeg >= 0) "${dData.gpuTempDeg}°" else "--"
-                regularRows.add("CPU  $cpuT")
-                regularRows.add("$gpuLbl  $gpuT")
-            }
-            val fpsVal = if (dData.fps < 0f) "--" else String.format(Locale.US, "%.1f", dData.fps)
-            regularRows.add("FPS  $fpsVal")
-            val pwrVal = when (dData.batteryState) {
-                BatteryState.CHARGING -> "\u26A1+${String.format(Locale.US, "%.2f", dData.chargeWatts)}W ${strings.chgLabel}"
-                BatteryState.FULL_PLUGGED -> strings.plugLabel
-                BatteryState.DISCHARGING -> "${formatSignedWatts(if (dData.watts > 0.005f) -dData.watts else 0f)}W"
-                BatteryState.UNKNOWN -> "--W"
-            }
-            regularRows.add("${strings.pwrShortLabel}  $pwrVal")
-            return regularRows to boldRows
-        }
-
+        /**
+         * v5.3.8: the pill is a WRAP_CONTENT window, so a measured-size change makes the window manager
+         * reallocate this window's surface (a real window transaction) - visible as exactly one dropped frame
+         * per overlay update. This used to measure every *live* row ("DDR 0 MHz", "100% 2000M", "FPS 120.0",
+         * ping "43ms ±7"), so the width moved whenever a value gained or lost a digit.
+         *
+         * Width is now measured from fixed worst-case rows only. Live numbers are still drawn inside these
+         * cells; they never feed the size, so the window keeps one size for the whole session.
+         */
         private fun measureDetailedRightColWidth(): Float {
-            val (regularRows, boldRows) = detailedRowStrings(data)
+            val pwr = strings.pwrShortLabel
             var maxW = maxOf(
-                detailedTextPaint.measureText("DDR  4266 MHz"),
-                detailedBoldPaint.measureText("#0~5  2000MHz"),
-                detailedTextPaint.measureText("100%  2000M"),
-                detailedTextPaint.measureText("FPS  120.0"),
-                detailedTextPaint.measureText("${strings.pwrShortLabel}  -10.00W"),
-                detailedTextPaint.measureText("${strings.pwrShortLabel}  \u221210.00W"),
-                detailedTextPaint.measureText("${strings.pwrShortLabel}  \u26A1+10.00W ${strings.chgLabel}"),
-                detailedTextPaint.measureText("${strings.pwrShortLabel}  ${strings.plugLabel}"),
+                detailedTextPaint.measureText("DDR  9999 MHz"),
+                detailedTextPaint.measureText("100%  9999M"),
+                detailedTextPaint.measureText("FPS  999.9"),
+                detailedTextPaint.measureText("$pwr  -99.99W"),
+                detailedTextPaint.measureText("$pwr  \u221299.99W"),
+                detailedTextPaint.measureText("$pwr  \u26A1+99.99W ${strings.chgLabel}"),
+                detailedTextPaint.measureText("$pwr  ${strings.plugLabel}"),
                 if (data.showCpuGpuTemps) detailedTextPaint.measureText("CPU  100°") else 0f,
                 if (data.showCpuGpuTemps) detailedTextPaint.measureText("GPU  100°") else 0f,
-                if (data.showCpuGpuTemps) detailedTextPaint.measureText("${strings.socLabel}  100°") else 0f
+                if (data.showCpuGpuTemps) detailedTextPaint.measureText("${strings.socLabel}  100°") else 0f,
+                if (data.showBattery) detailedTextPaint.measureText("${strings.batLabel}  \u26A1100%") else 0f,
+                if (data.showRam) detailedTextPaint.measureText("${strings.ramLabel}  99.9/99.9G (100%)") else 0f,
+                if (data.showPing) detailedTextPaint.measureText("${strings.pingLabel}  9999ms ±999") else 0f
             )
-            for (r in regularRows) {
-                maxW = maxOf(maxW, detailedTextPaint.measureText(r))
-            }
-            for (r in boldRows) {
-                maxW = maxOf(maxW, detailedBoldPaint.measureText(r))
+            // Cluster labels ("#0~5") only change when the core layout does, which already forces a relayout.
+            for (c in data.clusters) {
+                maxW = maxOf(maxW, detailedBoldPaint.measureText("${c.label}  9999MHz"))
             }
             return maxW
         }
 
-        private fun detailedRowCount(dData: DisplayData): Int =
-            (if (dData.showCpuGpuTemps) 5 else 3) + dData.clusters.sumOf { 1 + it.cores.size }
+        private fun detailedRowCount(dData: DisplayData): Int {
+            val extra = (if (dData.showBattery) 1 else 0) +
+                (if (dData.showRam) 1 else 0) +
+                (if (dData.showPing) 1 else 0)
+            return (if (dData.showCpuGpuTemps) 5 else 3) + extra + dData.clusters.sumOf { 1 + it.cores.size }
+        }
 
         private fun measureDetailedContentHeight(d: Float): Float {
             val subFm = ringSubPaint.fontMetrics
@@ -1136,7 +1328,8 @@ class OverlayController(
             val slotH = 66f * d + 4f * d + subH
             val minLeftColH = 3f * slotH + 2f * (12f * d)
             val rightColH = detailedRowCount(data) * (14.5f * d * textMul() * 1.5f)
-            return maxOf(minLeftColH, rightColH)
+            val sparkGraphH = if (data.showFpsSparkline) 36f * d + subH else 0f
+            return maxOf(minLeftColH, rightColH) + sparkGraphH
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -1159,7 +1352,11 @@ class OverlayController(
                 extraRightColWidthAt1 = extraRightWAt1,
                 strings = strings,
                 textScalePct = styleTextPct(),
-                showCpuGpuTemps = data.showCpuGpuTemps
+                showCpuGpuTemps = data.showCpuGpuTemps,
+                showPing = data.showPing,
+                showRam = data.showRam,
+                showBattery = data.showBattery,
+                showFpsSparkline = data.showFpsSparkline
             )
             val maxPct = OverlaySizing.maxScalePct(screenW, screenH, style, natWAt1, natHAt1)
             val effectivePct = minOf(requestedScalePct(), maxPct)
@@ -1196,9 +1393,13 @@ class OverlayController(
                 val labelH = labelFm.descent - labelFm.ascent
                 val subH = subFm.descent - subFm.ascent
                 val extraSubH = if (data.showCpuGpuTemps) subGap + subH else 0f
+                val hasFooter = data.showBattery || data.showRam || data.showPing || data.showFpsSparkline
+                val footerH = if (hasFooter) {
+                    6f * d + if (data.showFpsSparkline) maxOf(22f * d, subH + 4f * d) else subH + 2f * d
+                } else 0f
 
                 val width = ceil((hPad * 2f + cellWidth * 5f + cellGap * 4f).toDouble()).toInt()
-                val height = ceil((vPad * 2f + ringSize + labelGap + labelH + subGap + subH + extraSubH).toDouble()).toInt()
+                val height = ceil((vPad * 2f + ringSize + labelGap + labelH + subGap + subH + extraSubH + footerH).toDouble()).toInt()
                 setMeasuredDimension(width, height)
             } else {
                 val hPad = 14f * d
@@ -1225,8 +1426,12 @@ class OverlayController(
                     compactTextPaint.measureText("\u26A1+10.00W"),
                     compactTextPaint.measureText(strings.plugLabel)
                 )
+                val ramW = if (data.showRam) itemGap + compactLabelPaint.measureText(strings.ramLabel) + labelGap + compactTextPaint.measureText("100%") else 0f
+                val batW = if (data.showBattery) itemGap + compactTextPaint.measureText("\u26A1100%") else 0f
+                val pingW = if (data.showPing) itemGap + compactTextPaint.measureText("999ms") else 0f
+                val sparkW = if (data.showFpsSparkline) itemGap + 30f * d else 0f
 
-                val contentW = cpuItemW + itemGap + gpuItemW + itemGap + fpsItemW + itemGap + tempItemW + itemGap + powerItemW
+                val contentW = cpuItemW + itemGap + gpuItemW + itemGap + fpsItemW + itemGap + tempItemW + itemGap + powerItemW + ramW + batW + pingW + sparkW
                 val fm = compactTextPaint.fontMetrics
                 val textH = fm.descent - fm.ascent
 
@@ -1236,10 +1441,24 @@ class OverlayController(
             }
         }
 
+        /** v5.3.8: diagnostic - a logged resize means the overlay window itself changed size, i.e. a real
+         *  window transaction. If the hitch remains but this never logs, the cause is the redraw, not sizing. */
+        private var resizeLogCount = 0
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (oldw > 0 && oldh > 0 && (w != oldw || h != oldh) && resizeLogCount < 40) {
+                resizeLogCount++
+                engine.log(LogLevel.INFO, "Overlay", "Pill resized ${oldw}x$oldh -> ${w}x$h")
+            }
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val d = effDensityFor(effectiveScale)
             pillRect.set(0f, 0f, width.toFloat(), height.toFloat())
+            // v5.3.9: no saveLayerAlpha here any more - opacity lives in bgPaint (see [contentAlpha]), so a
+            // redraw stays one plain pass with no offscreen buffer and no extra GPU work.
             val corner = when {
                 detailed -> 16f * d
                 expanded -> 20f * d
@@ -1349,12 +1568,21 @@ class OverlayController(
                     compactTextPaint.measureText(gpuTempVal)
             } else 0f
 
+            val ramVal = if (data.showRam) OverlayExtrasLogic.formatRamCompact(data.ramInfo) else ""
+            val batVal = if (data.showBattery) formatBatteryString(data) else ""
+            val pingVal = if (data.showPing) OverlayExtrasLogic.formatPingText(data.pingMs, compact = true) else ""
+            val ramItemW = if (data.showRam) itemGap + compactLabelPaint.measureText(strings.ramLabel) + labelGap + compactTextPaint.measureText(ramVal) else 0f
+            val batItemW = if (data.showBattery) itemGap + compactTextPaint.measureText(batVal) else 0f
+            val pingItemW = if (data.showPing) itemGap + compactTextPaint.measureText(pingVal) else 0f
+            val sparkW = 30f * d
+            val sparkItemW = if (data.showFpsSparkline) itemGap + sparkW else 0f
+
             val cpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("CPU") + labelGap + compactTextPaint.measureText(cpuVal) + cpuExtraW
             val gpuItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("GPU") + labelGap + compactTextPaint.measureText(gpuVal) + gpuExtraW
             val fpsItemW = dotR * 2f + dotGap + compactLabelPaint.measureText("FPS") + labelGap + compactTextPaint.measureText(fpsVal)
             val tempItemW = dotR * 2f + dotGap + compactTextPaint.measureText(tempVal)
             val powerItemW = compactTextPaint.measureText(powerVal)
-            val totalContentW = cpuItemW + itemGap + gpuItemW + itemGap + fpsItemW + itemGap + tempItemW + itemGap + powerItemW
+            val totalContentW = cpuItemW + itemGap + gpuItemW + itemGap + fpsItemW + itemGap + tempItemW + itemGap + powerItemW + ramItemW + batItemW + pingItemW + sparkItemW
 
             var x = (width - totalContentW) / 2f
 
@@ -1413,6 +1641,33 @@ class OverlayController(
 
             compactTextPaint.color = powerColor
             canvas.drawText(powerVal, x, valBaselineY, compactTextPaint)
+            x += powerItemW
+
+            if (data.showRam) {
+                x += itemGap
+                canvas.drawText(strings.ramLabel, x, lblBaselineY, compactLabelPaint)
+                x += compactLabelPaint.measureText(strings.ramLabel) + labelGap
+                compactTextPaint.color = ramColor(data.ramInfo.usedPct)
+                canvas.drawText(ramVal, x, valBaselineY, compactTextPaint)
+                x += compactTextPaint.measureText(ramVal)
+            }
+            if (data.showBattery) {
+                x += itemGap
+                compactTextPaint.color = batteryColor(data.batteryPct, data.batteryState)
+                canvas.drawText(batVal, x, valBaselineY, compactTextPaint)
+                x += compactTextPaint.measureText(batVal)
+            }
+            if (data.showPing) {
+                x += itemGap
+                compactTextPaint.color = pingColor(data.pingTier)
+                canvas.drawText(pingVal, x, valBaselineY, compactTextPaint)
+                x += compactTextPaint.measureText(pingVal)
+            }
+            if (data.showFpsSparkline) {
+                x += itemGap
+                val sparkH = (height - 10f * d).coerceIn(10f * d, 16f * d)
+                drawSparkline(canvas, d, x, centerY - sparkH / 2f, sparkW, sparkH, drawBox = false)
+            }
         }
 
         private fun drawExpanded(canvas: Canvas, d: Float) {
@@ -1542,7 +1797,7 @@ class OverlayController(
                 ringColor = loadColor(data.gpuLoadPct),
                 centerText = "${data.gpuLoadPct}%",
                 label = "GPU",
-                subText = "${data.gpuFreqMhz}MHz",
+                subText = FlagshipHudMath.formatFreqMhzText(data.gpuFreqMhz),
                 sub2Text = gpuSub2,
                 sub2Color = tempValueColor(data.gpuTempC)
             )
@@ -1600,6 +1855,57 @@ class OverlayController(
                     subText = strings.naLabel,
                     centerColor = textSecondaryColor
                 )
+            }
+
+            // Extras footer strip (RAM, Battery %, Ping, FPS Sparkline)
+            val hasFooter = data.showBattery || data.showRam || data.showPing || data.showFpsSparkline
+            if (hasFooter) {
+                val extraSubH = if (data.showCpuGpuTemps) subGap + baseSubH else 0f
+                val footerTop = vPad + ringSize + labelGap + baseLabelH + subGap + baseSubH + extraSubH + 6f * d
+                val footerH = height - vPad - footerTop
+                var fx = hPad
+                ringSubPaint.textSize = baseSubSize
+                ringSubPaint.textAlign = Paint.Align.LEFT
+                val sFm = ringSubPaint.fontMetrics
+                val footerCenterY = footerTop + footerH / 2f
+                val baselineY = footerCenterY - (sFm.ascent + sFm.descent) / 2f
+                val tokenGap = 8f * d
+
+                if (data.showBattery) {
+                    val txt = "${strings.batLabel} ${formatBatteryString(data)}"
+                    ringSubPaint.color = batteryColor(data.batteryPct, data.batteryState)
+                    canvas.drawText(txt, fx, baselineY, ringSubPaint)
+                    fx += ringSubPaint.measureText(txt) + tokenGap
+                }
+                if (data.showRam) {
+                    val txt = "${strings.ramLabel} ${OverlayExtrasLogic.formatRamCompact(data.ramInfo)}"
+                    ringSubPaint.color = ramColor(data.ramInfo.usedPct)
+                    canvas.drawText(txt, fx, baselineY, ringSubPaint)
+                    fx += ringSubPaint.measureText(txt) + tokenGap
+                }
+                if (data.showPing) {
+                    val txt = OverlayExtrasLogic.formatPingText(data.pingMs, data.jitterMs, compact = false)
+                    ringSubPaint.color = pingColor(data.pingTier)
+                    canvas.drawText(txt, fx, baselineY, ringSubPaint)
+                    fx += ringSubPaint.measureText(txt) + tokenGap
+                }
+                if (data.showFpsSparkline) {
+                    val availW = (width - hPad - fx).coerceAtLeast(38f * d)
+                    val boxW = availW.coerceAtMost(96f * d)
+                    val boxX = width - hPad - boxW
+                    val lowFps = fpsSparkline.onePctLow
+                    if (lowFps >= 0f && boxW >= 72f * d) {
+                        val lowTxt = strings.formatOnePctLow("${lowFps.roundToInt()}")
+                        val lowW = ringSubPaint.measureText(lowTxt) + 4f * d
+                        if (boxX - lowW >= fx - 2f * d) {
+                            ringSubPaint.color = textSecondaryColor
+                            canvas.drawText(lowTxt, boxX - lowW, baselineY, ringSubPaint)
+                        }
+                    }
+                    drawSparkline(canvas, d, boxX, footerTop + 1f * d, boxW, (footerH - 2f * d).coerceAtLeast(10f * d), drawBox = true)
+                }
+                ringSubPaint.textAlign = Paint.Align.CENTER
+                ringSubPaint.color = textSecondaryColor
             }
         }
 
@@ -1755,6 +2061,108 @@ class OverlayController(
                 BatteryState.UNKNOWN -> "--W" to grayColor
             }
             drawLabelValueRow("${strings.pwrShortLabel}  ", pwrStr, pwrColor)
+
+            if (data.showBattery) {
+                drawLabelValueRow("${strings.batLabel}  ", formatBatteryString(data), batteryColor(data.batteryPct, data.batteryState))
+            }
+            if (data.showRam) {
+                drawLabelValueRow("${strings.ramLabel}  ", OverlayExtrasLogic.formatRamUsedTotal(data.ramInfo), ramColor(data.ramInfo.usedPct))
+            }
+            if (data.showPing) {
+                drawLabelValueRow("${strings.pingLabel}  ", OverlayExtrasLogic.formatPingText(data.pingMs, data.jitterMs, compact = false), pingColor(data.pingTier))
+            }
+            if (data.showFpsSparkline) {
+                val graphTop = maxOf(vPad + contentH - 32f * d - subH, rightTop + rowIdx * lineHeight + 4f * d)
+                val graphW = (width - hPad * 2f).coerceAtLeast(60f * d)
+                val graphH = 26f * d
+                drawSparkline(canvas, d, hPad, graphTop, graphW, graphH, drawBox = true)
+                val lowFps = fpsSparkline.onePctLow
+                val lowText = strings.formatOnePctLow(if (lowFps >= 0f) String.format(Locale.US, "%.0f", lowFps) else "--")
+                ringSubPaint.textSize = baseSubSize
+                ringSubPaint.textAlign = Paint.Align.LEFT
+                ringSubPaint.color = textSecondaryColor
+                canvas.drawText(lowText, hPad, graphTop + graphH + 3f * d - subFm.ascent, ringSubPaint)
+                ringSubPaint.textAlign = Paint.Align.CENTER
+            }
+        }
+
+        private fun drawSparkline(
+            canvas: Canvas,
+            d: Float,
+            left: Float,
+            top: Float,
+            w: Float,
+            h: Float,
+            drawBox: Boolean
+        ) {
+            if (w <= 4f || h <= 4f) return
+            if (drawBox) {
+                sparklineBoxRect.set(left, top, left + w, top + h)
+                val r = 4f * d
+                canvas.drawRoundRect(sparklineBoxRect, r, r, sparklineBoxPaint)
+                canvas.drawRoundRect(sparklineBoxRect, r, r, sparklineBoxBorderPaint)
+            }
+            val count = fpsSparkline.copyChronological(sparklineSamplesScratch)
+            if (count < 2) {
+                val midY = top + h / 2f
+                sparklineLinePaint.color = textSecondaryColor
+                canvas.drawLine(left + 2f * d, midY, left + w - 2f * d, midY, sparklineLinePaint)
+                return
+            }
+            val padX = 2f * d
+            val padY = 2f * d
+            val usableW = (w - padX * 2f).coerceAtLeast(1f)
+            val usableH = (h - padY * 2f).coerceAtLeast(1f)
+            val minFps = minOf(fpsSparkline.minSample, (data.refreshHz * 0.4f).coerceAtMost(30f))
+            val maxFps = maxOf(fpsSparkline.maxSample, data.refreshHz.toFloat(), minFps + 10f)
+            val range = (maxFps - minFps).coerceAtLeast(5f)
+
+            val lowFps = fpsSparkline.onePctLow
+            if (lowFps >= 0f) {
+                val lowNorm = ((lowFps - minFps) / range).coerceIn(0f, 1f)
+                val lowY = top + padY + usableH * (1f - lowNorm)
+                sparklineLowPaint.color = 0x80FB923C.toInt()
+                canvas.drawLine(left + padX, lowY, left + padX + usableW, lowY, sparklineLowPaint)
+            }
+
+            sparklinePath.reset()
+            val denom = (count - 1).coerceAtLeast(1).toFloat()
+            for (i in 0 until count) {
+                val px = left + padX + (i / denom) * usableW
+                val norm = ((sparklineSamplesScratch[i] - minFps) / range).coerceIn(0f, 1f)
+                val py = top + padY + usableH * (1f - norm)
+                if (i == 0) sparklinePath.moveTo(px, py) else sparklinePath.lineTo(px, py)
+            }
+            sparklineLinePaint.color = fpsColor(data.fps, data.refreshHz)
+            canvas.drawPath(sparklinePath, sparklineLinePaint)
+        }
+
+        private fun formatBatteryString(dData: DisplayData): String {
+            if (dData.batteryPct < 0) return "--%"
+            val prefix = if (dData.batteryState == BatteryState.CHARGING) "\u26A1" else ""
+            return "$prefix${dData.batteryPct}%"
+        }
+
+        private fun batteryColor(pct: Int, state: BatteryState): Int = when {
+            state == BatteryState.CHARGING || state == BatteryState.FULL_PLUGGED -> greenColor
+            pct < 0 -> textSecondaryColor
+            pct <= 15 -> redColor
+            pct <= 30 -> orangeColor
+            else -> textPrimaryColor
+        }
+
+        private fun ramColor(usedPct: Int): Int = when {
+            usedPct <= 0 -> textSecondaryColor
+            usedPct < 70 -> greenColor
+            usedPct <= 88 -> orangeColor
+            else -> redColor
+        }
+
+        private fun pingColor(tier: PingColorTier): Int = when (tier) {
+            PingColorTier.GOOD -> greenColor
+            PingColorTier.WARN -> orangeColor
+            PingColorTier.HIGH -> redColor
+            PingColorTier.UNKNOWN -> textSecondaryColor
         }
 
         private fun fpsColor(fps: Float, refreshHz: Int): Int = when {

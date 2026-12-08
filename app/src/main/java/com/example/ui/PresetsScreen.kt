@@ -73,9 +73,16 @@ fun MonitorHomeScreen(
     liveContent: @Composable () -> Unit,
     presetsContent: @Composable () -> Unit,
     hudContent: @Composable () -> Unit,
+    requestedPage: Int? = null,
+    requestedPageNonce: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var page by rememberSaveable { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(requestedPage, requestedPageNonce) {
+        if (requestedPage != null && requestedPage in 0..2 && requestedPageNonce > 0) {
+            page = requestedPage
+        }
+    }
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

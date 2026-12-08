@@ -458,6 +458,13 @@ class ConfigStorage(private val context: Context) {
             put("overlayExpanded", c.overlayExpanded && !c.overlayDetailed)
             put("overlayDetailed", c.overlayDetailed)
             put("overlayShowCpuGpuTemps", c.overlayShowCpuGpuTemps)
+            put("overlayShowPing", c.overlayShowPing)
+            put("overlayShowRam", c.overlayShowRam)
+            put("overlayShowBattery", c.overlayShowBattery)
+            put("overlayShowFpsSparkline", c.overlayShowFpsSparkline)
+            put("fpsLightMode", c.fpsLightMode)
+            put("fpsCallbackOnly", c.fpsCallbackOnly)
+            put("overlayRefreshMs", c.overlayRefreshMs)
             put("overlayOpacityPct", c.overlayOpacityPct)
             put("overlayBgOpacityPct", c.overlayBgOpacityPct)
             put("overlayCompactScalePct", c.overlayCompactScalePct)
@@ -506,6 +513,12 @@ class ConfigStorage(private val context: Context) {
                 put("hysteresisC", c.tempThrottle.hysteresisC.toDouble())
                 put("chargingAware", c.tempThrottle.chargingAware)
                 put("chargingStartOffsetC", c.tempThrottle.chargingStartOffsetC.toDouble())
+                put("zoneAware", c.tempThrottle.zoneAware)
+                put("componentStartC", c.tempThrottle.componentStartC.toDouble())
+                put("cpuCutoffC", c.tempThrottle.cpuCutoffC.toDouble())
+                put("gpuCutoffC", c.tempThrottle.gpuCutoffC.toDouble())
+                put("agreementEnabled", c.tempThrottle.agreementEnabled)
+                put("agreementBlend", c.tempThrottle.agreementBlend.toDouble())
             })
             put("powerThrottle", JSONObject().apply {
                 put("enabled", c.powerThrottle.enabled)
@@ -518,6 +531,9 @@ class ConfigStorage(private val context: Context) {
                 put("polarity", c.powerThrottle.polarity.name)
                 put("componentAware", c.powerThrottle.componentAware)
                 put("smoothPowerLimit", c.powerThrottle.smoothPowerLimit)
+                put("budgetAware", c.powerThrottle.budgetAware)
+                put("budgetMaxOverPct", c.powerThrottle.budgetMaxOverPct.toDouble())
+                put("powerAwareSplit", c.powerThrottle.powerAwareSplit)
             })
             put("powerModelLearningEnabled", c.powerModelLearningEnabled)
             put("efficiencyLearningEnabled", c.efficiencyLearningEnabled)
@@ -564,6 +580,13 @@ class ConfigStorage(private val context: Context) {
                 put("quickPanelEnabled", h.quickPanelEnabled)
                 put("quickPanelRight", h.quickPanelRight)
                 put("quickPanelYPermille", h.quickPanelYPermille)
+                put("hudStyle", h.hudStyle.name)
+                put("notifSuppressMode", h.notifSuppressMode.name)
+                put("brightnessLockEnabled", h.brightnessLockEnabled)
+                put("brightnessKeepCurrent", h.brightnessKeepCurrent)
+                put("brightnessLockPct", h.brightnessLockPct)
+                put("ramCleanOnGameStart", h.ramCleanOnGameStart)
+                put("ramCleanDropCaches", h.ramCleanDropCaches)
                 put("color", JSONObject().apply {
                     val k = h.color
                     put("enabled", k.enabled); put("gameOnly", k.gameOnly); put("presetId", k.presetId)
@@ -833,6 +856,13 @@ class ConfigStorage(private val context: Context) {
             overlayExpanded = loadedExpanded,
             overlayDetailed = loadedDetailed,
             overlayShowCpuGpuTemps = obj.optBoolean("overlayShowCpuGpuTemps", default.overlayShowCpuGpuTemps),
+            overlayShowPing = obj.optBoolean("overlayShowPing", default.overlayShowPing),
+            overlayShowRam = obj.optBoolean("overlayShowRam", default.overlayShowRam),
+            overlayShowBattery = obj.optBoolean("overlayShowBattery", default.overlayShowBattery),
+            overlayShowFpsSparkline = obj.optBoolean("overlayShowFpsSparkline", default.overlayShowFpsSparkline),
+            fpsLightMode = obj.optBoolean("fpsLightMode", default.fpsLightMode),
+            fpsCallbackOnly = obj.optBoolean("fpsCallbackOnly", default.fpsCallbackOnly),
+            overlayRefreshMs = obj.optInt("overlayRefreshMs", default.overlayRefreshMs).coerceIn(100, 2000),
             overlayOpacityPct = obj.optInt("overlayOpacityPct", default.overlayOpacityPct).coerceIn(30, 100),
             overlayBgOpacityPct = obj.optInt("overlayBgOpacityPct", default.overlayBgOpacityPct).coerceIn(0, 100),
             overlayCompactScalePct = obj.optInt("overlayCompactScalePct", default.overlayCompactScalePct).coerceIn(25, 200),
@@ -894,7 +924,13 @@ class ConfigStorage(private val context: Context) {
                 reactionSpeed = tObj.optDouble("reactionSpeed", 0.35).toFloat(),
                 hysteresisC = tObj.optDouble("hysteresisC", 2.0).toFloat(),
                 chargingAware = tObj.optBoolean("chargingAware", false),
-                chargingStartOffsetC = tObj.optDouble("chargingStartOffsetC", 2.0).toFloat().coerceIn(0f, 5f)
+                chargingStartOffsetC = tObj.optDouble("chargingStartOffsetC", 2.0).toFloat().coerceIn(0f, 5f),
+                zoneAware = tObj.optBoolean("zoneAware", true),
+                componentStartC = tObj.optDouble("componentStartC", 70.0).toFloat().coerceIn(40f, 90f),
+                cpuCutoffC = tObj.optDouble("cpuCutoffC", 90.0).toFloat().coerceIn(70f, 95f),
+                gpuCutoffC = tObj.optDouble("gpuCutoffC", 90.0).toFloat().coerceIn(70f, 95f),
+                agreementEnabled = tObj.optBoolean("agreementEnabled", true),
+                agreementBlend = tObj.optDouble("agreementBlend", 0.4).toFloat().coerceIn(0f, 1f)
             ) else default.tempThrottle,
             powerThrottle = if (pObj != null) PowerThrottleConfig(
                 enabled = pObj.optBoolean("enabled", true),
@@ -906,7 +942,10 @@ class ConfigStorage(private val context: Context) {
                 unitScale = enumOrDefault(pObj.optString("unitScale"), PowerUnitScale.AUTO),
                 polarity = enumOrDefault(pObj.optString("polarity"), PowerPolarity.AUTO_ABS),
                 componentAware = pObj.optBoolean("componentAware", true),
-                smoothPowerLimit = pObj.optBoolean("smoothPowerLimit", false)
+                smoothPowerLimit = pObj.optBoolean("smoothPowerLimit", false),
+                budgetAware = pObj.optBoolean("budgetAware", true),
+                budgetMaxOverPct = pObj.optDouble("budgetMaxOverPct", 25.0).toFloat().coerceIn(0f, 50f),
+                powerAwareSplit = pObj.optBoolean("powerAwareSplit", true)
             ) else default.powerThrottle,
             powerModelLearningEnabled = obj.optBoolean("powerModelLearningEnabled", default.powerModelLearningEnabled),
             efficiencyLearningEnabled = obj.optBoolean("efficiencyLearningEnabled", default.efficiencyLearningEnabled),
@@ -990,6 +1029,13 @@ class ConfigStorage(private val context: Context) {
             quickPanelEnabled = o.optBoolean("quickPanelEnabled", d.quickPanelEnabled),
             quickPanelRight = o.optBoolean("quickPanelRight", d.quickPanelRight),
             quickPanelYPermille = o.optInt("quickPanelYPermille", d.quickPanelYPermille).coerceIn(0, 1000),
+            hudStyle = enumOrDefault(o.optString("hudStyle"), d.hudStyle),
+            notifSuppressMode = enumOrDefault(o.optString("notifSuppressMode"), d.notifSuppressMode),
+            brightnessLockEnabled = o.optBoolean("brightnessLockEnabled", d.brightnessLockEnabled),
+            brightnessKeepCurrent = o.optBoolean("brightnessKeepCurrent", d.brightnessKeepCurrent),
+            brightnessLockPct = o.optInt("brightnessLockPct", d.brightnessLockPct).coerceIn(5, 100),
+            ramCleanOnGameStart = o.optBoolean("ramCleanOnGameStart", d.ramCleanOnGameStart),
+            ramCleanDropCaches = o.optBoolean("ramCleanDropCaches", d.ramCleanDropCaches),
             color = parseColorMatrix(o.optJSONObject("color"))
         )
     }

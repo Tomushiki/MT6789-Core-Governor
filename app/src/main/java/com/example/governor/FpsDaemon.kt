@@ -42,6 +42,8 @@ object FpsDaemon {
     @Volatile private var currentPkg = ""
     @Volatile private var lastCbRt = 0L
     @Volatile private var lastCbFps = 0f
+    /** v5.3.7: some ROMs call the FPS callback more than once a second; one line per 250 ms is plenty. */
+    @Volatile private var lastFpsEmitRt = 0L
     private var wm: Any? = null
     private var atm: Any? = null
     private var registerM: Method? = null
@@ -237,7 +239,14 @@ object FpsDaemon {
                 val task = currentTask
                 val now = SystemClock.elapsedRealtime()
                 val busy = bestLayer.isNotEmpty() && lastBestFps > 3f
-                val due = scanNow || task != scannedTask || now - lastScanRt >= (if (busy) 4000L else 1200L)
+                // v5.3.7: light mode keeps a working layer and only re-lists occasionally, so it does not
+                // pay for a layer scan (one --list plus up to six --latency dumps) every 4 s.
+                val rescanMs = when {
+                    !busy -> 1200L
+                    mode == 1 -> 30_000L
+                    else -> 4000L
+                }
+                val due = scanNow || task != scannedTask || now - lastScanRt >= rescanMs
                 if (pkg.isNotEmpty() && pkg != "?" && task >= 0 && due) {
                     scanNow = false
                     scannedTask = task
@@ -283,9 +292,14 @@ object FpsDaemon {
             when (m.name) {
                 "asBinder" -> binder
                 "onFpsReported" -> {
-                    lastCbFps = (args?.get(0) as? Float) ?: 0f
-                    lastCbRt = SystemClock.elapsedRealtime()
-                    emit("F ${args?.get(0)} $currentTask")
+                    val v = (args?.get(0) as? Float) ?: 0f
+                    val now = SystemClock.elapsedRealtime()
+                    lastCbFps = v
+                    lastCbRt = now
+                    if (now - lastFpsEmitRt >= 250L) {
+                        lastFpsEmitRt = now
+                        emit("F $v $currentTask")
+                    }
                     null
                 }
                 "hashCode" -> System.identityHashCode(self)
@@ -310,8 +324,15 @@ object FpsDaemon {
         emit("T $taskId $pkg")
     }
 
+    /** 0 = full, 1 = light, 2 = callback only (see [main]). */
+    @Volatile private var mode = 0
+    private var lastGlobalRt = 0L
+
     @JvmStatic
     fun main(args: Array<String>) {
+        // v5.3.4: measurement weight. full = old behaviour; light = composition rate only, sampled every 2 s (no layer scan,
+        // no per-layer dumps); callback = task-FPS callback only (no SurfaceFlinger dumps at all).
+        mode = when (args.firstOrNull()) { "light" -> 1; "callback" -> 2; else -> 0 }
         try {
             val wmBinder = service("window") ?: run { emit("E window service not found"); exitProcess(2) }
             wm = asInterface("android.view.IWindowManager\$Stub", wmBinder)
@@ -333,30 +354,47 @@ object FpsDaemon {
             exitProcess(0)
         }.apply { isDaemon = true; start() }
 
-        dumpsys("SurfaceFlinger", "--timestats", "-enable")
+        // v5.3.7: TimeStats stays enabled inside SurfaceFlinger until it restarts and costs every composed
+        // frame, so only "full" turns it on. Light/callback run without it, and switch it off in case an
+        // older build left it on (that is a per-frame cost, not just the cost of the dump).
+        if (mode == 0) dumpsys("SurfaceFlinger", "--timestats", "-enable")
+        else dumpsys("SurfaceFlinger", "--timestats", "-disable")
         emit("OK")
-        Thread { scanLoop() }.apply { isDaemon = true; name = "cg-fps-scan"; start() }
+        // v5.3.7: light mode also needs the layer scan now (it measures the game layer instead of TimeStats).
+        if (mode != 2) Thread { scanLoop() }.apply { isDaemon = true; name = "cg-fps-scan"; start() }
         val binder = FpsBinder()
         var lastErr = ""
+        var lastTaskCheckRt = 0L
+        var lastLayerRt = 0L
         while (true) {
-            try {
-                val top = topTask()
-                if (top == null) {
-                    if (lastErr != "notask") { lastErr = "notask"; emit("E cannot read the focused task") }
-                } else if (top.first != currentTask) {
-                    lastErr = ""
-                    register(top.first, top.second, binder)
+            val now = SystemClock.elapsedRealtime()
+            // v5.3.7: getTasks is a binder round-trip into ActivityTaskManager. Once a task is registered it
+            // only has to notice a foreground change, so it runs every 1200 ms instead of every loop.
+            val taskPeriod = if (currentTask >= 0) 1200L else 450L
+            if (now - lastTaskCheckRt >= taskPeriod) {
+                lastTaskCheckRt = now
+                try {
+                    val top = topTask()
+                    if (top == null) {
+                        if (lastErr != "notask") { lastErr = "notask"; emit("E cannot read the focused task") }
+                    } else if (top.first != currentTask) {
+                        lastErr = ""
+                        register(top.first, top.second, binder)
+                    }
+                } catch (t: Throwable) {
+                    val msg = "register failed: ${t.javaClass.simpleName}: ${t.message}"
+                    if (msg != lastErr) { lastErr = msg; emit("E $msg") }
+                    currentTask = -1
                 }
-            } catch (t: Throwable) {
-                val msg = "register failed: ${t.javaClass.simpleName}: ${t.message}"
-                if (msg != lastErr) { lastErr = msg; emit("E $msg") }
-                currentTask = -1
             }
-            // Layer FPS for ANY app: re-measure only the layer picked by the scan thread, twice a second.
+            // Layer FPS for ANY app: re-measure only the layer picked by the scan thread.
+            // v5.3.7: full = every loop (450 ms), light = every 2 s (one small --latency dump, no TimeStats).
             try {
                 val task = currentTask
                 val layer = bestLayer
-                if (task >= 0 && currentPkg.isNotEmpty() && currentPkg != "?" && layer.isNotEmpty()) {
+                val layerDue = mode == 0 || (mode == 1 && now - lastLayerRt >= 2000L)
+                if (layerDue && mode != 2 && task >= 0 && currentPkg.isNotEmpty() && currentPkg != "?" && layer.isNotEmpty()) {
+                    lastLayerRt = now
                     val m = layerFps(layer)
                     if (task == currentTask && m.fps >= 0f) {
                         lastBestFps = m.fps
@@ -373,7 +411,10 @@ object FpsDaemon {
             }
             try {
                 val task = currentTask
-                if (task >= 0) {
+                // v5.3.7: whole-screen composition needs TimeStats; only the full mode pays for it now.
+                val globalDue = mode == 0
+                if (task >= 0 && globalDue) {
+                    lastGlobalRt = now
                     val g = globalFps()
                     if (g >= 0f && task == currentTask) emit("G $g $task")
                 }
@@ -387,7 +428,7 @@ object FpsDaemon {
 
 
 /** App-side handle: starts [FpsDaemon] as root and keeps the latest FPS sample. */
-class FpsDaemonClient(private val apkPath: String) {
+class FpsDaemonClient(private val apkPath: String, private val mode: String = "full") {
     @Volatile var fps: Float = -1f; private set
     @Volatile var fpsAtRt: Long = 0L; private set
     @Volatile var latencyFps: Float = -1f; private set
@@ -414,7 +455,7 @@ class FpsDaemonClient(private val apkPath: String) {
         return try {
             val q = "'" + apkPath.replace("'", "'\"'\"'") + "'"
             val cmd = "CLASSPATH=$q exec /system/bin/app_process /system/bin " +
-                "--nice-name=cg_fps com.example.governor.FpsDaemon"
+                "--nice-name=cg_fps com.example.governor.FpsDaemon $mode"
             val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
             proc = p
             Thread {

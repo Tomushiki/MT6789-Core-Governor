@@ -181,8 +181,23 @@ data class TempThrottleConfig(
     val reactionSpeed: Float = 0.35f,
     val hysteresisC: Float = 2.0f,
     val chargingAware: Boolean = false,
-    val chargingStartOffsetC: Float = 2.0f
+    val chargingStartOffsetC: Float = 2.0f,
+    /** v5.3.1: judge CPU, GPU and the whole system separately, so the hot part is cut hardest. */
+    val zoneAware: Boolean = true,
+    /** v5.3.1: CPU/GPU die temperature where the per-component cut starts (reaches its full reduction at the cutoff). */
+    val componentStartC: Float = 70f,
+    /** v5.3.1: hard safety cutoff. At or above this CPU temperature the CPU is forced to the safety floor. 70..95. */
+    val cpuCutoffC: Float = 90f,
+    /** v5.3.1: hard safety cutoff for the GPU (or SoC fallback) temperature. 70..95. */
+    val gpuCutoffC: Float = 90f,
+    /** v5.3.1: let thermal and power throttle agree on one combined cut instead of the stricter one winning alone. */
+    val agreementEnabled: Boolean = true,
+    /** v5.3.1: share of the weaker cut that is added on top of the stronger one (0 = old behaviour, lowest cap wins). */
+    val agreementBlend: Float = 0.4f
 )
+
+/** v5.3.1: which part of the phone is the hot one. */
+enum class HeatZone { NONE, CPU, GPU, SYSTEM }
 
 data class PowerThrottleConfig(
     val enabled: Boolean = true,
@@ -195,7 +210,13 @@ data class PowerThrottleConfig(
     val polarity: PowerPolarity = PowerPolarity.AUTO_ABS,
     val componentAware: Boolean = true,
     /** v3.8.0: spread the cap between two adjacent frequency steps (duty cycle). v3.8.3: ON by default for fresh installs only (saved configs keep their value); also smooths thermal caps. */
-    val smoothPowerLimit: Boolean = true
+    val smoothPowerLimit: Boolean = true,
+    /** v5.3.2: the smooth limiter plans from the thermal and power limits together and uses an energy bank for brief extra headroom. */
+    val budgetAware: Boolean = true,
+    /** v5.3.2: how far above its budget a part may run while the bank has saved energy (0..50). */
+    val budgetMaxOverPct: Float = 25f,
+    /** v5.3.3: split the CPU/GPU power from the power model's real estimates (scaled to the measured watts) instead of the load x freq^2 proxy. Off = the previous proxy. */
+    val powerAwareSplit: Boolean = true
 )
 
 enum class BoostStrength(val label: String, val factor: Float, @StringRes val labelRes: Int) {
@@ -418,6 +439,17 @@ data class GovernorConfig(
     val overlayDetailed: Boolean = false,
     // v4.4.0: CPU and GPU (or SoC fallback) temperatures shown across Compact, Expanded and Detailed overlay styles.
     val overlayShowCpuGpuTemps: Boolean = true,
+    // v5.1.0 Phase 2: optional overlay extras (all OFF by default).
+    val overlayShowPing: Boolean = false,
+    val overlayShowRam: Boolean = false,
+    val overlayShowBattery: Boolean = false,
+    val overlayShowFpsSparkline: Boolean = false,
+    /** v5.3.4: light FPS measurement (composition rate every 2 s, no layer dumps). Off = the old, heavier measuring. */
+    val fpsLightMode: Boolean = true,
+    /** v5.3.4: FPS from the task callback only (no SurfaceFlinger dumps at all; some games then show no FPS). */
+    val fpsCallbackOnly: Boolean = false,
+    /** v5.3.6: how often the overlay redraws and its live-watts reader reads the battery (ms). Was 150 ms redraw and a 120 ms battery read. */
+    val overlayRefreshMs: Int = 1000,
     val overlayOpacityPct: Int = 85,
     val overlayBgOpacityPct: Int = 100,
     val overlayCompactScalePct: Int = 100,
@@ -538,6 +570,19 @@ enum class CrosshairStyle(@StringRes val labelRes: Int) {
     X_MARK(R.string.hud_style_x_mark)
 }
 
+/** v5.1.0: how incoming notifications are suppressed while a configured game is in the foreground. */
+enum class GameNotificationMode(@StringRes val labelRes: Int) {
+    OFF(R.string.hud_extras_notif_off),
+    DND(R.string.hud_extras_notif_dnd),
+    HEADS_UP_ONLY(R.string.hud_extras_notif_heads_up)
+}
+
+/** v5.1.0: selectable in-game HUD theme (Flagship is default ON; Classic keeps the original drawer). */
+enum class GameHudStyle(@StringRes val labelRes: Int) {
+    FLAGSHIP(R.string.hud_theme_flagship),
+    CLASSIC(R.string.hud_theme_classic)
+}
+
 /** v4.7.0 Game HUD: an always-on-top crosshair and a screen colour filter (tint, warmth, dim). */
 data class GameHudConfig(
     val crosshairEnabled: Boolean = false,
@@ -570,8 +615,18 @@ data class GameHudConfig(
     val quickPanelRight: Boolean = false,
     /** v4.7.3: handle height on the screen edge, 0 (top) .. 1000 (bottom). */
     val quickPanelYPermille: Int = 500,
+    /** v5.1.0: Flagship quick HUD theme (ON by default) vs Classic drawer. */
+    val hudStyle: GameHudStyle = GameHudStyle.FLAGSHIP,
     /** v4.7.2: whole-display colour matrix (root, SurfaceFlinger). */
-    val color: ColorMatrixConfig = ColorMatrixConfig()
+    val color: ColorMatrixConfig = ColorMatrixConfig(),
+    /** v5.1.0 Game-mode extras (all OFF by default). */
+    val notifSuppressMode: GameNotificationMode = GameNotificationMode.OFF,
+    val brightnessLockEnabled: Boolean = false,
+    val brightnessKeepCurrent: Boolean = false,
+    /** Locked brightness level as a percentage (5..100) when [brightnessKeepCurrent] is false. */
+    val brightnessLockPct: Int = 70,
+    val ramCleanOnGameStart: Boolean = false,
+    val ramCleanDropCaches: Boolean = false
 ) {
     val hasFilterEffect: Boolean get() = filterTintPct > 0 || filterWarmthPct > 0 || filterDimPct > 0
 }
@@ -693,8 +748,17 @@ data class TelemetryState(
     val tempThrottleActive: Boolean = false,
     val tempCpuCapPct: Float = 100f,
     val tempGpuCapPct: Float = 100f,
+    /** v5.3.1: the hot part right now, and whether a hard CPU/GPU safety cutoff is holding. */
+    val heatZone: HeatZone = HeatZone.NONE,
+    val cpuCutoffActive: Boolean = false,
+    val gpuCutoffActive: Boolean = false,
     val powerThrottleActive: Boolean = false,
     val powerCapPct: Float = 100f,
+    /** v5.3.3: real CPU/GPU split in watts from the power model (scaled to the measured draw), and the rest-of-phone allowance. splitActive = false when the proxy is in use. */
+    val splitActive: Boolean = false,
+    val splitCpuW: Float = 0f,
+    val splitGpuW: Float = 0f,
+    val splitRestW: Float = 0f,
     val afterburnState: AfterburnState = AfterburnState.OFF,
     val afterburnLevelPct: Int = 0,
     val truePct: Float = -1f,

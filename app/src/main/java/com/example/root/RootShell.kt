@@ -115,6 +115,18 @@ class RootShell {
 
     @Volatile private var lastSlowLogMs = 0L
 
+    /**
+     * v5.1.1: frees a command that never returns. Killing the `su` process closes the pipe, so the blocked read
+     * ends, the waiting caller gets an error result, and the next command starts a fresh session. Safe to call
+     * from any thread without taking the shell's lock (that lock is exactly what a stuck command is holding).
+     */
+    fun abortRunningCommand() {
+        try {
+            process?.destroyForcibly()
+        } catch (_: Throwable) {
+        }
+    }
+
     suspend fun exec(command: String): ShellResult {
         val queuedAt = android.os.SystemClock.elapsedRealtime()
         return mutex.withLock {

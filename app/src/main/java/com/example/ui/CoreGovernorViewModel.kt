@@ -423,6 +423,38 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { cfg -> cfg.copy(overlayShowCpuGpuTemps = show) }
     }
 
+    /** v5.1.0 Phase 2: per-item overlay extras toggles (Ping, RAM, Battery %, FPS sparkline). */
+    fun setOverlayExtras(
+        showPing: Boolean? = null,
+        showRam: Boolean? = null,
+        showBattery: Boolean? = null,
+        showFpsSparkline: Boolean? = null
+    ) {
+        engine.updateConfig { cfg ->
+            cfg.copy(
+                overlayShowPing = showPing ?: cfg.overlayShowPing,
+                overlayShowRam = showRam ?: cfg.overlayShowRam,
+                overlayShowBattery = showBattery ?: cfg.overlayShowBattery,
+                overlayShowFpsSparkline = showFpsSparkline ?: cfg.overlayShowFpsSparkline
+            )
+        }
+    }
+
+    /** v5.3.6: overlay redraw and live-watts battery read interval, in ms. */
+    fun setOverlayRefreshMs(ms: Int) {
+        engine.updateConfig { cfg -> cfg.copy(overlayRefreshMs = ms.coerceIn(100, 2000)) }
+    }
+
+    /** v5.3.4: how heavy the overlay FPS measuring is. */
+    fun setFpsMeasure(light: Boolean? = null, callbackOnly: Boolean? = null) {
+        engine.updateConfig { cfg ->
+            cfg.copy(
+                fpsLightMode = light ?: cfg.fpsLightMode,
+                fpsCallbackOnly = callbackOnly ?: cfg.fpsCallbackOnly
+            )
+        }
+    }
+
     fun selectCpuTempSensor(path: String?) {
         engine.updateConfig { cfg -> cfg.copy(selectedCpuTempSensorPath = path?.trim()?.takeIf { it.isNotEmpty() }) }
     }
@@ -518,6 +550,44 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
                 launchSpikeThresholdPct = launchSpikeThresholdPct ?: current.launchSpikeThresholdPct
             )
             if (mode == GovernorMode.NORMAL) cfg.copy(normalMode = next) else cfg.copy(gameMode = next)
+        }
+    }
+
+    /** v5.3.2: budget-aware smooth limiter (energy bank). */
+    fun updateBudgetSmooth(budgetAware: Boolean? = null, maxOverPct: Float? = null, powerAwareSplit: Boolean? = null) {
+        engine.updateConfig { cfg ->
+            val pt = cfg.powerThrottle
+            cfg.copy(
+                powerThrottle = pt.copy(
+                    budgetAware = budgetAware ?: pt.budgetAware,
+                    budgetMaxOverPct = (maxOverPct ?: pt.budgetMaxOverPct).coerceIn(0f, 50f),
+                    powerAwareSplit = powerAwareSplit ?: pt.powerAwareSplit
+                )
+            )
+        }
+    }
+
+    /** v5.3.1: heat zones, CPU/GPU safety cutoffs and the thermal/power agreement. */
+    fun updateThermalAgreement(
+        zoneAware: Boolean? = null,
+        componentStartC: Float? = null,
+        cpuCutoffC: Float? = null,
+        gpuCutoffC: Float? = null,
+        agreementEnabled: Boolean? = null,
+        agreementBlend: Float? = null
+    ) {
+        engine.updateConfig { cfg ->
+            val t = cfg.tempThrottle
+            cfg.copy(
+                tempThrottle = t.copy(
+                    zoneAware = zoneAware ?: t.zoneAware,
+                    componentStartC = (componentStartC ?: t.componentStartC).coerceIn(40f, 90f),
+                    cpuCutoffC = (cpuCutoffC ?: t.cpuCutoffC).coerceIn(70f, 95f),
+                    gpuCutoffC = (gpuCutoffC ?: t.gpuCutoffC).coerceIn(70f, 95f),
+                    agreementEnabled = agreementEnabled ?: t.agreementEnabled,
+                    agreementBlend = (agreementBlend ?: t.agreementBlend).coerceIn(0f, 1f)
+                )
+            )
         }
     }
 

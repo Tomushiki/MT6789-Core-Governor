@@ -1068,14 +1068,24 @@ class BatteryEstimator(
                 (combMah / resolvedDesign.toFloat()) * 100f
             } else -1f
 
+            // v5.3.0: a percent near the bottom holds less energy than one near the top (lower voltage), so the
+            // energy left is weighted by the cell's voltage curve instead of being linear in the percent.
             val remWh = if (combWh > 0f && lastBatteryPct in 0..100) {
-                combWh * (lastBatteryPct / 100f)
+                combWh * BatteryEnergyMath.energyFraction(lastBatteryPct.toFloat())
             } else -1f
 
             val timeRemMin = if (lastBatteryState == BatteryState.DISCHARGING &&
                 remWh > 0f && emaDischargeWatts > 0.15f && combined.confidencePct >= 15
             ) {
-                ((remWh / emaDischargeWatts) * 60f).roundToInt().coerceIn(0, 99_999)
+                // v5.3.0: the capacity was learned mostly at light load; at a heavier load more of the energy is lost
+                // inside the cell (current x internal resistance), so less of it reaches the phone.
+                val refMa = BatteryEnergyMath.weightedReferenceMa(
+                    dischargeSegments.map { it.avgCurrentMa },
+                    dischargeSegments.map { it.deltaPct }
+                )
+                val nowMa = if (lastVoltageMv > 0f) emaDischargeWatts / lastVoltageMv * 1_000_000f else 0f
+                val loadFactor = BatteryEnergyMath.loadFactor(nowMa, refMa, lastVoltageMv, internalResistanceMohm)
+                ((remWh * loadFactor / emaDischargeWatts) * 60f).roundToInt().coerceIn(0, 99_999)
             } else -1
 
             val timeFullMin = if (lastBatteryState == BatteryState.CHARGING &&

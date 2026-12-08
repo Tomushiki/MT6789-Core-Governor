@@ -54,7 +54,9 @@ data class AppControlSettings(
      */
     val lmkdProtect: Boolean = true,
     /** v4.6.1: make lmkd wait for a much longer memory stall before it starts killing apps (global). */
-    val relaxLmkd: Boolean = false
+    val relaxLmkd: Boolean = false,
+    /** v5.2.5: write the kill rank straight into /proc and hold it there (re-checked every second); no lmkd packets. */
+    val forceProc: Boolean = true
 )
 
 /** Live state of one app on the tab. */
@@ -146,6 +148,54 @@ object AppControlLogic {
     )
 
     fun isScreenOnSafeToFreeze(pkg: String): Boolean = SCREEN_ON_NEVER_FREEZE.none { pkg == it.trimEnd('.') || pkg.startsWith(it) }
+
+    /**
+     * v5.2.2: with the screen on, a package is also never frozen when it is a system image app that was never
+     * updated (Settings, Clock, Camera and the like). The fixed list above cannot name every system component the
+     * status bar calls into (battery %, clock, signal), and one frozen process holding up a binder call stalls
+     * them all. Updated system apps such as YouTube or Chrome can still be frozen.
+     */
+    fun screenOnFreezeBlocked(pkg: String, isSystemImageApp: Boolean): Boolean =
+        isSystemImageApp || !isScreenOnSafeToFreeze(pkg)
+
+    /**
+     * v5.2.3: the kernel's list of binder calls that are still waiting. The first readable log is printed; when none
+     * can be read the command prints [BINDER_NO_LOG] so the guard can say so once instead of failing silently.
+     */
+    const val BINDER_NO_LOG = "NOBINDERLOG"
+    const val BINDER_TX_COMMAND =
+        "for f in /dev/binderfs/binder_logs/transactions /sys/kernel/debug/binder/transactions " +
+            "/dev/binderfs/binder_logs/state /sys/kernel/debug/binder/state; do " +
+            "if [ -r \$f ]; then cat \$f; exit 0; fi; done; echo $BINDER_NO_LOG; true"
+
+    private val BINDER_TX_LINE = Regex("""to (\d+):(\d+) code [0-9a-fA-F]+ flags ([0-9a-fA-F]+)""")
+
+    /**
+     * v5.2.3: pids in [frozenPids] that a caller is waiting on right now. A synchronous binder call into a frozen
+     * process cannot finish until the process runs again, so the caller (System UI, system_server) hangs with it;
+     * that is the frozen battery %. One-way calls (flag 0x1) are only queued and block nobody, so they are skipped.
+     */
+    fun parseBinderBlocked(output: String, frozenPids: Set<Int>): Set<Int> {
+        if (frozenPids.isEmpty() || output.isEmpty()) return emptySet()
+        val out = HashSet<Int>()
+        for (line in output.lineSequence()) {
+            if (!line.contains("transaction")) continue
+            val m = BINDER_TX_LINE.find(line) ?: continue
+            val pid = m.groupValues[1].toIntOrNull() ?: continue
+            if (pid !in frozenPids) continue
+            val flags = m.groupValues[3].toIntOrNull(16) ?: continue
+            if (flags and 0x1 != 0) continue
+            out += pid
+        }
+        return out
+    }
+
+    /** How long a package stays thawed after a caller got stuck on it: longer each time it happens again. */
+    fun binderHoldMs(strikes: Int): Long = when {
+        strikes <= 1 -> 20_000L
+        strikes == 2 -> 120_000L
+        else -> 15 * 60_000L
+    }
 
     /** A rule that changes nothing (keep, no limit, normal priority) is dropped. */
     fun isInert(r: AppRule): Boolean = r.mode == BgMode.KEEP && r.priority == PRIORITY_NONE && r.maxWakes == 0
@@ -289,19 +339,64 @@ object AppControlLogic {
 
     private fun cgroupFile(t: FreezeTarget) = "/sys/fs/cgroup/uid_${t.uid}/pid_${t.pid}/cgroup.freeze"
 
-    /** cgroup freezer when the kernel has it for this process, otherwise SIGSTOP. */
-    fun buildFreezeScript(targets: List<FreezeTarget>): String {
+    /** Where the root helper that freezes the binder side of a process is installed (see [buildHelperInstallScript]). */
+    const val BINDER_HELPER_PATH = "/data/local/tmp/cgbinder"
+
+    /** Exit code of the helper when a synchronous call into the process is still in flight (EAGAIN). */
+    const val BINDER_BUSY = 11
+
+    /**
+     * v5.2.4: copies the bundled helper from the app's files to [BINDER_HELPER_PATH] when it is missing or different,
+     * then checks it starts (a call with pid 0 must exit with 2). Exit code 0 means the helper is ready.
+     */
+    fun buildHelperInstallScript(src: String): String {
+        val dst = BINDER_HELPER_PATH
+        return "if [ ! -x $dst ] || ! cmp -s '$src' $dst; then cp '$src' $dst && chmod 755 $dst; fi; " +
+            "$dst x 0 2>/dev/null; [ \$? = 2 ]"
+    }
+
+    /**
+     * Freezes like Android's own freezer. With [binderHelper] the BINDER side is frozen first, so a caller that
+     * calls the frozen app (System UI asking about a notification, for example) gets an error back at once instead
+     * of waiting until the app runs again. Then the process is frozen with the cgroup freezer, or SIGSTOP.
+     *  - helper ok: freeze the process.
+     *  - helper says busy (a call into the app is still in flight): skip, the next pass tries again.
+     *  - helper missing or the kernel has no binder freeze: raw freeze as before (the binder guard covers it).
+     * Prints one `cgb<code>` line per process so the caller can log which of these happened.
+     */
+    fun buildFreezeScript(targets: List<FreezeTarget>, binderHelper: String? = null): String {
         if (targets.isEmpty()) return "true"
         return targets.joinToString("; ") {
-            "f=${cgroupFile(it)}; if [ -w \$f ]; then echo 1 > \$f; else kill -STOP ${it.pid}; fi"
+            val raw = "f=${cgroupFile(it)}; if [ -w \$f ]; then echo 1 > \$f; else kill -STOP ${it.pid}; fi"
+            if (binderHelper == null) raw
+            else "$binderHelper f ${it.pid} 100 2>/dev/null; r=\$?; echo cgb\$r; if [ \$r -ne $BINDER_BUSY ]; then $raw; fi"
         } + "; true"
     }
 
-    /** Undoes both methods, so it works whichever one froze the process. */
+    /** Counts the `cgb<code>` lines printed by [buildFreezeScript]: (binder frozen, busy, raw fallback). */
+    fun parseBinderFreezeResult(output: String): Triple<Int, Int, Int> {
+        var ok = 0; var busy = 0; var raw = 0
+        for (line in output.lineSequence()) {
+            val t = line.trim()
+            if (!t.startsWith("cgb")) continue
+            when (t.removePrefix("cgb").toIntOrNull() ?: continue) {
+                0 -> ok++
+                BINDER_BUSY -> busy++
+                else -> raw++
+            }
+        }
+        return Triple(ok, busy, raw)
+    }
+
+    /**
+     * Undoes both methods, so it works whichever one froze the process. The process is thawed first and the binder
+     * second: until the very end new calls into the app fail at once instead of waiting on a process that still sleeps.
+     */
     fun buildThawScript(targets: List<FreezeTarget>): String {
         if (targets.isEmpty()) return "true"
         return targets.joinToString("; ") {
-            "f=${cgroupFile(it)}; [ -w \$f ] && echo 0 > \$f; kill -CONT ${it.pid} 2>/dev/null"
+            "f=${cgroupFile(it)}; [ -w \$f ] && echo 0 > \$f; kill -CONT ${it.pid} 2>/dev/null; " +
+                "[ -x $BINDER_HELPER_PATH ] && $BINDER_HELPER_PATH t ${it.pid} 100 2>/dev/null"
         } + "; true"
     }
 

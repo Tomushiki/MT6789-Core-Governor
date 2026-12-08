@@ -15,6 +15,11 @@
 
 package com.example.ui
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,10 +41,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,13 +60,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.model.CrosshairStyle
 import com.example.model.GameHudConfig
+import com.example.model.GameHudStyle
+import com.example.model.GameNotificationMode
 import com.example.service.CrosshairPainter
 import com.example.ui.components.EcuCard
 import com.example.ui.components.SettingSliderRow
@@ -88,9 +101,189 @@ fun GameHudScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "hud_panel") { QuickPanelCard(config, onUpdate) }
+        item(key = "hud_game_extras") { GameExtrasCard(config, onUpdate) }
         item(key = "hud_color") { ColorCard(config, onUpdate) }
         item(key = "hud_crosshair") { CrosshairCard(config, onUpdate) }
         item(key = "hud_filter") { FilterCard(config, onUpdate) }
+    }
+}
+
+@Composable
+private fun GameExtrasCard(c: GameHudConfig, onUpdate: ((GameHudConfig) -> GameHudConfig) -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val nm = remember(context) { context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager }
+
+    var dndGranted by remember { mutableStateOf(nm?.isNotificationPolicyAccessGranted == true) }
+    var writeSettingsGranted by remember { mutableStateOf(Settings.System.canWrite(context)) }
+
+    DisposableEffect(lifecycleOwner, context, nm) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                dndGranted = nm?.isNotificationPolicyAccessGranted == true
+                writeSettingsGranted = Settings.System.canWrite(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    EcuCard {
+        Text(
+            text = stringResource(R.string.hud_extras_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.hud_extras_intro),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.hud_extras_notif_title),
+            style = MaterialTheme.typography.titleSmall
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GameNotificationMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = c.notifSuppressMode == mode,
+                    onClick = { onUpdate { it.copy(notifSuppressMode = mode) } },
+                    label = { Text(stringResource(mode.labelRes)) },
+                    modifier = Modifier.testTag("hud_extras_notif_${mode.name.lowercase()}")
+                )
+            }
+        }
+        when (c.notifSuppressMode) {
+            GameNotificationMode.DND -> {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        if (dndGranted) R.string.hud_extras_dnd_granted else R.string.hud_extras_dnd_missing
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (dndGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+                if (!dndGranted) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            } catch (_: Throwable) {
+                            }
+                        },
+                        modifier = Modifier.testTag("hud_extras_dnd_grant")
+                    ) {
+                        Text(stringResource(R.string.hud_extras_dnd_grant_btn))
+                    }
+                }
+            }
+            GameNotificationMode.HEADS_UP_ONLY -> {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.hud_extras_notif_headsup_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            GameNotificationMode.OFF -> Unit
+        }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Spacer(Modifier.height(12.dp))
+
+        SettingSwitchRow(
+            title = stringResource(R.string.hud_extras_brightness_title),
+            explanation = stringResource(R.string.hud_extras_brightness_desc),
+            checked = c.brightnessLockEnabled,
+            onCheckedChange = { v -> onUpdate { it.copy(brightnessLockEnabled = v) } },
+            testTag = "hud_extras_brightness_switch"
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingSwitchRow(
+            title = stringResource(R.string.hud_extras_brightness_keep),
+            explanation = stringResource(R.string.hud_extras_brightness_keep_desc),
+            checked = c.brightnessKeepCurrent,
+            enabled = c.brightnessLockEnabled,
+            onCheckedChange = { v -> onUpdate { it.copy(brightnessKeepCurrent = v) } },
+            testTag = "hud_extras_brightness_keep_switch"
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingSliderRow(
+            title = stringResource(R.string.hud_extras_brightness_level),
+            valueText = "${c.brightnessLockPct}%",
+            explanation = stringResource(R.string.hud_extras_brightness_level_desc),
+            value = c.brightnessLockPct.toFloat(),
+            valueRange = 5f..100f,
+            enabled = c.brightnessLockEnabled && !c.brightnessKeepCurrent,
+            onValueChange = { v -> onUpdate { it.copy(brightnessLockPct = v.roundToInt().coerceIn(5, 100)) } },
+            testTag = "hud_extras_brightness_slider"
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(
+                if (writeSettingsGranted) R.string.hud_extras_write_settings_granted
+                else R.string.hud_extras_write_settings_missing
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (writeSettingsGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!writeSettingsGranted) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = {
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    } catch (_: Throwable) {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Throwable) {
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("hud_extras_write_settings_grant")
+            ) {
+                Text(stringResource(R.string.hud_extras_write_settings_btn))
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Spacer(Modifier.height(12.dp))
+
+        SettingSwitchRow(
+            title = stringResource(R.string.hud_extras_ram_clean_title),
+            explanation = stringResource(R.string.hud_extras_ram_clean_desc),
+            checked = c.ramCleanOnGameStart,
+            onCheckedChange = { v -> onUpdate { it.copy(ramCleanOnGameStart = v) } },
+            testTag = "hud_extras_ram_clean_switch"
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingSwitchRow(
+            title = stringResource(R.string.hud_extras_ram_drop_caches),
+            explanation = stringResource(R.string.hud_extras_ram_drop_caches_desc),
+            checked = c.ramCleanDropCaches,
+            enabled = c.ramCleanOnGameStart,
+            onCheckedChange = { v -> onUpdate { it.copy(ramCleanDropCaches = v) } },
+            testTag = "hud_extras_ram_drop_caches_switch"
+        )
     }
 }
 
@@ -263,6 +456,33 @@ private fun QuickPanelCard(c: GameHudConfig, onUpdate: ((GameHudConfig) -> GameH
             onCheckedChange = { v -> onUpdate { it.copy(quickPanelEnabled = v) } },
             testTag = "hud_quick_panel_switch"
         )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.hud_theme_label),
+            style = MaterialTheme.typography.titleSmall
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.hud_theme_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GameHudStyle.entries.forEach { style ->
+                FilterChip(
+                    selected = c.hudStyle == style,
+                    onClick = { onUpdate { it.copy(hudStyle = style) } },
+                    enabled = c.quickPanelEnabled,
+                    label = { Text(stringResource(style.labelRes)) },
+                    modifier = Modifier.testTag("hud_theme_${style.name.lowercase()}")
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         SettingSwitchRow(
             title = stringResource(R.string.hud_quick_panel_right),
             explanation = "",

@@ -38,6 +38,7 @@ class LmkdDaemonClient(private val apkPath: String) {
     private var proc: Process? = null
     private var lastWanted: Map<String, Int> = emptyMap()
     private var lastIntervalMs: Long = 1000L
+    private var lastProcOnly: Boolean = false
 
     val isAlive: Boolean get() = proc?.isAlive == true
     val stats: Map<String, LmkdAppStat> get() = statMap
@@ -63,6 +64,7 @@ class LmkdDaemonClient(private val apkPath: String) {
             }.apply { isDaemon = true; name = "cg-lmkd-reader"; start() }
             synchronized(writeLock) {
                 send("T $lastIntervalMs")
+                send("P ${if (lastProcOnly) 1 else 0}")
                 if (lastWanted.isNotEmpty()) send(LmkdProtocol.encodeWanted(lastWanted))
             }
             true
@@ -99,6 +101,15 @@ class LmkdDaemonClient(private val apkPath: String) {
             if (wanted == lastWanted && isAlive) return
             lastWanted = HashMap(wanted)
             send(LmkdProtocol.encodeWanted(wanted))
+        }
+    }
+
+    /** true = the helper writes ranks straight into /proc and never sends lmkd a packet. */
+    fun setProcOnly(on: Boolean) {
+        synchronized(writeLock) {
+            if (on == lastProcOnly) return
+            lastProcOnly = on
+            send("P ${if (on) 1 else 0}")
         }
     }
 

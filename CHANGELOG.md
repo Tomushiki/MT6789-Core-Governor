@@ -6,6 +6,241 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.3.10] - 2026-12-06
+
+### Fixed
+- **The overlay could still fire a redraw per update even when nothing on screen changed.** After 5.3.9 the battery path was clean, but the pill's `setDisplayData()` invalidated unconditionally, and the update path kept re-applying whenever the displayed snapshot reported a change. The pill now fires `invalidate()` only when the frame really changed (window structure or values), the same "only touch what changed" behaviour Scene's text-update timer has. The redraw is one plain pass (no layer), so a real redraw costs little and redundant ones are gone.
+
+### Changed
+- Version 5.3.10 (versionCode 124).
+
+## [5.3.9] - 2026-12-06
+
+### Fixed
+- **The once-per-update hitch was a root shell command, not the overlay drawing.** The overlay's live-watts reader read the battery current and voltage from `/sys/class/power_supply`, which Android does not let apps read at all (SELinux denies the whole directory; verified on this device). After three failed reads it fell back to a root shell, and because that fallback lived in a loop whose period is `max(120 ms, Overlay update interval)`, the app ran one `su` shell command **once per overlay update** — which is why a longer interval only made the stutter less frequent. The current now comes from `BatteryManager` (`BATTERY_PROPERTY_CURRENT_NOW`, a framework call: no root, no process, no file I/O) and the voltage from the sticky `ACTION_BATTERY_CHANGED` broadcast. Same idea as Scene, which reads battery through `BatteryManager` too. If the HAL does not report a current, the overlay simply keeps the control loop's value instead of paying for a shell.
+- **The pill no longer builds an offscreen layer on every redraw.** The opacity setting was applied with `canvas.saveLayerAlpha`, and before 5.3.7 with `View.setAlpha`; both make the renderer allocate and composite an offscreen buffer each time the pill redraws. The opacity now only fades the pill's background paint, so a redraw is one plain pass — again the same thing Scene does with a translucent shape drawable. Text stays fully opaque, which also reads better at low opacity.
+
+### Changed
+- A battery read that takes 8 ms or more is logged once ("Watts: Battery read Nms", at most 20 lines), so a read that is slow enough to cost a frame is visible in the Log screen.
+- Version 5.3.9 (versionCode 123).
+
+## [5.3.8] - 2026-12-06
+
+### Fixed
+- **One hitch remained, exactly once per overlay update, after 5.3.7.** The stutter was not the drawing, it was the window changing size. The pill is a `WRAP_CONTENT` window, so any change in its measured size makes the window manager reallocate that window's surface (a real window transaction), which costs a frame. In the **Detailed** style the width was measured from the *live* rows ("DDR 0 MHz", "100% 2000M", "FPS 120.0", "43ms ±7"), so it changed whenever a value gained or lost a digit — on many updates. The measured width now comes from fixed worst-case rows only; live numbers are drawn inside those cells and never feed the size, so the pill keeps one size for the whole session.
+- **The DDR row no longer forces a relayout.** `setDisplayData()` treated a DDR reading of 0 as a structure change, and that reading flickers to 0 often enough to fire `requestLayout()` + `updateViewLayout()` (a window transaction) on many updates. The DDR row has a fixed width now, so it is no longer a structure change.
+
+### Added
+- A log line **"Pill resized WxH -> WxH"** whenever the overlay window really changes size, capped at 40 lines. If the hitch remains and this line never appears, the remaining cost is the redraw itself, not the window geometry.
+- Version 5.3.8 (versionCode 122).
+
+## [5.3.7] - 2026-12-06
+
+### Fixed
+- **The overlay still cost frame rate in a 120 FPS game after 5.3.6.** Stretching the update interval reduced and delayed the hitching but did not remove it. Two costs were left: SurfaceFlinger's TimeStats recording was switched on and left on for as long as the FPS helper ran (it costs every composed frame, not just the periodic dump), and the overlay window itself was kept translucent at the window level by the opacity setting.
+
+### Changed
+- **Light FPS measurement no longer uses TimeStats at all.** It measures the game's own layer with `--latency` every 2 s instead of the whole-screen TimeStats dump, and the helper turns TimeStats off when it starts in light or callback mode (that also clears it for devices upgrading from an older build, where it stays on until SurfaceFlinger restarts). Only the full mode still enables it.
+- The engine no longer falls back to a TimeStats dump while the helper warms up in light mode, and turns TimeStats off if a lighter mode is selected.
+- **The task-FPS helper asks ActivityTaskManager for the top task every 1200 ms instead of every 450 ms** once a task is registered (450 ms is kept while unregistered). Repeated FPS callback lines are limited to 4 per second.
+- A light-mode layer scan re-lists layers every 30 s instead of every 4 s while a working layer is found.
+- **Overlay opacity is drawn inside the pill instead of with `View.setAlpha` on the window**, so the window stays at alpha 1 and is no longer flagged translucent as a whole. It looks the same.
+- Version 5.3.7 (versionCode 121).
+
+## [5.3.6] - 2026-12-06
+
+### Fixed
+- **The overlay cost about half the frame rate in a 120 FPS game (about 50 FPS with it on, 90-100 with it off).** The overlay redrew every 150 ms (a new frame handed to the display on top of the game each time) and its live-watts reader read the battery current and voltage files every 120 ms (about 8 fuel-gauge reads a second, each also waking the telemetry collectors). Both now follow one setting, **Overlay update interval** (Tuning tab, overlay section), 100 ms to 2000 ms, default 1000 ms.
+
+### Changed
+- New setting `overlayRefreshMs` (default 1000, saved in ConfigStorage, older saved configs get 1000). The live-watts reader waits at least the longer of its old 120 ms and this interval between reads.
+- Version 5.3.6 (versionCode 120).
+
+## [5.3.5] - 2026-12-06
+
+### Fixed
+- **Periodic frame hitch while throttling (about 1 s of hitching, 1 s smooth).** The service notification shows live watts, temperature, clock targets and the throttle cap percentages, and was reposted up to once every 0.9 s. Every repost makes system_server and SystemUI rebuild the notification, which can hitch a game on throttled clocks. The notification is now reposted at most once every 10 s; a change of run state, mode or the unlock button is still posted at once.
+- 5.3.4's FPS measuring changes did not remove the hitch (it still happened in task-callback-only mode), so they stay as options but the SurfaceFlinger polling was not the cause.
+
+### Changed
+- Version 5.3.5 (versionCode 119).
+
+## [5.3.4] - 2026-12-06
+
+### Fixed
+- **Periodic frame hitch (about 1 s of hitching, 1 s smooth) while the overlay was on.** The overlay turns on the FPS measuring, and its root helper ran `dumpsys SurfaceFlinger` (per-layer `--latency` and `--timestats -dump`) about twice every 450 ms plus a layer scan every 1.2-4 s. Each dump can stall SurfaceFlinger for longer than one frame, and the FPS counter averages it away. Confirmed by switching the overlay off: the hitch was gone.
+
+### Changed
+- **Light FPS measurement (new switch, on by default)**: the helper no longer scans layers or dumps per-layer latency; it reads the whole-screen composition rate once every 2 s. The task-FPS callback is unchanged.
+- **FPS from task callback only (new switch, off by default)**: no SurfaceFlinger requests at all. Some games (those drawing into a SurfaceView) may then show no FPS.
+- Both off = exactly the previous measuring. Changing a switch restarts the helper at once.
+- Composition samples are accepted for up to 3.5 s (was 2 s) because light mode samples every 2 s.
+- Version 5.3.4 (versionCode 118).
+
+## [5.3.3] - 2026-12-05
+
+### Changed
+- **Real CPU/GPU power split (new switch "Power-aware CPU/GPU split", on by default)**: the split used to be a proxy (load x (freq/maxFreq)^2, GPU weighted x1.3). It now comes from the power model's own estimate for every CPU cluster and the GPU at the current frequency and load. Each part's share of the sum replaces the proxy share and the fixed 1.3x GPU weight, and drives the CPU/GPU cap split and the per-cluster cut factors. A part whose model confidence is below the smooth-limit minimum keeps the old proxy (converted to watts with the trusted parts); with no trusted part at all the old proxy is used for everything.
+- **Estimates scaled to the measured draw**: the per-part estimates are scaled so they add up to the measured discharge watts minus a rest-of-phone allowance (screen, radios). The allowance is learned slowly (about a minute) from measured minus the model sum while the screen is on and every part is trusted, and is kept between 0.3 and 2.5 W (1.0 W before anything is learned). The scale is kept between 0.4x and 2.5x, so a model that reads high or low is corrected without one bad reading throwing the split off.
+- **The watt budget is shared between the parts** in the same proportion, so together they are held to your limit (before, each part's smooth-limit budget came from its own cap percentage and nothing checked that the parts added up to the limit). The budget is the limit minus the rest allowance (never below a quarter of the limit) and goes to `SmoothPowerLimiter.planBudget` as each part's power allowance. Thermal is still a frequency ceiling, the agreement step with `ThermalArbiter.merge`, the energy bank, the trim and the instant tightening are unchanged. The watt budget needs Budget-aware smooth limit and Component-aware power limit; without the budget-aware limiter the real shares still drive the cap split.
+- The SmoothLimit log line now shows the real split (`split CPU x.xxW GPU x.xxW rest x.xxW`), the PowerSplit log line shows CPU and GPU watts, and the Tuning tab's "Smooth limit budget" card shows the live split (or says the model is not confident enough yet).
+- Off = exactly the previous behaviour (proxy shares, per-part cap percentages as the budget).
+- Version 5.3.3 (versionCode 117).
+
+### Added
+- `PowerSplit` (pure, no Android dependencies, nothing allocated after construction) with unit tests (`PowerSplitTest`).
+- `SmoothPowerLimiter.planBudget` takes an optional per-part power allowance in mW (`powerAllowMw`; default -1 = the previous power side).
+- New setting `powerAwareSplit` (PowerThrottleConfig, saved in ConfigStorage, default on; older saved configs get it on).
+
+## [5.3.2] - 2026-12-05
+
+### Changed
+- **Budget-aware smooth limit** (new switch, on by default, needs Smooth power limit): the planner now works from the thermal and power limits together. Thermal keeps its frequency meaning (a 30% thermal cut is a 30% frequency cut; before, the smooth limiter read it as a 30% power cut, which is a much smaller frequency cut), power keeps its watt budget, and both are combined with the same agreement step as the plain caps.
+- **Energy bank**: while the measured draw is under the limit the unused watts are saved (up to about one second's worth). While something is saved, a part may run up to the chosen share above its budget (default +25%, setting 0-50%), in proportion to how full the bank is. Running over spends the bank, so the average stays at the limit and the overshoot is bounded.
+- **Faster feedback**: when the bank is empty and the draw is still over the limit, the plan is tightened at once (up to 20%) instead of waiting for the slow once-a-second trim.
+- The smooth-limit log line now also shows the bank level.
+- Version 5.3.2 (versionCode 116).
+
+## [5.3.1] - 2026-12-05
+
+### Changed
+- **Thermal and power now agree (new "Agreement" step)**: the two limits used to be joined by "lowest cap wins", so the weaker one was thrown away. The stronger cut now sets the base and the weaker one adds a share of itself (default 40%, fades out near the safety floor). Switch it off, or set the share to 0, to get the old behaviour.
+- **Power listens to thermal**: while the thermal cap is the tighter limiter, the power cap no longer climbs back to 100% (the low draw was thermal's doing). It lifts at a quarter speed instead, so when thermal lets go the power limit is still in place and holds instead of overshooting. The power cap also steps down harder when the phone is already warm.
+- **Thermal knows which part is hot**: CPU, GPU and system heat are judged separately. The hot part is cut hardest and the neighbour gets 40% of that cut. The Tuning tab shows "CPU / GPU / whole system is the hot part" live.
+
+### Added
+- **Adjustable CPU and GPU safety cutoff** (70-95 C, default 90 C). At or above it the part is forced to the safety floor at once, and released 5 C below. It also blocks Afterburn and works even when temperature throttling is off.
+- "CPU/GPU cut starts at" setting (default 70 C): die temperature where the per-part cut begins.
+- Version 5.3.1 (versionCode 115).
+
+## [5.3.0] - 2026-12-03
+
+### Fixed
+- **Battery time left ignored the voltage curve**: the energy left was `capacity Wh x percent`. A percent near the bottom holds less energy than one near the top (the cell's voltage is lower), so the estimate was too long at low charge (about 6% at 20%, 8% at 10%). The energy left now follows the cell's voltage curve.
+- **Battery time left ignored the heavier load of a game**: the capacity is learned mostly at light load, then divided by the present watts. At a heavier load more energy is lost inside the cell (current x internal resistance), so the time left was a few percent too long in games. The learned internal resistance now corrects for it (no change until the resistance is known).
+- **Power in "AUTO" unit mode**: when the kernel reports voltage in microvolts, the current is now read as microamps even for a small current. A 20 mA draw was read as 20 A.
+
+### Changed
+- Includes 5.2.9 (Game Thread Controller off the control tick). Version 5.3.0 (versionCode 114).
+
+## [5.2.9] - 2026-12-03
+
+### Fixed
+- **"Control tick stuck for 3-8 s" in games (found with the 5.2.8 step log: `Slow tick step 'thread controller' took 3-7 s`)**: the Game Thread Controller's thread scan and its per-thread `taskset` commands ran inside the control tick, so a busy game stalled every clock update, power cap and reading until they finished. They now run on their own job, one at a time, and the tick only starts it. Thread affinity is applied as before, just without holding up the loop.
+
+### Changed
+- Version 5.2.9 (versionCode 113).
+
+## [5.2.8] - 2026-12-03
+
+### Changed
+- **Diagnostics for "Control tick stuck"**: the 5.2.7 log showed the stall is not the root read, the foreground check or the battery reads, but somewhere in the compute part of the tick. The tick is now split into named steps (power and temperature, smooth limit gate, smart profiles, cpu clocks, gpu clocks, ram pin, telemetry, thread controller). The watchdog names the step, and any step that takes 800 ms or more logs `Slow tick step '<name>' took Nms`. The watchdog also restarts the root shells when the stuck step is a cpu, gpu or ram write.
+- Version 5.2.8 (versionCode 112).
+
+## [5.2.7] - 2026-12-02
+
+### Fixed
+- **"Control tick stuck for 3-8 s" repeating every few seconds with the screen on**: the battery status reads (`BatteryManager` and the battery broadcast) are binder calls into the system. They ran inside every control tick, so a slow system server (apps frozen, calls waiting on them) stalled the whole tick, and the watchdog could not free it because no root command was involved. They now run on their own job once a second and the tick only reads the cached values. The Log tab says `Battery status read took Nms` when the system is slow to answer.
+
+### Changed
+- The watchdog now names the step the tick is stuck in (`root read`, `foreground` or `compute`) and how long it has been there. It only restarts the root shells when the tick is really waiting on a root command; in any other step it leaves them alone, so the shells are no longer killed for nothing every few seconds.
+- Version 5.2.7 (versionCode 111).
+
+## [5.2.6] - 2026-12-01
+
+### Fixed
+- **Blood Strike (any priority app) still lost from the background with a correct kill rank**: lmkd kills from its own list and ignores `/proc`, so 5.2.5 now still tells lmkd the rank while it forces `/proc` (the card still reads `forced through /proc`).
+- **Memory pushed to ZRAM while a game is frozen** (Thanos suddenly shows ~30 MB for an app that is alive): the LSPosed keep-alive hook now also skips the system's memory compaction (`CachedAppOptimizer.compactApp*`) for the listed apps. Re-tick the module in LSPosed (System Framework) and reboot once; the status line shows `nocompact=N`.
+
+### Added
+- The Log tab now says why a priority app lost its process (the system's exit record: reason and description), and warns when its resident memory collapses while it is still alive, with how much sits in swap/ZRAM.
+
+### Changed
+- Version 5.2.6 (versionCode 110).
+
+## [5.2.5] - 2026-12-01
+
+### Changed
+- **Kill ranks are always forced through /proc**: new switch **Always force kill ranks through /proc** in App Control, on by default. The root helper writes each Preferred/Favorite app's kill rank straight into `/proc/<pid>/oom_score_adj`, re-checks it every second (every 250 ms right after an app switch) and writes it again when the system takes it back. lmkd is no longer sent registration packets while it is on, so the app card reads `forced through /proc`. Turn it off to go back to registering with lmkd.
+- Version 5.2.5 (versionCode 109).
+
+## [5.2.4] - 2026-12-01
+
+### Fixed
+- **Frozen apps no longer make the system wait for them (battery % stuck until you open WhatsApp)**: freezing now works the way Android's own freezer does. Before a process is frozen, its binder side is frozen first through a tiny root helper (`cgbinder`, bundled in the app, source in `tools/cgbinder`). While an app is binder-frozen, the kernel refuses new synchronous calls into it at once, so System UI and system_server get an error back instead of hanging, and the battery % keeps moving. If a call into the app is still in flight (busy), that app is skipped and retried on the next pass. Thawing does the process first and the binder second. If the helper cannot start or the kernel has no binder freeze, apps are frozen the plain way as before and the 5.2.3 binder guard stays on as the safety net. The Log tab says `Binder freeze works`, `not supported` or `busy` so you can see which case your phone is in.
+
+### Changed
+- Version 5.2.4 (versionCode 108).
+
+## [5.2.3] - 2026-12-01
+
+### Fixed
+- **Battery % in the status bar still froze with a frozen app (WhatsApp, WhatsApp Business) and jumped to the right value when that app was opened**: the cause was not System UI being frozen. A frozen app can still be called by the system, and those calls wait for an answer, so System UI (or system_server) hangs inside the call until the app runs again. Opening the app thawed it and the waiting call returned at once. A new **binder guard** reads the kernel's list of waiting binder calls every second while the screen is on (every 15 s while it is off). When a call is waiting on a frozen app, that app is thawed immediately and kept thawed for 20 s, then 2 min, then 15 min if it happens again. One-way calls are ignored because they block nobody. Logged as `Binder guard` in the Log tab; if the kernel log cannot be read on the device, one warning says so.
+
+### Changed
+- Version 5.2.3 (versionCode 107).
+
+## [5.2.2] - 2026-12-01
+
+### Fixed
+- **Battery % in the status bar froze with "Also freeze while the screen is on"**: apps frozen while the screen was off stayed frozen into the wake-up, including system parts the status bar calls into. System image apps that were never updated (Settings, Clock, Camera and the like) are now never frozen with the screen on, they are thawed at once when the screen turns on, and a pass that started before the wake-up can no longer freeze them again. Updated system apps (YouTube, Chrome) and your own apps are still frozen as before.
+
+### Changed
+- Version 5.2.2 (versionCode 106).
+
+## [5.1.4] - 2026-12-01
+
+### Fixed
+- **Flagship HUD opening glitch, third attempt**: the HUD window now opens fully transparent with the system window animation switched off, and is made visible only when the HUD has finished laying out (then the HUD fades in). This covers a glitch that comes from the system window animation or compositing instead of from the HUD's own layout.
+
+### Changed
+- Version 5.1.4 (versionCode 101).
+
+## [5.1.3] - 2026-11-30
+
+### Fixed
+- **Flagship HUD opening glitch (oversized layered bars, empty dark panel) still showed in 5.1.1**: the HUD was revealed after a fixed 3 frames, but the layout can change again after that. It now hides again on every size change and fades in only after its size and main children have stayed the same for 4 frames in a row (with a 0.9 s safety limit).
+
+### Changed
+- Version 5.1.3 (versionCode 100).
+
+## [5.1.2] - 2026-11-30
+
+### Fixed
+- **Wake-up stall (overlay gone, Monitor and frequency values frozen)**: a control tick that hangs on a root command is now detected after 3 s by a watchdog, which kills the stuck root shells so the loop continues. Logged as `Watchdog` in the Log tab.
+
+### Changed
+- Version 5.1.2 (versionCode 99).
+
+## [5.1.1] - 2026-11-30
+
+### Fixed
+- **Flagship HUD first-frame glitch**: opening the HUD briefly showed oversized layered bars and an empty dark panel before everything settled into place. The HUD now stays invisible until its first real layout is finished, then fades in.
+- **Screen-off stall (frozen apps would not thaw, parts of the system froze)**: thawing used to wait behind the App Control pass and the shared root shell, which have no time limit. If a frozen app held up a system service, the pass stalled, the thaw never ran, and the stall never ended. Now:
+  - Apps thaw immediately on screen on, on app open, and on stop, through their own short-lived root process with a time limit (no waiting behind a stuck pass or the shared shell).
+  - A watchdog runs only while something is frozen. If a pass is stuck for 12 s or the system stops answering a small check for 4 s, it thaws everything, frees the stuck root shell, pauses freezing for 10 min, and logs the names of the apps that were frozen at that moment.
+  - Frozen apps are now recorded before the freeze command runs, so a thaw can always find them.
+
+## [5.1.0] - 2026-11-30
+
+### Added (Game-mode extras)
+- **Notification suppression while gaming** (HUD page > Game-mode extras): choose **Off**, **Do Not Disturb** (uses `NotificationManager.setInterruptionFilter`, with a permission status indicator and button for Notification Policy Access), or **Block heads-up only** (root `settings put global heads_up_notifications_enabled 0`). Your exact previous filter or heads-up setting is saved persistently and restored on game exit, screen off, governor stop, crash recovery, or reboot.
+- **Brightness lock** (HUD page > Game-mode extras): optionally switch to manual brightness on configured game start and hold either a slider percentage (`5–100%`) or the active brightness level (`Keep current brightness level`), preventing auto-brightness changes during play. Uses `WRITE_SETTINGS` (with status & settings button) or root `settings put system` fallback, and restores the exact original brightness and auto-brightness mode on exit, screen off, governor stop, crash recovery, or reboot.
+- **One-shot RAM clean on game start** (HUD page > Game-mode extras, off by default): runs at most once per game launch using root (`am kill`, with optional `drop_caches`) to clear cached background apps while protecting the game, CoreGovernor, the foreground app, music/media players, App Control Preferred/Favorite/protected apps, and system-critical processes. Logs and toasts how many MB were freed.
+
+### Added (Overlay extras — all off by default in Tuning > Overlay)
+- **Game server ping (`Show game server ping`)**: tracks the foreground configured game's busiest active TCP/UDP remote socket using root (`ss -tine`/`ss -uine` or `/proc/net/{tcp,tcp6,udp,udp6}` + `nf_conntrack`) and reads kernel TCP `rtt` from `ss -ti` with an ICMP/TCP round-trip fallback. Runs on a single background coroutine at most every 3 seconds only while a configured game is in the foreground and an overlay/HUD consumer is visible; renders colour-coded latency (`<60 ms` green, `<120 ms` amber, `≥120 ms` red) with jitter (`±ms`), or `-- ms` when no active socket is found.
+- **RAM usage (`Show RAM usage`)**: reads `/proc/meminfo` asynchronously on the overlay tick when enabled and shows used % (and used/total GB in Detailed view).
+- **Battery percentage (`Show battery percentage`)**: reuses live telemetry to show battery % and a charging indicator across Compact, Expanded, and Detailed styles.
+- **FPS sparkline (`Show FPS sparkline`)**: 60-sample ring buffer drawn with a single reused `Path`/`Paint` (zero per-frame allocations) and a `1%L` marker.
+
+### Added (Flagship Game HUD)
+- **Selectable HUD theme (`Flagship` on by default, `Classic` available)** in Home > HUD > In-game quick panel.
+- **Flagship tactical HUD overlay**: translucent dark backdrop with two slanted chevron CPU/GPU load segment bars, italic digital GHz/MHz readouts above golden elliptical rings, gold-outlined hexagon preset and governor-mode selectors, draggable bottom brightness and media-volume wedge sliders, an adaptive 2-column (landscape) / 3-column (portrait) control tile grid (Mode, Afterburn, Refresh Rate, Alerts/DND/No Pop-up, Bright Lock, Clean RAM, Ping HUD, Stats HUD, Crosshair, Filter, Colour, Touch Fix), a collapsible left quick-tweaks drawer, top shortcuts (`Home`, `Edit HUD`, `Tuning`) + battery/remaining-time chip, and a bottom CoreGovernor status strip showing clock, battery %, live network speed, and active ping.
+
+### Changed
+- Version 5.1.0 (versionCode 97).
+
 ## [5.0.4] - 2026-11-30
 
 ### Fixed

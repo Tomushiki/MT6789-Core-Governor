@@ -31,6 +31,14 @@ class BootReceiver : BroadcastReceiver() {
         if (!isBoot && !isUpdate) return
 
         val app = context.applicationContext as? CoreGovernorApp ?: return
+        if (GameExtrasController.hasPendingRestore(context)) {
+            val pending = goAsync()
+            GameExtrasController.restoreStaleOnBoot(
+                ctx = context,
+                logger = { level, tag, msg -> app.engine.log(level, tag, msg) },
+                onComplete = { pending.finish() }
+            )
+        }
         if (isBoot) MemoryBoot.maybeApply(context) { app.engine.log(LogLevel.INFO, "Memory", it) }
         val lastRunning = BootState.wasRunning(context)
         val restore = BootState.restoreEnabled(context)

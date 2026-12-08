@@ -191,6 +191,9 @@ fun TuningScreen(
     onSetOverlayShowCpuGpuTemps: (Boolean) -> Unit = {},
     onSelectCpuTempSensor: (String?) -> Unit = {},
     onSelectGpuTempSensor: (String?) -> Unit = {},
+    onSetOverlayExtras: (Boolean?, Boolean?, Boolean?, Boolean?) -> Unit = { _, _, _, _ -> },
+    onSetFpsMeasure: (Boolean?, Boolean?) -> Unit = { _, _ -> },
+    onSetOverlayRefreshMs: (Int) -> Unit = {},
     onUpdateRamPin: (Boolean?, Boolean?) -> Unit,
     onUpdateClusterRange: (GovernorMode, Int, FreqRange) -> Unit,
     onUpdateGpuRange: (GovernorMode, FreqRange) -> Unit,
@@ -219,6 +222,15 @@ fun TuningScreen(
         chargingAware: Boolean?,
         chargingStartOffsetC: Float?
     ) -> Unit,
+    onUpdateThermalAgreement: (
+        zoneAware: Boolean?,
+        componentStartC: Float?,
+        cpuCutoffC: Float?,
+        gpuCutoffC: Float?,
+        agreementEnabled: Boolean?,
+        agreementBlend: Float?
+    ) -> Unit,
+    onUpdateBudgetSmooth: (budgetAware: Boolean?, maxOverPct: Float?, powerAwareSplit: Boolean?) -> Unit,
     onUpdatePowerThrottle: (
         enabled: Boolean?,
         limitWatts: Float?,
@@ -914,6 +926,79 @@ fun TuningScreen(
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = stringResource(R.string.tuning_overlay_ping),
+                            explanation = stringResource(R.string.tuning_overlay_ping_desc),
+                            checked = config.overlayShowPing,
+                            onCheckedChange = { onSetOverlayExtras(it, null, null, null) },
+                            enabled = config.overlayEnabled,
+                            testTag = "overlay_show_ping_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = stringResource(R.string.tuning_overlay_ram),
+                            explanation = stringResource(R.string.tuning_overlay_ram_desc),
+                            checked = config.overlayShowRam,
+                            onCheckedChange = { onSetOverlayExtras(null, it, null, null) },
+                            enabled = config.overlayEnabled,
+                            testTag = "overlay_show_ram_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = stringResource(R.string.tuning_overlay_battery),
+                            explanation = stringResource(R.string.tuning_overlay_battery_desc),
+                            checked = config.overlayShowBattery,
+                            onCheckedChange = { onSetOverlayExtras(null, null, it, null) },
+                            enabled = config.overlayEnabled,
+                            testTag = "overlay_show_battery_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = stringResource(R.string.tuning_overlay_sparkline),
+                            explanation = stringResource(R.string.tuning_overlay_sparkline_desc),
+                            checked = config.overlayShowFpsSparkline,
+                            onCheckedChange = { onSetOverlayExtras(null, null, null, it) },
+                            enabled = config.overlayEnabled,
+                            testTag = "overlay_show_sparkline_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingSliderRow(
+                            title = "Overlay update interval",
+                            valueText = "${config.overlayRefreshMs} ms",
+                            explanation = "How often the overlay redraws and reads the battery for live watts. Every redraw hands the display a new frame on top of your game, and every battery read wakes the fuel gauge, so a longer interval costs less FPS. Before 5.3.6 this was a 150 ms redraw and a battery read every 120 ms.",
+                            value = config.overlayRefreshMs.toFloat(),
+                            valueRange = 100f..2000f,
+                            steps = 18,
+                            onValueChange = { onSetOverlayRefreshMs(((it / 100f).roundToInt() * 100).coerceIn(100, 2000)) },
+                            enabled = config.overlayEnabled,
+                            testTag = "overlay_refresh_slider"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = "Light FPS measurement",
+                            explanation = "The overlay's FPS reading asks SurfaceFlinger for frame data many times a second, which can cause a brief hitch about every second in games. Light mode asks once every 2 seconds and skips the per-layer scans. Turn off for the old, more detailed measuring.",
+                            checked = config.fpsLightMode,
+                            onCheckedChange = { onSetFpsMeasure(it, null) },
+                            enabled = config.overlayEnabled,
+                            testTag = "fps_light_mode_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SettingSwitchRow(
+                            title = "FPS from task callback only",
+                            explanation = "No SurfaceFlinger requests at all, so no hitches from FPS measuring. Some games (those drawing into a SurfaceView) may then show no FPS.",
+                            checked = config.fpsCallbackOnly,
+                            onCheckedChange = { onSetFpsMeasure(null, it) },
+                            enabled = config.overlayEnabled,
+                            testTag = "fps_callback_only_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         SettingSliderRow(
                             title = stringResource(R.string.tuning_overlay_opacity),
                             valueText = "${config.overlayOpacityPct}%",
@@ -963,7 +1048,10 @@ fun TuningScreen(
                             tuningInfo.clusterCpuCount,
                             hardwareSpec.cpuPolicies.size,
                             hardwareSpec.cpuPolicies.sumOf { it.relatedCpus.size },
-                            config.overlayShowCpuGpuTemps
+                            config.overlayShowCpuGpuTemps,
+                            config.overlayShowPing,
+                            config.overlayShowRam,
+                            config.overlayShowBattery
                         ) {
                             val clusters = when {
                                 tuningInfo.clusterCount > 0 -> tuningInfo.clusterCount
@@ -975,7 +1063,10 @@ fun TuningScreen(
                                 hardwareSpec.cpuPolicies.isNotEmpty() -> hardwareSpec.cpuPolicies.sumOf { it.relatedCpus.size }
                                 else -> 0
                             }
-                            OverlaySizing.detailedRowCount(clusters, cores, config.overlayShowCpuGpuTemps)
+                            val extraRows = (if (config.overlayShowPing) 1 else 0) +
+                                (if (config.overlayShowRam) 1 else 0) +
+                                (if (config.overlayShowBattery) 1 else 0)
+                            OverlaySizing.detailedRowCount(clusters, cores, config.overlayShowCpuGpuTemps, extraRows)
                         }
                         val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                         val scaleOrientLabel = stringResource(
@@ -1075,6 +1166,13 @@ fun TuningScreen(
                         onUpdateTempThrottle = onUpdateTempThrottle
                     )
                 }
+                item {
+                    ThermalAgreementSection(
+                        config = config,
+                        telemetryFlow = telemetryFlow,
+                        onUpdate = onUpdateThermalAgreement
+                    )
+                }
             }
 
             // 4. Power Throttling
@@ -1089,6 +1187,13 @@ fun TuningScreen(
                         onSetSmoothSliceMs = onSetSmoothSliceMs,
                         onSetSmoothSliceAuto = onSetSmoothSliceAuto,
                         onSetSmoothFixDrift = onSetSmoothFixDrift
+                    )
+                }
+                item {
+                    BudgetSmoothSection(
+                        config = config,
+                        telemetryFlow = telemetryFlow,
+                        onUpdate = onUpdateBudgetSmooth
                     )
                 }
                 item {
@@ -1328,14 +1433,35 @@ private fun OverlayStyleControls(
     )
     val textScalePct = config.overlayTextScaleFor(style)
     val showCpuGpuTemps = config.overlayShowCpuGpuTemps
-    val maxScalePct = remember(screenW, screenH, density, style, detailedRowCount, strings, textScalePct, showCpuGpuTemps) {
+    val showPing = config.overlayShowPing
+    val showRam = config.overlayShowRam
+    val showBattery = config.overlayShowBattery
+    val showFpsSparkline = config.overlayShowFpsSparkline
+    val maxScalePct = remember(
+        screenW,
+        screenH,
+        density,
+        style,
+        detailedRowCount,
+        strings,
+        textScalePct,
+        showCpuGpuTemps,
+        showPing,
+        showRam,
+        showBattery,
+        showFpsSparkline
+    ) {
         val (natW, natH) = OverlaySizing.measureNaturalSizeAtScaleOne(
             density,
             style,
             detailedRowCount,
             strings = strings,
             textScalePct = textScalePct,
-            showCpuGpuTemps = showCpuGpuTemps
+            showCpuGpuTemps = showCpuGpuTemps,
+            showPing = showPing,
+            showRam = showRam,
+            showBattery = showBattery,
+            showFpsSparkline = showFpsSparkline
         )
         OverlaySizing.maxScalePct(screenW, screenH, style, natW, natH)
     }

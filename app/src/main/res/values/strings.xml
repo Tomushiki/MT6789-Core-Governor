@@ -1341,6 +1341,8 @@
     <string name="ac_bg_stop_desc">Not allowed to stay: stopped when the screen goes off and blocked from background work.</string>
     <string name="ac_prio_note">Priority apps are never stopped. Choose Freeze to keep one in memory with no CPU while it is in the background; its kill rank and background rights stay.</string>
     <!-- v4.6.1 low-memory killer (lmkd) -->
+    <string name="ac_force_proc_title">Always force kill ranks through /proc</string>
+    <string name="ac_force_proc_desc">The root helper writes each priority app\'s kill rank straight into /proc and checks it every second (every 250 ms right after an app switch), writing it again whenever the system took it back. lmkd is still told the same rank, because it kills from its own list. On by default.</string>
     <string name="ac_lmkd_title">Register priority apps with lmkd</string>
     <string name="ac_lmkd_desc">Android\'s low-memory killer (lmkd) keeps its own list and ignores a rank that is only written to /proc. A root helper sends it each priority app\'s rank and sends it again within a second when the system takes it back (right after you leave an app, too). Off: the old way, one /proc write per pass.</string>
     <string name="ac_lmkd_link_ok">Link to lmkd: working</string>
@@ -1492,4 +1494,102 @@
     <string name="hud_dim">Extra dimming</string>
     <string name="hud_dim_desc">Darkens the screen below the lowest system brightness.</string>
     <string name="hud_filter_note">This is an overlay, so screenshots and screen recordings may or may not include it, depending on the phone.</string>
+    <!-- v5.1.0 Game-mode extras -->
+    <string name="hud_extras_title">GAME-MODE EXTRAS</string>
+    <string name="hud_extras_intro">Runs automatically while a game from the Apps tab is in the foreground, and restores your previous settings on exit, screen off, or governor stop.</string>
+    <string name="hud_extras_notif_title">Notification suppression</string>
+    <string name="hud_extras_notif_off">Off</string>
+    <string name="hud_extras_notif_dnd">Do Not Disturb</string>
+    <string name="hud_extras_notif_heads_up">Block heads-up only</string>
+    <string name="hud_extras_notif_headsup_desc">Uses root to hide pop-up banners while keeping notifications in your shade, and restores the original setting on exit.</string>
+    <string name="hud_extras_dnd_granted">Notification policy access: Granted</string>
+    <string name="hud_extras_dnd_missing">Notification policy access: Not granted (required for Do Not Disturb)</string>
+    <string name="hud_extras_dnd_grant_btn">Grant DND access</string>
+    <string name="hud_extras_brightness_title">Brightness lock</string>
+    <string name="hud_extras_brightness_desc">Saves your current brightness and auto-brightness mode when a game starts, switches to manual mode, and restores them on exit.</string>
+    <string name="hud_extras_brightness_keep">Keep current brightness level</string>
+    <string name="hud_extras_brightness_keep_desc">Locks the brightness level active when the game starts instead of using the slider.</string>
+    <string name="hud_extras_brightness_level">Locked brightness</string>
+    <string name="hud_extras_brightness_level_desc">Target brightness level held while a configured game is in front.</string>
+    <string name="hud_extras_write_settings_granted">Modify system settings permission: Granted</string>
+    <string name="hud_extras_write_settings_missing">Modify system settings permission: Not granted (uses root fallback)</string>
+    <string name="hud_extras_write_settings_btn">Allow modify settings</string>
+    <string name="hud_extras_ram_clean_title">One-shot RAM clean on game start</string>
+    <string name="hud_extras_ram_clean_desc">Uses root once per game launch to stop cached background apps. Never touches the game, CoreGovernor, foreground app, music players, priority/favorite apps, or system processes.</string>
+    <string name="hud_extras_ram_drop_caches">Also drop kernel caches</string>
+    <string name="hud_extras_ram_drop_caches_desc">Runs sync and drop_caches once after clearing background apps.</string>
+    <string name="hud_extras_ram_cleaned_toast">RAM cleaned: freed %1$d MB</string>
+    <!-- v5.1.0 Phase 2: Overlay extras -->
+    <string name="overlay_ram">RAM</string>
+    <string name="overlay_bat">BAT</string>
+    <string name="overlay_ping">PING</string>
+    <string name="overlay_one_pct_low">1%%L %1$s</string>
+    <string name="tuning_overlay_ping">Show game server ping</string>
+    <string name="tuning_overlay_ping_desc">Shows round-trip latency and jitter to the active game server while a configured game is in the foreground.</string>
+    <string name="tuning_overlay_ram">Show RAM usage</string>
+    <string name="tuning_overlay_ram_desc">Displays used memory percentage (and used/total in Detailed view) from /proc/meminfo.</string>
+    <string name="tuning_overlay_battery">Show battery percentage</string>
+    <string name="tuning_overlay_battery_desc">Adds battery charge percentage with a charging indicator to the floating overlay.</string>
+    <string name="tuning_overlay_sparkline">Show FPS sparkline</string>
+    <string name="tuning_overlay_sparkline_desc">Draws a lightweight 60-sample FPS trend graph and 1% low marker.</string>
+    <!-- v5.1.0 Phase 3: Flagship Game HUD -->
+    <string name="hud_theme_label">In-game HUD theme</string>
+    <string name="hud_theme_desc">Flagship shows the tactical two-wing HUD with live CPU/GPU meters and sliders. Classic keeps the side drawer.</string>
+    <string name="hud_theme_flagship">Flagship</string>
+    <string name="hud_theme_classic">Classic</string>
+    <string name="hud_flagship_custom">Custom</string>
+    <string name="hud_flagship_mode_auto">Auto</string>
+    <string name="hud_flagship_mode_game">Game Only</string>
+    <string name="hud_flagship_mode_normal">Normal Only</string>
+    <string name="hud_flagship_pick_preset">Select preset</string>
+    <string name="hud_flagship_tweaks">Quick Tweaks</string>
+    <string name="hud_flagship_cd_home">Home</string>
+    <string name="hud_flagship_cd_edit">Edit HUD</string>
+    <string name="hud_flagship_cd_settings">Settings</string>
+    <string name="hud_flagship_cd_tweaks">Toggle quick tweaks</string>
+    <string name="hud_flagship_cd_collapse">Close HUD</string>
+    <string name="hud_tile_mode">Mode</string>
+    <string name="hud_tile_afterburn">Afterburn</string>
+    <string name="hud_tile_refresh">Refresh</string>
+    <string name="hud_tile_refresh_auto">Auto Hz</string>
+    <string name="hud_tile_notif_off">Alerts On</string>
+    <string name="hud_tile_notif_dnd">DND</string>
+    <string name="hud_tile_notif_headsup">No Pop-up</string>
+    <string name="hud_tile_bright_lock">Bright Lock</string>
+    <string name="hud_tile_clean_ram">Clean RAM</string>
+    <string name="hud_tile_ping">Ping HUD</string>
+    <string name="hud_tile_stats">Stats HUD</string>
+    <string name="hud_tile_crosshair">Crosshair</string>
+    <string name="hud_tile_filter">Filter</string>
+    <string name="hud_tile_colour">Colour</string>
+    <string name="hud_tile_touch">Touch Fix</string>
+    <!-- v5.3.1 heat zones, safety cutoff, thermal/power agreement -->
+    <string name="agree_header">HEAT ZONES, SAFETY CUTOFF &amp; AGREEMENT</string>
+    <string name="agree_zone_none">Cool</string>
+    <string name="agree_zone_cpu">CPU is the hot part</string>
+    <string name="agree_zone_gpu">GPU is the hot part</string>
+    <string name="agree_zone_system">Whole system is hot</string>
+    <string name="agree_live">%1$s  (CPU %2$d °C, GPU %3$d °C)</string>
+    <string name="agree_cutoff_holding">Safety cutoff is holding the hot part at the floor.</string>
+    <string name="agree_zone_aware">Judge CPU, GPU and system separately</string>
+    <string name="agree_zone_aware_desc">The hot part is cut hardest; the other one only gets a share of that cut. Off = one cut from the main temperature sensor only.</string>
+    <string name="agree_comp_start">CPU/GPU cut starts at</string>
+    <string name="agree_comp_start_desc">Die temperature where the per-part cut begins. It grows until it reaches the full reduction at the safety cutoff.</string>
+    <string name="agree_cpu_cutoff">CPU safety cutoff</string>
+    <string name="agree_gpu_cutoff">GPU safety cutoff</string>
+    <string name="agree_cutoff_desc">At or above this temperature the part is forced to the safety floor at once, and is released 5 °C below it. Works even if temperature throttling is off. Range 70-95 °C.</string>
+    <string name="agree_enable">Thermal and power agree</string>
+    <string name="agree_enable_desc">Both limits are combined: the stronger cut is the base and the weaker one still adds a share. Off = the lowest cap wins alone (old behaviour).</string>
+    <string name="agree_blend">Weaker limit adds</string>
+    <string name="agree_blend_desc">How much of the weaker limit\'s cut is added on top of the stronger one. At zero the lowest cap wins alone; at the top the two nearly add up.</string>
+    <!-- v5.3.2 budget-aware smooth limit -->
+    <string name="budget_header">SMOOTH LIMIT BUDGET</string>
+    <string name="budget_enable">Budget-aware smooth limit</string>
+    <string name="budget_enable_desc">The smooth limiter plans from the thermal and power limits together. Thermal keeps its frequency meaning, power keeps its watt budget, and both are heard. Energy left unused while the draw is under the limit is saved for a moment and spent on brief extra headroom. Needs Smooth power limit on. Off = the previous smooth behaviour.</string>
+    <string name="budget_over">Extra headroom from saved energy</string>
+    <string name="budget_over_desc">Most a part may run above its power budget while saved energy lasts. The save is about one second of unused budget and runs out as it is spent, so the average stays at the limit. 0 = never above the budget.</string>
+    <string name="power_split_enable">Power-aware CPU/GPU split</string>
+    <string name="power_split_enable_desc">Splits the power limit between CPU and GPU from the power model\'s own estimates at the current frequency and load, instead of a load-based guess. The estimates are scaled to the measured watts minus a rest-of-phone allowance (screen, radios; learned slowly), and the watt budget is shared in the same proportion so the parts together stay at your limit. A part the model does not know well yet keeps the old guess. Needs Component-aware power limit; the watt budget also needs the budget-aware smooth limit. Off = the previous behaviour.</string>
+    <string name="power_split_live">Now: CPU %1$.1f W · GPU %2$.1f W · rest of phone %3$.1f W</string>
+    <string name="power_split_waiting">The power limit is active, but the model is not confident enough yet for a real split. The load-based guess is used for now.</string>
 </resources>

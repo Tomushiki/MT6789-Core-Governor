@@ -385,7 +385,13 @@ object SysfsParsers {
             PowerUnitScale.UA_UV -> rawCurrent / 1000f
             PowerUnitScale.MA_MV -> rawCurrent.toFloat()
             PowerUnitScale.UA_MV -> rawCurrent / 1000f
-            PowerUnitScale.AUTO -> if (abs(rawCurrent) > 25_000L) rawCurrent / 1000f else rawCurrent.toFloat()
+            // v5.3.0: a voltage in microvolts means the kernel reports microamps too, even for a small current
+            // (a 20 mA draw is 20000 in microamps and used to be read as 20 A).
+            PowerUnitScale.AUTO -> when {
+                abs(rawVoltage) > 100_000L -> rawCurrent / 1000f
+                abs(rawCurrent) > 25_000L -> rawCurrent / 1000f
+                else -> rawCurrent.toFloat()
+            }
         }
 
         val absMa = abs(rawCurrentMa)
