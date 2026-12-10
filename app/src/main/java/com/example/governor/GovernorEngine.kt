@@ -37,6 +37,7 @@ import com.example.model.GpuOpp
 import com.example.model.EffectiveGameConfig
 import com.example.model.GovernorConfig
 import com.example.model.GovernorMode
+import com.example.model.ModeProfile
 import com.example.model.boostStrengthFor
 import com.example.model.GpuLiveState
 import com.example.model.HardwareSpec
@@ -585,6 +586,28 @@ class GovernorEngine(context: Context) {
     // Launch burst state
     private var lastForegroundPkg = ""
     private var burstEndTimeMs = 0L
+    // v5.5.5: launch-burst gates (battery level / temperature)
+    private var burstTempLatched = false
+    private var burstGateBlocked = false
+
+    /** v5.5.5: false while the user's battery or temperature gate vetoes launch bursts. Logs only on change. */
+    private fun launchBurstAllowed(mode: ModeProfile): Boolean {
+        val tel = _telemetry.value
+        val hottest = maxOf(tel.temperatureC, tel.cpuTempC, tel.gpuTempC, cachedBattTempC)
+        val r = LaunchBurstGate.evaluate(
+            mode = mode,
+            batteryPct = cachedBatteryPct,
+            charging = stableBatteryState.isPluggedOrCharging,
+            tempC = hottest,
+            tempLatched = burstTempLatched
+        )
+        burstTempLatched = r.tempLatched
+        if (r.allowed == burstGateBlocked) {
+            burstGateBlocked = !r.allowed
+            log(LogLevel.INFO, "Burst", if (r.allowed) "Launch burst re-enabled." else "Launch burst disabled: ${r.reason}")
+        }
+        return r.allowed
+    }
 
     // Thermal throttle state
     private var latchedPeakTempC = 0f
@@ -1606,7 +1629,9 @@ class GovernorEngine(context: Context) {
             when (reason) {
                 SleepWakeReason.SCREEN_ON -> {
                     val cfg = _config.value
-                    if (cfg.normalMode.launchBurstEnabled && cfg.normalMode.launchBurstDurationMs > 0L) {
+                    if (cfg.normalMode.launchBurstEnabled && cfg.normalMode.launchBurstDurationMs > 0L &&
+                        launchBurstAllowed(cfg.normalMode)
+                    ) {
                         burstEndTimeMs = System.currentTimeMillis() + cfg.normalMode.launchBurstDurationMs
                     }
                     log(LogLevel.INFO, "ScreenOff", "Screen on: control resumed.")
@@ -1883,7 +1908,9 @@ class GovernorEngine(context: Context) {
         prevCpuTicks = currTicks
 
         // 3. Launch burst (Normal mode only)
-        if (activeMode == GovernorMode.NORMAL && modeProfile.launchBurstEnabled && modeProfile.launchBurstDurationMs > 0L) {
+        if (activeMode == GovernorMode.NORMAL && modeProfile.launchBurstEnabled && modeProfile.launchBurstDurationMs > 0L &&
+            launchBurstAllowed(modeProfile)
+        ) {
             val spikeDetected = maxLoadSpike >= modeProfile.launchSpikeThresholdPct
             if (appChanged || spikeDetected) {
                 val reason = if (appChanged) "app switch ($fgPkg)" else "load spike (+${maxLoadSpike.toInt()}%)"

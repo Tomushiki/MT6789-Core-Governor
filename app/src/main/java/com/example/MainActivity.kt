@@ -802,6 +802,7 @@ fun CoreGovernorRootScreen(
                 onUpdateClusterRange = vm::updateClusterRange,
                 onUpdateGpuRange = vm::updateGpuRange,
                 onUpdateModeScalingParams = vm::updateModeScalingParams,
+                onUpdateLaunchBurstGate = vm::updateLaunchBurstGate,
                 onSelectTempSensor = vm::selectTempSensor,
                 onUpdateTempThrottle = vm::updateTempThrottle,
                 onUpdateThermalAgreement = vm::updateThermalAgreement,

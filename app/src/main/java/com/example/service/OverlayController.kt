@@ -1031,6 +1031,7 @@ class OverlayController(
         private val greenColor = 0xFF4ADE80.toInt()
         private val orangeColor = 0xFFFB923C.toInt()
         private val redColor = 0xFFEF4444.toInt()
+        private val amberColor = 0xFFFACC15.toInt()
         private val blueColor = 0xFF60A5FA.toInt()
         private val textPrimaryColor = 0xFFF3F4F6.toInt()
         private val textSecondaryColor = 0xFF9CA3AF.toInt()
@@ -1789,7 +1790,7 @@ class OverlayController(
                 label = "CPU",
                 subText = "${data.cpuFreqMhz}MHz",
                 sub2Text = cpuSub2,
-                sub2Color = tempValueColor(data.cpuTempC)
+                sub2Color = tempValueColor(data.cpuTempC, chip = true)
             )
             drawRingCell(
                 index = 1,
@@ -1799,11 +1800,11 @@ class OverlayController(
                 label = "GPU",
                 subText = FlagshipHudMath.formatFreqMhzText(data.gpuFreqMhz),
                 sub2Text = gpuSub2,
-                sub2Color = tempValueColor(data.gpuTempC)
+                sub2Color = tempValueColor(data.gpuTempC, chip = true)
             )
             drawRingCell(
                 index = 2,
-                fraction = (data.tempC - 30f) / 50f,
+                fraction = tempRingFraction(data.tempC),
                 ringColor = tempColor(data.tempC),
                 centerText = "${data.tempDeg}°",
                 label = strings.tempLabel,
@@ -1999,7 +2000,7 @@ class OverlayController(
             )
             drawStackedRing(
                 slot = 2,
-                fraction = (data.tempC - 30f) / 50f,
+                fraction = tempRingFraction(data.tempC),
                 ringColor = tempColor(data.tempC),
                 centerText = "${data.tempDeg}°",
                 subText = "${strings.tempLabel} \u00b0C"
@@ -2046,10 +2047,10 @@ class OverlayController(
 
             if (data.showCpuGpuTemps) {
                 val cpuT = if (data.cpuTempDeg >= 0) "${data.cpuTempDeg}°" else "--"
-                drawLabelValueRow("CPU  ", cpuT, tempValueColor(data.cpuTempC))
+                drawLabelValueRow("CPU  ", cpuT, tempValueColor(data.cpuTempC, chip = true))
                 val gpuLbl = if (data.gpuTempIsSocFallback) "${strings.socLabel}  " else "GPU  "
                 val gpuT = if (data.gpuTempDeg >= 0) "${data.gpuTempDeg}°" else "--"
-                drawLabelValueRow(gpuLbl, gpuT, tempValueColor(data.gpuTempC))
+                drawLabelValueRow(gpuLbl, gpuT, tempValueColor(data.gpuTempC, chip = true))
             }
 
             val fpsStr = if (data.fps < 0f) "--" else String.format(Locale.US, "%.1f", data.fps)
@@ -2178,14 +2179,29 @@ class OverlayController(
             else -> redColor
         }
 
+        /**
+         * v5.5.5: battery / system temperature, judged the way a hand feels it: 38-40 C is already warm,
+         * 41-42 C is getting hot, 43 C and up is very hot. (CPU/GPU chip sensors use [chipTempColor].)
+         */
         private fun tempColor(tempC: Float): Int = when {
+            tempC < 38f -> greenColor
+            tempC < 41f -> amberColor
+            tempC < 43f -> orangeColor
+            else -> redColor
+        }
+
+        private fun chipTempColor(tempC: Float): Int = when {
             tempC < 50f -> greenColor
             tempC <= 70f -> orangeColor
             else -> redColor
         }
 
-        private fun tempValueColor(tempC: Float): Int =
-            if (tempC < 0f || !tempC.isFinite()) textSecondaryColor else tempColor(tempC)
+        /** v5.5.5: ring fill for battery/system temp. Full at 45 C so 39 C reads as mostly used, not as plenty of headroom. */
+        private fun tempRingFraction(tempC: Float): Float = ((tempC - 30f) / 15f).coerceIn(0f, 1f)
+
+        private fun tempValueColor(tempC: Float, chip: Boolean = false): Int =
+            if (tempC < 0f || !tempC.isFinite()) textSecondaryColor
+            else if (chip) chipTempColor(tempC) else tempColor(tempC)
 
         private fun formatSignedWatts(watts: Float): String {
             val rounded = (watts * 100f).roundToInt() / 100f

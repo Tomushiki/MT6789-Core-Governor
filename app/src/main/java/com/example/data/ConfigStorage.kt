@@ -808,6 +808,10 @@ class ConfigStorage(private val context: Context) {
             put("launchBurstEnabled", m.launchBurstEnabled)
             put("launchBurstDurationMs", m.launchBurstDurationMs)
             put("launchSpikeThresholdPct", m.launchSpikeThresholdPct.toDouble())
+            put("launchBurstBatteryGateEnabled", m.launchBurstBatteryGateEnabled)
+            put("launchBurstMinBatteryPct", m.launchBurstMinBatteryPct)
+            put("launchBurstTempGateEnabled", m.launchBurstTempGateEnabled)
+            put("launchBurstMaxTempC", m.launchBurstMaxTempC.toDouble())
         }
     }
 
@@ -1322,7 +1326,11 @@ class ConfigStorage(private val context: Context) {
             gpuRampDownSpeed = obj.optDouble("gpuRampDownSpeed", fallback.gpuRampDownSpeed.toDouble()).toFloat(),
             launchBurstEnabled = obj.optBoolean("launchBurstEnabled", fallback.launchBurstEnabled),
             launchBurstDurationMs = obj.optLong("launchBurstDurationMs", fallback.launchBurstDurationMs),
-            launchSpikeThresholdPct = obj.optDouble("launchSpikeThresholdPct", fallback.launchSpikeThresholdPct.toDouble()).toFloat()
+            launchSpikeThresholdPct = obj.optDouble("launchSpikeThresholdPct", fallback.launchSpikeThresholdPct.toDouble()).toFloat(),
+            launchBurstBatteryGateEnabled = obj.optBoolean("launchBurstBatteryGateEnabled", fallback.launchBurstBatteryGateEnabled),
+            launchBurstMinBatteryPct = obj.optInt("launchBurstMinBatteryPct", fallback.launchBurstMinBatteryPct).coerceIn(1, 99),
+            launchBurstTempGateEnabled = obj.optBoolean("launchBurstTempGateEnabled", fallback.launchBurstTempGateEnabled),
+            launchBurstMaxTempC = obj.optDouble("launchBurstMaxTempC", fallback.launchBurstMaxTempC.toDouble()).toFloat().coerceIn(30f, 60f)
         )
     }
 

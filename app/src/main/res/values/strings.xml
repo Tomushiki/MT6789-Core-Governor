@@ -542,6 +542,14 @@
     <string name="tuning_launch_burst_desc">Briefly boosts to top allowed clock on app switch or sudden load spike, then settles back.</string>
     <string name="tuning_launch_burst_dur">Launch Burst Duration</string>
     <string name="tuning_launch_burst_dur_desc">Length of the launch burst window (up to 2000 ms) before settling to normal scaling.</string>
+    <string name="tuning_burst_batt_gate">No burst on low battery</string>
+    <string name="tuning_burst_batt_gate_desc">Skips launch bursts while the battery is at or below the level you set (only while on battery; charging still bursts).</string>
+    <string name="tuning_burst_batt_level">Burst battery cut-off</string>
+    <string name="tuning_burst_batt_level_desc">Launch bursts are disabled at or below this battery percentage.</string>
+    <string name="tuning_burst_temp_gate">No burst when hot</string>
+    <string name="tuning_burst_temp_gate_desc">Skips launch bursts while the phone is at or above the temperature you set. Independent of the battery setting.</string>
+    <string name="tuning_burst_temp_level">Burst temperature cut-off</string>
+    <string name="tuning_burst_temp_level_desc">Launch bursts are disabled at or above this temperature and resume about 2\u00B0C below it.</string>
     <string name="tuning_launch_spike">Load Spike Burst Trigger</string>
     <string name="tuning_launch_spike_desc">Single-poll CPU load jump that triggers a burst even within the same app.</string>
     <string name="tuning_busiest_core">CPU Load = Busiest Core</string>

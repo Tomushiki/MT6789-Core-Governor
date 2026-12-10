@@ -40,6 +40,7 @@ In Auto, the app switches to Game mode when a selected app is in the foreground.
 - Poll Interval: how often the governor checks the hardware. Keep the default unless you have a reason.
 - Adaptive polling (on by default): when the phone is idle and calm for a couple of seconds, the governor checks the hardware a little less often (up to about 350 ms) to use less battery and CPU. It returns to your Poll Interval instantly when you touch the screen, open or switch apps, start a game, load rises, or throttling starts, so performance is not affected. Turn it off if you want the governor to always check at the Poll Interval. Touch detection needs Smart app profiles or Adaptive refresh rate to be on; without them, calm is judged by load alone.
 - Normal Mode Launch Burst: a short boost when you open an app or when load suddenly spikes, so apps open quickly.
+  - Launch burst gates (v5.5.5): two independent switches right under the burst settings. "No burst on low battery" skips bursts at or below a battery % you choose (only while on battery). "No burst when hot" skips bursts at or above a temperature you choose (resumes about 2 C lower). Both are off by default.
 
 ## 5. Protecting your phone
 

@@ -555,6 +555,26 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    /** v5.5.5: independent battery-level and temperature gates for the Normal-mode launch burst. */
+    fun updateLaunchBurstGate(
+        batteryGateEnabled: Boolean? = null,
+        minBatteryPct: Int? = null,
+        tempGateEnabled: Boolean? = null,
+        maxTempC: Float? = null
+    ) {
+        engine.updateConfig { cfg ->
+            val m = cfg.normalMode
+            cfg.copy(
+                normalMode = m.copy(
+                    launchBurstBatteryGateEnabled = batteryGateEnabled ?: m.launchBurstBatteryGateEnabled,
+                    launchBurstMinBatteryPct = (minBatteryPct ?: m.launchBurstMinBatteryPct).coerceIn(1, 99),
+                    launchBurstTempGateEnabled = tempGateEnabled ?: m.launchBurstTempGateEnabled,
+                    launchBurstMaxTempC = (maxTempC ?: m.launchBurstMaxTempC).coerceIn(30f, 60f)
+                )
+            )
+        }
+    }
+
     /** v5.3.2: budget-aware smooth limiter (energy bank). */
     fun updateBudgetSmooth(budgetAware: Boolean? = null, maxOverPct: Float? = null, powerAwareSplit: Boolean? = null) {
         engine.updateConfig { cfg ->

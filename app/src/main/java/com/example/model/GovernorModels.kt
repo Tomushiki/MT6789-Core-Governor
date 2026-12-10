@@ -202,7 +202,13 @@ data class ModeProfile(
     val gpuRampDownSpeed: Float = 0.14f,
     val launchBurstEnabled: Boolean = true,
     val launchBurstDurationMs: Long = 1500L,
-    val launchSpikeThresholdPct: Float = 38f
+    val launchSpikeThresholdPct: Float = 38f,
+    /** v5.5.5: skip launch bursts while the battery is at or below [launchBurstMinBatteryPct] (discharging only). */
+    val launchBurstBatteryGateEnabled: Boolean = false,
+    val launchBurstMinBatteryPct: Int = 20,
+    /** v5.5.5: skip launch bursts while the phone is at or above [launchBurstMaxTempC]. Independent of the battery gate. */
+    val launchBurstTempGateEnabled: Boolean = false,
+    val launchBurstMaxTempC: Float = 42f
 )
 
 data class TempThrottleConfig(

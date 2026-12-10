@@ -263,6 +263,12 @@ fun TuningScreen(
         launchBurstDurationMs: Long?,
         launchSpikeThresholdPct: Float?
     ) -> Unit,
+    onUpdateLaunchBurstGate: (
+        batteryGateEnabled: Boolean?,
+        minBatteryPct: Int?,
+        tempGateEnabled: Boolean?,
+        maxTempC: Float?
+    ) -> Unit,
     onSelectTempSensor: (String) -> Unit,
     onUpdateTempThrottle: (
         enabled: Boolean?,
@@ -768,6 +774,48 @@ fun TuningScreen(
                                 },
                                 testTag = "launch_spike_slider"
                             )
+
+                            // v5.5.5: two independent "do not burst when..." gates, kept with the burst setup.
+                            Spacer(modifier = Modifier.height(12.dp))
+                            SettingSwitchRow(
+                                title = stringResource(R.string.tuning_burst_batt_gate),
+                                explanation = stringResource(R.string.tuning_burst_batt_gate_desc),
+                                checked = config.normalMode.launchBurstBatteryGateEnabled,
+                                onCheckedChange = { onUpdateLaunchBurstGate(it, null, null, null) },
+                                testTag = "launch_burst_batt_gate_switch"
+                            )
+                            if (config.normalMode.launchBurstBatteryGateEnabled) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SettingSliderRow(
+                                    title = stringResource(R.string.tuning_burst_batt_level),
+                                    valueText = "${config.normalMode.launchBurstMinBatteryPct}%",
+                                    explanation = stringResource(R.string.tuning_burst_batt_level_desc),
+                                    value = config.normalMode.launchBurstMinBatteryPct.toFloat(),
+                                    valueRange = 5f..80f,
+                                    onValueChange = { onUpdateLaunchBurstGate(null, it.roundToInt(), null, null) },
+                                    testTag = "launch_burst_batt_level_slider"
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            SettingSwitchRow(
+                                title = stringResource(R.string.tuning_burst_temp_gate),
+                                explanation = stringResource(R.string.tuning_burst_temp_gate_desc),
+                                checked = config.normalMode.launchBurstTempGateEnabled,
+                                onCheckedChange = { onUpdateLaunchBurstGate(null, null, it, null) },
+                                testTag = "launch_burst_temp_gate_switch"
+                            )
+                            if (config.normalMode.launchBurstTempGateEnabled) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SettingSliderRow(
+                                    title = stringResource(R.string.tuning_burst_temp_level),
+                                    valueText = "${config.normalMode.launchBurstMaxTempC.roundToInt()}\u00B0C",
+                                    explanation = stringResource(R.string.tuning_burst_temp_level_desc),
+                                    value = config.normalMode.launchBurstMaxTempC,
+                                    valueRange = 30f..60f,
+                                    onValueChange = { onUpdateLaunchBurstGate(null, null, null, it.roundToInt().toFloat()) },
+                                    testTag = "launch_burst_temp_level_slider"
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
