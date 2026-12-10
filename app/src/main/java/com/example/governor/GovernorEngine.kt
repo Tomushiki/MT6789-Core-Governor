@@ -3344,15 +3344,22 @@ class GovernorEngine(context: Context) {
         // 8. Push telemetry & history sample
         val pollDuration = System.currentTimeMillis() - nowMs
         _telemetry.update { prev ->
-            val nextHistory = (prev.history + TelemetrySample(
-                timestampMs = nowMs,
-                tempC = tempC,
-                watts = avgWatts,
-                avgCpuLoadPct = smoothedTotalCpuLoad,
-                gpuLoadPct = gpuLiveState.loadPct,
-                effectiveCpuCapPct = effectiveCpuCapPct,
-                effectiveGpuCapPct = effectiveGpuCapPct
-            )).takeLast(90)
+            // v5.5.6: one copy per tick instead of two (same result as (history + sample).takeLast(90)).
+            val prevHist = prev.history
+            val nextHistory = ArrayList<TelemetrySample>(minOf(prevHist.size, 89) + 1).also { out ->
+                out.addAll(if (prevHist.size >= 90) prevHist.subList(prevHist.size - 89, prevHist.size) else prevHist)
+                out.add(
+                    TelemetrySample(
+                        timestampMs = nowMs,
+                        tempC = tempC,
+                        watts = avgWatts,
+                        avgCpuLoadPct = smoothedTotalCpuLoad,
+                        gpuLoadPct = gpuLiveState.loadPct,
+                        effectiveCpuCapPct = effectiveCpuCapPct,
+                        effectiveGpuCapPct = effectiveGpuCapPct
+                    )
+                )
+            }
 
             prev.copy(
                 isRunning = true,
@@ -4296,7 +4303,13 @@ class GovernorEngine(context: Context) {
             tag = tag,
             message = message
         )
-        _logs.update { curr -> (listOf(entry) + curr).take(400) }
+        // v5.5.6: one copy instead of two (same result as (listOf(entry) + curr).take(400)).
+        _logs.update { curr ->
+            ArrayList<LogEntry>(minOf(curr.size, 399) + 1).also { out ->
+                out.add(entry)
+                out.addAll(if (curr.size > 399) curr.subList(0, 399) else curr)
+            }
+        }
     }
 
     private fun resetLoopState() {

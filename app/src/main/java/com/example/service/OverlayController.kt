@@ -2039,7 +2039,7 @@ class OverlayController(
 
                 for (core in cluster.cores) {
                     val coreY = rowBaseline()
-                    val pctCol = String.format(Locale.US, "%3d%%", core.loadPct)
+                    val pctCol = "${core.loadPct}".padStart(3) + "%"
                     detailedTextPaint.color = grayColor
                     canvas.drawText("$pctCol  ${core.effMhz}M", rightLeft, coreY, detailedTextPaint)
                 }
