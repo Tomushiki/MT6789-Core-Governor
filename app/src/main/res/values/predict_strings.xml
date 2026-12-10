@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">Early heat prediction</string>
+    <string name="predict_desc">Eases CPU and GPU off a little (up to 12%) when the temperature is climbing fast towards the limit.</string>
+    <string name="predict_lead">Look ahead</string>
+    <string name="predict_lead_desc">How early to react before the limit would be reached.</string>
+    <string name="history_header">SCORE HISTORY</string>
+    <string name="history_empty">The first point appears after 30 minutes of use on battery.</string>
+    <string name="history_latest">Latest: %1$d (%2$s)</string>
+    <string name="history_note">One point per 30 minutes of use. Marked lines show where throttle settings changed. Standby is not included here.</string>
+</resources>

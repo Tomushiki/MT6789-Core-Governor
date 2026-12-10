@@ -107,9 +107,11 @@ import com.example.ui.GameHudScreen
 import com.example.ui.LogOpsScreen
 import com.example.ui.MonitorHomeScreen
 import com.example.ui.PresetsScreen
+import com.example.ui.AppsControlScreen
 import com.example.ui.MemoryScreen
 import com.example.ui.MonitorScreen
 import com.example.ui.OppTableScreen
+import com.example.ui.ProcessMonitorScreen
 import com.example.ui.SystemScreen
 import com.example.ui.PerformanceScreen
 import com.example.ui.SessionComparisonScreen
@@ -125,13 +127,11 @@ enum class NavTab(
     val unselectedIcon: ImageVector
 ) {
     MONITOR(R.string.nav_monitor, Icons.Filled.Speed, Icons.Outlined.Speed),
-    METRICS(R.string.nav_metrics, Icons.Filled.Insights, Icons.Outlined.Insights),
     ENERGY(R.string.nav_energy, Icons.Filled.Bolt, Icons.Outlined.Bolt),
     TUNING(R.string.nav_tuning, Icons.Filled.Tune, Icons.Outlined.Tune),
     MEMORY(R.string.nav_memory, Icons.Filled.Storage, Icons.Outlined.Storage),
     SYSTEM(R.string.nav_system, Icons.Filled.Memory, Icons.Outlined.Memory),
     APPS(R.string.nav_apps, Icons.Filled.Apps, Icons.Outlined.Apps),
-    CONTROL(R.string.nav_control, Icons.Filled.AcUnit, Icons.Outlined.AcUnit),
     LOG(R.string.nav_log, Icons.Filled.ListAlt, Icons.Outlined.ListAlt)
 }
 
@@ -231,19 +231,38 @@ fun CoreGovernorRootScreen(
     var currentTab by rememberSaveable { mutableStateOf(NavTab.MONITOR) }
     var monitorRequestedPage by rememberSaveable { mutableStateOf<Int?>(null) }
     var monitorRequestedNonce by rememberSaveable { mutableStateOf(0) }
+    var monitorPage by rememberSaveable { mutableStateOf(0) }
+    var appsRequestedPage by rememberSaveable { mutableStateOf<Int?>(null) }
+    var appsRequestedNonce by rememberSaveable { mutableStateOf(0) }
     var autoTunePkg by rememberSaveable { mutableStateOf<String?>(null) }
     var detailSessionFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var compareSessionFiles by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(navRequest?.nonce) {
         val req = navRequest ?: return@LaunchedEffect
-        val targetTab = NavTab.entries.firstOrNull { it.name == req.tabName } ?: return@LaunchedEffect
+        // v5.4.5: Metrics now lives on the Monitor tab (page 3) and Control on the Apps tab (page 1).
+        val legacyMetrics = req.tabName == "METRICS"
+        val legacyControl = req.tabName == "CONTROL"
+        val targetTab = when {
+            legacyMetrics -> NavTab.MONITOR
+            legacyControl -> NavTab.APPS
+            else -> NavTab.entries.firstOrNull { it.name == req.tabName }
+        } ?: return@LaunchedEffect
         autoTunePkg = null
         detailSessionFileName = null
         compareSessionFiles = emptyList()
         currentTab = targetTab
-        if (targetTab == NavTab.MONITOR && req.monitorPage != null) {
-            monitorRequestedPage = req.monitorPage
+        val page = when {
+            legacyMetrics -> 3
+            targetTab == NavTab.MONITOR -> req.monitorPage
+            else -> null
+        }
+        if (page != null) {
+            monitorRequestedPage = page
             monitorRequestedNonce += 1
+        }
+        if (legacyControl) {
+            appsRequestedPage = 1
+            appsRequestedNonce += 1
         }
     }
     var detailCsvTarget by remember { mutableStateOf<SessionInfo?>(null) }
@@ -286,8 +305,8 @@ fun CoreGovernorRootScreen(
         vm.setSystemTabVisible(currentTab == NavTab.SYSTEM)
         if (currentTab == NavTab.MEMORY) vm.refreshMemory()
     }
-    LaunchedEffect(currentTab, appStarted) {
-        vm.setMetricsTabVisible(appStarted && currentTab == NavTab.METRICS)
+    LaunchedEffect(currentTab, appStarted, monitorPage) {
+        vm.setMetricsTabVisible(appStarted && currentTab == NavTab.MONITOR && monitorPage == 3)
     }
 
     // Android 13+ notification permission for Foreground Service status notification
@@ -606,12 +625,7 @@ fun CoreGovernorRootScreen(
                             modifier = Modifier
                         )
                     },
-                    requestedPage = monitorRequestedPage,
-                    requestedPageNonce = monitorRequestedNonce,
-                    modifier = Modifier
-                )
-            }
-            NavTab.METRICS -> {
+                    metricsContent = {
                 val metricsLive by vm.metricsLive.collectAsStateWithLifecycle()
                 val appLabels = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
                 val detailInfo = remember(detailSessionFileName, metricsSessions, selectedSession) {
@@ -701,6 +715,12 @@ fun CoreGovernorRootScreen(
                         )
                     }
                 }
+                    },
+                    onPageChanged = { monitorPage = it },
+                    requestedPage = monitorRequestedPage,
+                    requestedPageNonce = monitorRequestedNonce,
+                    modifier = Modifier
+                )
             }
             NavTab.ENERGY -> {
                 val energySnapshot by vm.powerModelSnapshot.collectAsStateWithLifecycle()
@@ -785,6 +805,7 @@ fun CoreGovernorRootScreen(
                 onSelectTempSensor = vm::selectTempSensor,
                 onUpdateTempThrottle = vm::updateTempThrottle,
                 onUpdateThermalAgreement = vm::updateThermalAgreement,
+                onUpdateHeatPrediction = vm::updateHeatPrediction,
                 onUpdateBudgetSmooth = vm::updateBudgetSmooth,
                 onUpdatePowerThrottle = vm::updatePowerThrottle,
                 onSetSmoothPowerLimit = vm::setSmoothPowerLimit,
@@ -829,6 +850,8 @@ fun CoreGovernorRootScreen(
                 val memNote by vm.memNote.collectAsStateWithLifecycle()
                 val swapMode by vm.swapMode.collectAsStateWithLifecycle()
                 val bootApply by vm.bootApply.collectAsStateWithLifecycle()
+                val kswapdPrefs by vm.kswapdPrefs.collectAsStateWithLifecycle()
+                val artPrefs by vm.artPrefs.collectAsStateWithLifecycle()
                 MemoryScreen(
                     snapshot = memSnap,
                     busy = memBusy,
@@ -842,10 +865,27 @@ fun CoreGovernorRootScreen(
                     bootApply = bootApply,
                     onBootApply = vm::setBootApply,
                     onApplyPriority = vm::applySwapPriority,
+                    kswapdPrefs = kswapdPrefs,
+                    onApplyKswapd = vm::applyKswapd,
+                    onResetKswapd = vm::resetKswapd,
+                    artPrefs = artPrefs,
+                    onApplyArt = vm::applyArt,
+                    onResetArt = vm::resetArt,
                     modifier = Modifier
                 )
             }
             NavTab.APPS -> {
+                // v5.5.1: the process monitor lives here now (Apps > Process monitor), not under the rating.
+                val procRows by vm.systemRows.collectAsStateWithLifecycle()
+                val sysError by vm.systemError.collectAsStateWithLifecycle()
+                val sysNote by vm.systemNote.collectAsStateWithLifecycle()
+                val threshold by vm.culpritThreshold.collectAsStateWithLifecycle()
+                val labels = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
+                AppsControlScreen(
+                    showSwitch = autoTunePkg == null,
+                    requestedPage = appsRequestedPage,
+                    requestedPageNonce = appsRequestedNonce,
+                    appsContent = {
                 val atPkg = autoTunePkg
                 if (atPkg != null) {
                     val label = installedApps.firstOrNull { it.packageName == atPkg }?.label ?: atPkg
@@ -870,13 +910,17 @@ fun CoreGovernorRootScreen(
                         onOpenSessionDetail = { s ->
                             vm.selectSession(s)
                             detailSessionFileName = s.fileName
-                            currentTab = NavTab.METRICS
+                            currentTab = NavTab.MONITOR
+                            monitorRequestedPage = 3
+                            monitorRequestedNonce += 1
                             autoTunePkg = null
                         },
                         onCompareTrialWithBaseline = { baseFn, trialFn ->
                             compareSessionFiles = listOf(baseFn, trialFn)
                             detailSessionFileName = null
-                            currentTab = NavTab.METRICS
+                            currentTab = NavTab.MONITOR
+                            monitorRequestedPage = 3
+                            monitorRequestedNonce += 1
                             autoTunePkg = null
                         },
                         onBack = { autoTunePkg = null },
@@ -901,8 +945,9 @@ fun CoreGovernorRootScreen(
                         onOpenAutoTune = { autoTunePkg = it.packageName }
                     )
                 }
-            }
-            NavTab.CONTROL -> AppControlScreen(
+                    },
+                    controlContent = {
+                        AppControlScreen(
                 installedApps = installedApps,
                 isLoadingApps = isLoadingApps,
                 settings = appControlSettings,
@@ -912,23 +957,33 @@ fun CoreGovernorRootScreen(
                 onSetRule = vm::appControlSetRule,
                 modifier = Modifier
             )
+                    },
+                    processContent = {
+                        ProcessMonitorScreen(
+                            rows = procRows,
+                            error = sysError,
+                            note = sysNote,
+                            thresholdPct = threshold,
+                            appLabels = labels,
+                            onThreshold = vm::setCulpritThreshold,
+                            onKill = vm::killApp,
+                            onDismissNote = vm::dismissSystemNote,
+                            modifier = Modifier
+                        )
+                    },
+                    modifier = Modifier
+                )
+            }
             NavTab.SYSTEM -> {
                 val rating by vm.deviceRating.collectAsStateWithLifecycle()
-                val rows by vm.systemRows.collectAsStateWithLifecycle()
-                val sysError by vm.systemError.collectAsStateWithLifecycle()
-                val sysNote by vm.systemNote.collectAsStateWithLifecycle()
-                val threshold by vm.culpritThreshold.collectAsStateWithLifecycle()
-                val labels = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
+                val history by vm.ratingHistory.collectAsStateWithLifecycle()
+                val channel by vm.channelScores.collectAsStateWithLifecycle()
                 SystemScreen(
                     rating = rating,
-                    rows = rows,
-                    error = sysError,
-                    note = sysNote,
-                    thresholdPct = threshold,
-                    appLabels = labels,
-                    onThreshold = vm::setCulpritThreshold,
-                    onKill = vm::killApp,
-                    onDismissNote = vm::dismissSystemNote,
+                    history = history,
+                    channel = channel,
+                    onRefreshChannel = vm::refreshChannelScores,
+                    deviceInfo = vm::deviceInfo,
                     onResetRating = vm::resetRating,
                     modifier = Modifier
                 )

@@ -141,6 +141,39 @@ data class DdrSpec(
     val availableHz: List<Long>
 )
 
+/**
+ * v5.4.8: what the kernel actually exposes, probed once at discovery. Features that depend on one
+ * of these are gated on real presence instead of on a vendor-specific path list.
+ */
+data class DeviceCapabilities(
+    val kernelThermalEngine: Boolean = false,
+    val eas: Boolean = false,
+    val uclamp: Boolean = false,
+    val cgroupV2: Boolean = false,
+    val ged: Boolean = false,
+    val gpufreqV2: Boolean = false,
+    val kgsl: Boolean = false,
+    val ddrDevfreq: Boolean = false,
+    val coreCtl: Boolean = false,
+    val lmkdInCgroup: Boolean = false
+) {
+    fun summary(): String {
+        val on = buildList {
+            if (kernelThermalEngine) add("kernel thermal")
+            if (eas) add("EAS")
+            if (uclamp) add("uclamp")
+            if (cgroupV2) add("cgroup v2")
+            if (ged) add("GED")
+            if (gpufreqV2) add("gpufreqv2")
+            if (kgsl) add("KGSL")
+            if (ddrDevfreq) add("DDR devfreq")
+            if (coreCtl) add("cpuset")
+            if (lmkdInCgroup) add("lmkd")
+        }
+        return on.joinToString().ifBlank { "none" }
+    }
+}
+
 data class HardwareSpec(
     val discoveredAtMs: Long = 0L,
     val rootGranted: Boolean = false,
@@ -149,7 +182,8 @@ data class HardwareSpec(
     val thermalSensors: List<ThermalSensorSpec> = emptyList(),
     val batteryPower: BatteryPowerSpec = BatteryPowerSpec(),
     val discoveryNotes: List<String> = emptyList(),
-    val ddr: DdrSpec? = null
+    val ddr: DdrSpec? = null,
+    val capabilities: DeviceCapabilities = DeviceCapabilities()
 )
 
 data class FreqRange(
@@ -193,7 +227,11 @@ data class TempThrottleConfig(
     /** v5.3.1: let thermal and power throttle agree on one combined cut instead of the stricter one winning alone. */
     val agreementEnabled: Boolean = true,
     /** v5.3.1: share of the weaker cut that is added on top of the stronger one (0 = old behaviour, lowest cap wins). */
-    val agreementBlend: Float = 0.4f
+    val agreementBlend: Float = 0.4f,
+    /** Ease off slightly when the temperature is heading into the limit. */
+    val predictEnabled: Boolean = true,
+    /** How many seconds ahead the prediction looks (20..120). */
+    val predictLeadS: Float = 60f
 )
 
 /** v5.3.1: which part of the phone is the hot one. */

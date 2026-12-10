@@ -1303,6 +1303,7 @@
 
     <!-- v4.6.0 App Control tab -->
     <string name="nav_control">Control</string>
+    <string name="nav_process">Process monitor</string>
     <string name="ac_master_title">Control background apps</string>
     <string name="ac_master_desc">Choose what may stay in the background, how often it may wake up, what is frozen, and which apps are never killed.</string>
     <string name="ac_needs_root">Root access is needed and was not granted.</string>
@@ -1592,4 +1593,20 @@
     <string name="power_split_enable_desc">Splits the power limit between CPU and GPU from the power model\'s own estimates at the current frequency and load, instead of a load-based guess. The estimates are scaled to the measured watts minus a rest-of-phone allowance (screen, radios; learned slowly), and the watt budget is shared in the same proportion so the parts together stay at your limit. A part the model does not know well yet keeps the old guess. Needs Component-aware power limit; the watt budget also needs the budget-aware smooth limit. Off = the previous behaviour.</string>
     <string name="power_split_live">Now: CPU %1$.1f W · GPU %2$.1f W · rest of phone %3$.1f W</string>
     <string name="power_split_waiting">The power limit is active, but the model is not confident enough yet for a real split. The load-based guess is used for now.</string>
+    <string name="scores_header">Community leaderboard</string>
+    <string name="scores_loading">Reading t.me/coregovernorscores…</string>
+    <string name="scores_failed">Could not read the score channel: %1$s</string>
+    <string name="scores_empty">No #cgscore posts in the channel yet.</string>
+    <string name="scores_rank">You rank #%1$d of %2$d</string>
+    <string name="scores_my_uploads">Your uploads (newest first): %1$s</string>
+    <string name="scores_summary">Your score %1$d · top %2$d · median %3$d</string>
+    <string name="scores_same_soc">%1$s average: %2$d</string>
+    <string name="scores_need_rating">Collect a rating first to see where you rank.</string>
+    <string name="scores_show_all">Show all %1$d</string>
+    <string name="scores_show_less">Show top 10 (of %1$d)</string>
+    <string name="scores_submit">Send in Telegram</string>
+    <string name="scores_refresh">Refresh</string>
+    <string name="scores_open">Channel</string>
+    <string name="scores_copied">Score post copied - paste it in the chat</string>
+    <string name="scores_note">\"Send in Telegram\" copies your score post and opens the score channel. Paste it in the chat there to have it listed.</string>
 </resources>

@@ -28,6 +28,8 @@ import androidx.lifecycle.viewModelScope
 import android.content.Context
 import com.example.governor.CulpritTracker
 import com.example.governor.MemSnapshot
+import com.example.governor.ArtPrefs
+import com.example.governor.KswapdPrefs
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
 import com.example.service.MemoryStore
@@ -1129,7 +1131,39 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         RatingModel.compute(agg, standby)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RatingModel.compute(RatingAgg(), null))
 
-    fun resetRating() = engine.rating.reset()
+    fun resetRating() = engine.resetRatingData()
+
+    val ratingHistory = engine.ratingHistory.points
+
+    fun updateHeatPrediction(enabled: Boolean? = null, leadS: Float? = null) {
+        engine.updateConfig { cfg ->
+            val t = cfg.tempThrottle
+            cfg.copy(tempThrottle = t.copy(
+                predictEnabled = enabled ?: t.predictEnabled,
+                predictLeadS = (leadS ?: t.predictLeadS).coerceIn(20f, 120f)
+            ))
+        }
+    }
+
+    // ---- Channel leaderboard (t.me/coregovernorscores, read-only) ----
+
+    private val _channel = MutableStateFlow<com.example.governor.ChannelState>(com.example.governor.ChannelState.Idle)
+    val channelScores: StateFlow<com.example.governor.ChannelState> = _channel.asStateFlow()
+
+    fun refreshChannelScores() {
+        if (_channel.value is com.example.governor.ChannelState.Loading) return
+        _channel.value = com.example.governor.ChannelState.Loading
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val r = com.example.governor.ChannelScores.fetch()
+            _channel.value = r
+            if (r is com.example.governor.ChannelState.Failed) {
+                engine.log(LogLevel.WARN, "Scores", "Could not read the score channel: ${r.reason}")
+            }
+        }
+    }
+
+    fun deviceInfo(): com.example.governor.ChannelScores.DeviceInfo =
+        com.example.governor.ChannelScores.deviceInfo(getApplication(), hardwareSpec.value)
 
     // ---- System tab: process monitor ----
 
@@ -1234,6 +1268,12 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     fun setBootApply(v: Boolean) { MemoryStore.setApplyOnBoot(getApplication(), v); _bootApply.value = v }
     val swapMode: StateFlow<SwapPriorityMode> = _swapMode.asStateFlow()
 
+    private val _kswapdPrefs = MutableStateFlow(MemoryStore.kswapd(application))
+    val kswapdPrefs: StateFlow<KswapdPrefs> = _kswapdPrefs.asStateFlow()
+
+    private val _artPrefs = MutableStateFlow(MemoryStore.art(application))
+    val artPrefs: StateFlow<ArtPrefs> = _artPrefs.asStateFlow()
+
     fun dismissMemNote() { _memNote.value = null }
 
     fun refreshMemory() {
@@ -1252,7 +1292,7 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         ShellResult(-1, "", t.message ?: "su failed")
     }
 
-    private fun applyMemory(label: String, script: String?, onOk: () -> Unit = {}) {
+    private fun applyMemory(label: String, script: String?, okCodes: Set<Int> = setOf(0), onOk: () -> Unit = {}) {
         if (_memBusy.value) return
         if (script == null) {
             _memNote.value = lctx().getString(R.string.mem_note_bad_input, label)
@@ -1261,7 +1301,7 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         _memBusy.value = true
         viewModelScope.launch(Dispatchers.IO) {
             val r = runOneShotRoot(script)
-            val ok = r.exitCode == 0
+            val ok = r.exitCode in okCodes
             if (ok) onOk()
             _memNote.value = if (ok) {
                 lctx().getString(R.string.mem_note_applied, label)
@@ -1290,6 +1330,43 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
             MemoryStore.saveMode(getApplication(), mode)
         }
     }
+    /** v5.4.0: pin kswapd (and optionally kcompactd) to the cores in [mask]; saved so it can be kept/re-applied. */
+    fun applyKswapd(mask: Int, kcompactd: Boolean, keep: Boolean, relief: Int) =
+        applyMemory("kswapd cores", MemoryTuning.kswapdScript(mask, kcompactd)) {
+            val v = KswapdPrefs(mask, kcompactd, keep, relief)
+            MemoryStore.saveKswapd(getApplication(), v)
+            _kswapdPrefs.value = v
+        }
+
+    /** v5.4.3: keep ART compile processes (dex2oat) on the cores in [mask]; also moves any compile running now. */
+    fun applyArt(mask: Int, keep: Boolean) =
+        applyMemory("ART compile cores", MemoryTuning.artPinScript(mask), okCodes = setOf(0, MemoryTuning.ART_FOUND_EXIT)) {
+            val v = ArtPrefs(mask, keep)
+            MemoryStore.saveArt(getApplication(), v)
+            _artPrefs.value = v
+        }
+
+    /** Forgets the saved choice and lets any running compile use every core again. */
+    fun resetArt() {
+        val ids = _memSnapshot.value?.cpus?.map { it.id }.orEmpty().ifEmpty { (0..7).toList() }
+        applyMemory("ART compile cores", MemoryTuning.artPinScript(MemoryTuning.maskOf(ids)), okCodes = setOf(0, MemoryTuning.ART_FOUND_EXIT)) {
+            val v = ArtPrefs(null, _artPrefs.value.keep)
+            MemoryStore.saveArt(getApplication(), v)
+            _artPrefs.value = v
+        }
+    }
+
+    /** Lets kswapd and kcompactd run on every core again and forgets the saved pin. */
+    fun resetKswapd() {
+        val ids = _memSnapshot.value?.cpus?.map { it.id }.orEmpty().ifEmpty { (0..7).toList() }
+        val all = MemoryTuning.maskOf(ids)
+        applyMemory("kswapd cores", MemoryTuning.kswapdScript(all, true)) {
+            val v = KswapdPrefs(null, _kswapdPrefs.value.kcompactd, _kswapdPrefs.value.keep, _kswapdPrefs.value.relief)
+            MemoryStore.saveKswapd(getApplication(), v)
+            _kswapdPrefs.value = v
+        }
+    }
+
     fun applyVm(swappiness: Int, vfs: Int, minFreeKb: Int, dirty: Int, dirtyBg: Int) =
         applyMemory("VM tunables", MemoryTuning.vmScript(swappiness, vfs, minFreeKb, dirty, dirtyBg)) {
             MemoryStore.saveVm(getApplication(), intArrayOf(swappiness, vfs, minFreeKb, dirty, dirtyBg))

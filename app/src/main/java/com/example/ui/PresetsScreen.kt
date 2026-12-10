@@ -67,22 +67,29 @@ import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.MonoMetricStyle
 import kotlin.math.roundToInt
 
-/** Home tab: a three-way switch on top (same style as Log / OPPs), only the chosen page fills the screen. */
+/**
+ * Home tab (v5.4.5: Monitor + Metrics fused, same idea as Log + OPPs): a switch on top, only the chosen page fills the
+ * screen. Page ids stay 0 = Live, 1 = Presets, 2 = HUD, 3 = Metrics (deep links use them); the chips show
+ * Live, Metrics, Presets, HUD.
+ */
 @Composable
 fun MonitorHomeScreen(
     liveContent: @Composable () -> Unit,
     presetsContent: @Composable () -> Unit,
     hudContent: @Composable () -> Unit,
+    metricsContent: @Composable () -> Unit,
+    onPageChanged: (Int) -> Unit = {},
     requestedPage: Int? = null,
     requestedPageNonce: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var page by rememberSaveable { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(requestedPage, requestedPageNonce) {
-        if (requestedPage != null && requestedPage in 0..2 && requestedPageNonce > 0) {
+        if (requestedPage != null && requestedPage in 0..3 && requestedPageNonce > 0) {
             page = requestedPage
         }
     }
+    androidx.compose.runtime.LaunchedEffect(page) { onPageChanged(page) }
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -91,19 +98,25 @@ fun MonitorHomeScreen(
             FilterChip(
                 selected = page == 0,
                 onClick = { page = 0 },
-                label = { Text(stringResource(R.string.home_sub_live)) },
+                label = { Text(stringResource(R.string.home_sub_live), maxLines = 1) },
                 modifier = Modifier.weight(1f).testTag("home_sub_live")
+            )
+            FilterChip(
+                selected = page == 3,
+                onClick = { page = 3 },
+                label = { Text(stringResource(R.string.nav_metrics), maxLines = 1) },
+                modifier = Modifier.weight(1f).testTag("home_sub_metrics")
             )
             FilterChip(
                 selected = page == 1,
                 onClick = { page = 1 },
-                label = { Text(stringResource(R.string.home_sub_presets)) },
+                label = { Text(stringResource(R.string.home_sub_presets), maxLines = 1) },
                 modifier = Modifier.weight(1f).testTag("home_sub_presets")
             )
             FilterChip(
                 selected = page == 2,
                 onClick = { page = 2 },
-                label = { Text(stringResource(R.string.home_sub_hud)) },
+                label = { Text(stringResource(R.string.home_sub_hud), maxLines = 1) },
                 modifier = Modifier.weight(1f).testTag("home_sub_hud")
             )
         }
@@ -111,6 +124,7 @@ fun MonitorHomeScreen(
             when (page) {
                 1 -> presetsContent()
                 2 -> hudContent()
+                3 -> metricsContent()
                 else -> liveContent()
             }
         }

@@ -241,4 +241,32 @@ class SysfsParsersTest {
         assertEquals(42, SysfsParsers.parseCycleCount("42"))
         assertNull(SysfsParsers.parseCycleCount("-1"))
     }
+
+    @Test
+    fun capacityUnitsAreResolvedNotAssumed() {
+        // mAh, uAh and nAh gauges all resolve to the same phone-sized capacity.
+        assertEquals(5000, SysfsParsers.parseCapacityMah("5000"))
+        assertEquals(5000, SysfsParsers.parseCapacityMah("5000000"))
+        assertEquals(5000, SysfsParsers.parseCapacityMah("5000000000"))
+        // Nothing plausible in any unit.
+        assertNull(SysfsParsers.parseCapacityMah("123"))
+    }
+
+    @Test
+    fun concentratedClusterLoadStillUsesTheBusiestCore() {
+        // One pinned core at 100 % in a 4-core cluster: average 25, busiest 100.
+        assertEquals(100f, SysfsParsers.combineClusterLoad(25f, 100f, useBusiestCore = false), 0.01f)
+        // Balanced cluster: the average is kept when average mode is selected.
+        assertEquals(40f, SysfsParsers.combineClusterLoad(40f, 45f, useBusiestCore = false), 0.01f)
+        assertEquals(45f, SysfsParsers.combineClusterLoad(40f, 45f, useBusiestCore = true), 0.01f)
+    }
+
+    @Test
+    fun timeScaledAlphaCompoundsLikeRepeatedTicks() {
+        assertEquals(0.5f, GovernorMath.timeScaledAlpha(0.5f, 1f), 0.001f)
+        assertEquals(0.75f, GovernorMath.timeScaledAlpha(0.5f, 2f), 0.001f)
+        assertEquals(1f, GovernorMath.timeScaledAlpha(1f, 5f), 0.001f)
+        // One 4-tick step equals four 1-tick steps.
+        assertEquals(1f - 0.75f * 0.75f * 0.75f * 0.75f, GovernorMath.timeScaledAlpha(0.25f, 4f), 0.0001f)
+    }
 }

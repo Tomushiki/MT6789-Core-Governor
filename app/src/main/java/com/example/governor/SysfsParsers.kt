@@ -130,7 +130,25 @@ object SysfsParsers {
             }
         }
         if (count == 0) return 0f
-        return if (useBusiestCore) maxPct else (sumPct / count).coerceIn(0f, 100f)
+        return combineClusterLoad(sumPct / count, maxPct, useBusiestCore)
+    }
+
+    /** One core this far above the cluster average means the shared clock must serve that core. */
+    const val CLUSTER_CONCENTRATION_PCT = 25f
+
+    /**
+     * v5.4.8: the load a shared-frequency cluster has to serve.
+     *
+     * The per-core average hides one pinned core; the busiest core alone overstates a balanced
+     * cluster. With average mode selected, the busiest core is still used when the load is
+     * concentrated (the scheduler did not spread it), because every core in the cluster runs at the
+     * same frequency and the busiest one decides whether it is fast enough.
+     */
+    fun combineClusterLoad(avgPct: Float, maxPct: Float, useBusiestCore: Boolean): Float {
+        val avg = avgPct.coerceIn(0f, 100f)
+        val max = maxPct.coerceIn(0f, 100f)
+        if (useBusiestCore) return max
+        return if (max - avg >= CLUSTER_CONCENTRATION_PCT) max else avg
     }
 
     fun computeTotalCpuLoadPct(
@@ -352,12 +370,20 @@ object SysfsParsers {
     private const val FULL_DEADBAND_WATTS = 0.15f
     private const val FULL_DEADBAND_MA = 50f
 
+    /** Units charge_full(_design) is published in: mAh, uAh, nAh. */
+    private val CAPACITY_UNIT_DIVISORS = listOf(1L, 1_000L, 1_000_000L)
+
     fun parseCapacityMah(raw: String): Int? {
         val v = raw.trim().toLongOrNull() ?: return null
         if (v <= 0L) return null
-        // Sysfs charge_full / charge_full_design is usually in uAh (e.g. 5000000), occasionally mAh.
-        val mah = if (v > 50_000L) (v / 1000L).toInt() else v.toInt()
-        return mah.takeIf { it in 500..30_000 }
+        // v5.4.8: the unit is resolved from the value instead of a fixed > 50 000 split, which
+        // misread nAh gauges and any value whose unit crossed the threshold.
+        for (divisor in CAPACITY_UNIT_DIVISORS) {
+            if (v % divisor != 0L) continue
+            val mah = v / divisor
+            if (mah in 300L..30_000L) return mah.toInt()
+        }
+        return null
     }
 
     fun parseCycleCount(raw: String): Int? {
@@ -461,6 +487,18 @@ object SysfsParsers {
 
 object GovernorMath {
 
+    /**
+     * v5.4.8: a smoothing factor is tuned per control tick. When a sample only arrives every few
+     * ticks (a slow kernel sensor), applying it once would stretch the filter's time constant to the
+     * sensor's cadence. This applies the same time constant over [ticks] ticks:
+     * 1 - (1 - alpha)^ticks, so one long-awaited sample counts as much as the ticks it replaces.
+     */
+    fun timeScaledAlpha(alpha: Float, ticks: Float): Float {
+        val a = alpha.coerceIn(0f, 1f)
+        if (ticks <= 1f) return a
+        return (1.0 - (1.0 - a).pow(ticks.toDouble())).toFloat().coerceIn(0f, 1f)
+    }
+
     fun stepSmoothedLoad(
         previousSmoothed: Float,
         rawLoadPct: Float,
@@ -478,7 +516,13 @@ object GovernorMath {
     }
 
     /**
-     * CPU frequency grading over available frequencies within allowed range and cap %.
+     * v5.4.8 CPU frequency grading over available frequencies within the allowed range and cap %.
+     *
+     * Capacity-based: the load is placed in capacity space and snapped to the nearest real OPP. The old version
+     * put it on the *position* in the list (index 0..n-1), which is only right when the ladder steps are evenly
+     * spaced in capacity. Real ladders are not (e.g. 300..1000 MHz in 100 MHz steps, then 1200, 1400, 1600, 1800,
+     * 2000, 2200), so a load in the upper half landed one or two steps too high: more heat, less efficient point,
+     * and a throttle that reacted late because the cap was described in the same index space.
      */
     fun selectFrequency(
         availableFreqsKhz: List<Long>,
@@ -489,7 +533,8 @@ object GovernorMath {
         forceMaxDuringBurst: Boolean = false
     ): Pair<Long, Long> {
         if (availableFreqsKhz.isEmpty()) return 0L to 0L
-        val sorted = availableFreqsKhz.sorted()
+        val sorted = availableFreqsKhz.filter { it > 0L }.distinct().sorted()
+        if (sorted.isEmpty()) return 0L to 0L
         val inRange = sorted.filter { it in allowedMinKhz..allowedMaxKhz }.ifEmpty {
             listOf(sorted.minByOrNull { abs(it - allowedMinKhz) } ?: sorted.first())
         }
@@ -504,12 +549,53 @@ object GovernorMath {
         val target = if (forceMaxDuringBurst) {
             cappedMax
         } else {
-            val idx = ((loadPct.coerceIn(0f, 100f) / 100f) * (cappedList.size - 1))
-                .roundToInt()
-                .coerceIn(0, cappedList.lastIndex)
-            cappedList[idx]
+            capacityTargetKhz(cappedList, loadPct)
         }
         return target to cappedMax
+    }
+
+    /**
+     * The OPP whose capacity matches [utilPct] of the ladder's ceiling (identical cores: capacity ~ frequency).
+     * Nearest step wins, ties go to the lower frequency. A load below the floor stays on the floor.
+     */
+    fun capacityTargetKhz(ladder: List<Long>, utilPct: Float): Long {
+        if (ladder.isEmpty()) return 0L
+        val floor = ladder.first()
+        val ceiling = ladder.last()
+        if (ladder.size == 1) return floor
+        val needKhz = (ceiling * (utilPct.coerceIn(0f, 100f) / 100f)).toLong()
+        var best = floor
+        var bestDiff = Long.MAX_VALUE
+        for (f in ladder) {
+            val d = abs(f - needKhz)
+            if (d < bestDiff || (d == bestDiff && f < best)) {
+                best = f
+                bestDiff = d
+            }
+        }
+        return best
+    }
+
+    /**
+     * v5.4.8: the position in `minPos..maxPos` whose frequency matches [utilPct] of the top allowed
+     * frequency. Nearest step wins, ties go to the lower one, so an uneven OPP ladder no longer
+     * drifts from the real capacity.
+     */
+    fun capacityTargetPos(sortedOpps: List<GpuOpp>, minPos: Int, maxPos: Int, utilPct: Float): Int {
+        if (minPos >= maxPos) return maxPos
+        val floor = sortedOpps[minPos].freqKhz
+        val ceiling = sortedOpps[maxPos].freqKhz
+        val needKhz = floor + ((ceiling - floor) * (utilPct.coerceIn(0f, 100f) / 100f)).toLong()
+        var best = minPos
+        var bestDiff = Long.MAX_VALUE
+        for (pos in minPos..maxPos) {
+            val d = abs(sortedOpps[pos].freqKhz - needKhz)
+            if (d < bestDiff || (d == bestDiff && sortedOpps[pos].freqKhz < sortedOpps[best].freqKhz)) {
+                best = pos
+                bestDiff = d
+            }
+        }
+        return best
     }
 
     /**
@@ -539,12 +625,12 @@ object GovernorMath {
         val cappedMaxPos = (minPos + (spanPositions * (capPct.coerceIn(0f, 100f) / 100f)).roundToInt())
             .coerceIn(minPos, maxPos)
 
-        val cappedSpan = (cappedMaxPos - minPos).coerceAtLeast(0)
         val targetPos = if (forceMaxDuringBurst) {
             cappedMaxPos
         } else {
-            (minPos + ((loadPct.coerceIn(0f, 100f) / 100f) * cappedSpan).roundToInt())
-                .coerceIn(minPos, cappedMaxPos)
+            // v5.4.8: place the load in capacity (frequency) space and snap to the OPP that covers it.
+            // The old code put it on the position index, which drifts on an uneven OPP ladder.
+            capacityTargetPos(sortedOpps, minPos, cappedMaxPos, loadPct)
         }
 
         return GpuPositionSelection(
@@ -564,7 +650,15 @@ object GovernorMath {
         prevCapGpuPct: Float,
         config: TempThrottleConfig,
         safetyFloorPct: Float,
-        isChargingOrPlugged: Boolean = false
+        isChargingOrPlugged: Boolean = false,
+        /**
+         * v5.4.8: false when the sensor produced no new value since the last call. The latch still
+         * updates (it is idempotent for the same value) but the cap is not integrated again, so one
+         * measurement counts once instead of once per control tick.
+         */
+        sampleChanged: Boolean = true,
+        /** v5.4.8: how many control ticks this sample spans, so the smoothing keeps its wall-time constant. */
+        sampleTicks: Float = 1f
     ): Triple<Float, Float, Float> {
         if (!config.enabled) return Triple(100f, 100f, currentTempC)
 
@@ -598,9 +692,17 @@ object GovernorMath {
         val targetCpuCap = (100f - shaped * config.cpuMaxReductionPct).coerceIn(safetyFloorPct, 100f)
         val targetGpuCap = (100f - shaped * config.gpuMaxReductionPct).coerceIn(safetyFloorPct, 100f)
 
-        val alpha = config.reactionSpeed.coerceIn(0.05f, 1.0f)
-        val nextCpu = (prevCapCpuPct + (targetCpuCap - prevCapCpuPct) * alpha).coerceIn(safetyFloorPct, 100f)
-        val nextGpu = (prevCapGpuPct + (targetGpuCap - prevCapGpuPct) * alpha).coerceIn(safetyFloorPct, 100f)
+        val alpha = timeScaledAlpha(config.reactionSpeed.coerceIn(0.05f, 1.0f), sampleTicks)
+        val nextCpu = if (sampleChanged) {
+            (prevCapCpuPct + (targetCpuCap - prevCapCpuPct) * alpha).coerceIn(safetyFloorPct, 100f)
+        } else {
+            prevCapCpuPct.coerceIn(safetyFloorPct, 100f)
+        }
+        val nextGpu = if (sampleChanged) {
+            (prevCapGpuPct + (targetGpuCap - prevCapGpuPct) * alpha).coerceIn(safetyFloorPct, 100f)
+        } else {
+            prevCapGpuPct.coerceIn(safetyFloorPct, 100f)
+        }
 
         return Triple(nextCpu, nextGpu, nextLatchedTemp)
     }

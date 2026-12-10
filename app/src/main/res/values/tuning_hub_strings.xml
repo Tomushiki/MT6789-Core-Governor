@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Pick a group to change its settings. Groups marked On are active right now.</string>
+    <string name="tuning_hub_back">Back to Tuning</string>
+    <string name="tuning_hub_on">On</string>
+    <string name="tuning_hub_off">Off</string>
+    <string name="tuning_hub_ranges">Speed ranges</string>
+    <string name="tuning_hub_ranges_d">Lowest and highest CPU and GPU speed, for normal apps and for games.</string>
+    <string name="tuning_hub_control">Response &amp; startup</string>
+    <string name="tuning_hub_control_d">How fast it reacts, RAM pin, start on boot and keep-alive protection.</string>
+    <string name="tuning_hub_thermal">Heat limits</string>
+    <string name="tuning_hub_thermal_d">Slow down gently before the phone gets too hot, with CPU and GPU safety cutoffs.</string>
+    <string name="tuning_hub_power">Power limit</string>
+    <string name="tuning_hub_power_d">Hold the phone to a watt budget, with short bursts allowed.</string>
+    <string name="tuning_hub_screen_off">Screen-off saving</string>
+    <string name="tuning_hub_screen_off_d">Drop to the lowest speed while the screen is off.</string>
+    <string name="tuning_hub_overlay">Overlay</string>
+    <string name="tuning_hub_overlay_d">The on-screen stats pill: style, size, position and what it shows.</string>
+    <string name="tuning_hub_nifty">Game boosts &amp; extras</string>
+    <string name="tuning_hub_nifty_d">Afterburn, stutter hunter and sensor pinning.</string>
+    <string name="tuning_hub_threads">Game threads</string>
+    <string name="tuning_hub_threads_d">Choose which cores each game thread runs on.</string>
+    <string name="tuning_hub_presets">Presets &amp; hardware</string>
+    <string name="tuning_hub_presets_d">Save, load and back up your settings, and see the detected hardware.</string>
+</resources>

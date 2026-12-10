@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.governor.KswapdPrefs
 import com.example.governor.MemSnapshot
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
@@ -72,6 +73,12 @@ fun MemoryScreen(
     bootApply: Boolean,
     onBootApply: (Boolean) -> Unit,
     onApplyPriority: (SwapPriorityMode) -> Unit,
+    kswapdPrefs: KswapdPrefs,
+    onApplyKswapd: (mask: Int, kcompactd: Boolean, keep: Boolean, relief: Int) -> Unit,
+    onResetKswapd: () -> Unit,
+    artPrefs: com.example.governor.ArtPrefs,
+    onApplyArt: (mask: Int, keep: Boolean) -> Unit,
+    onResetArt: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val snap = snapshot ?: MemSnapshot()
@@ -110,6 +117,8 @@ fun MemoryScreen(
         item { ZramCard(snap, busy, onApplyZram) }
         item { SwapFileCard(snap, busy, onApplySwapFile) }
         item { PriorityCard(swapMode, busy, onApplyPriority) }
+        item { KswapdCard(snap, kswapdPrefs, busy, onApplyKswapd, onResetKswapd) }
+        item { ArtCard(snap, artPrefs, busy, onApplyArt, onResetArt) }
         item { VmCard(snap, busy, onApplyVm) }
         item { BootCard(bootApply, onBootApply) }
     }
@@ -206,6 +215,175 @@ private fun VmCard(snap: MemSnapshot, busy: Boolean, onApply: (Int, Int, Int, In
                 onClick = { onApply(swp.roundToInt(), vfs.roundToInt(), minFree.roundToInt(), dirty.roundToInt(), dirtyBg.roundToInt()) },
                 enabled = !busy, modifier = Modifier.testTag("mem_vm_apply")
             ) { Text(stringResource(R.string.mem_apply)) }
+        }
+    }
+}
+
+@Composable
+private fun KswapdCard(
+    snap: MemSnapshot,
+    prefs: KswapdPrefs,
+    busy: Boolean,
+    onApply: (Int, Boolean, Boolean, Int) -> Unit,
+    onReset: () -> Unit
+) {
+    val cpus = snap.cpus
+    val memD = snap.memDaemons.filter { it.name.startsWith("kswapd") || it.name.startsWith("kcompactd") }
+    val kswapd = memD.firstOrNull { it.name.startsWith("kswapd") }
+    // Start from what the kernel reports right now; fall back to the saved choice, then to every core.
+    val initial = remember(snap.memDaemons, snap.cpus, prefs.mask) {
+        val live = kswapd?.let { MemoryTuning.parseCpuList(it.cpus) }.orEmpty()
+        when {
+            live.isNotEmpty() -> live
+            prefs.mask != null -> MemoryTuning.cpusOfMask(prefs.mask)
+            else -> cpus.map { it.id }.toSet()
+        }
+    }
+    var selected by remember(initial) { mutableStateOf(initial) }
+    var withCompactd by remember(prefs.kcompactd) { mutableStateOf(prefs.kcompactd) }
+    var keep by remember(prefs.keep) { mutableStateOf(prefs.keep) }
+    var relief by remember(prefs.relief) { mutableFloatStateOf(prefs.relief.toFloat()) }
+    val groups = remember(cpus) { MemoryTuning.coreGroups(cpus) }
+    EcuCard {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mem_title_kswapd), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mem_kswapd_exp), style = MaterialTheme.typography.bodySmall)
+            if (memD.isEmpty()) {
+                Text(stringResource(R.string.mem_kswapd_none), style = MaterialTheme.typography.bodySmall)
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.mem_details), style = MaterialTheme.typography.labelLarge)
+                    memD.forEach { d ->
+                        DetailLine("${d.name} (PID ${d.pid})", stringResource(R.string.mem_kswapd_on_cpus, d.cpus.ifEmpty { "?" }))
+                    }
+                }
+            }
+            CorePicker(cpus, groups, selected, busy) { selected = it }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.mem_kswapd_compactd), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Switch(checked = withCompactd, onCheckedChange = { withCompactd = it }, enabled = !busy,
+                    modifier = Modifier.testTag("mem_kswapd_compactd"))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.mem_kswapd_keep), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Switch(checked = keep, onCheckedChange = { keep = it }, enabled = !busy,
+                    modifier = Modifier.testTag("mem_kswapd_keep"))
+            }
+            Text(stringResource(R.string.mem_kswapd_keep_exp), style = MaterialTheme.typography.bodySmall)
+            val reliefPct = ((relief / 5f).roundToInt() * 5).coerceIn(0, 80)
+            SettingSliderRow(
+                title = stringResource(R.string.mem_kswapd_relief),
+                valueText = if (reliefPct == 0) stringResource(R.string.mem_unit_off) else stringResource(R.string.mem_kswapd_relief_val, reliefPct),
+                explanation = stringResource(R.string.mem_kswapd_relief_exp),
+                value = relief, valueRange = 0f..80f, steps = 15,
+                onValueChange = { relief = it }, enabled = !busy, testTag = "mem_kswapd_relief"
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onApply(MemoryTuning.maskOf(selected), withCompactd, keep, reliefPct) },
+                    enabled = !busy && selected.isNotEmpty() && cpus.isNotEmpty(),
+                    modifier = Modifier.testTag("mem_kswapd_apply")
+                ) { Text(stringResource(R.string.mem_apply)) }
+                OutlinedButton(onClick = onReset, enabled = !busy, modifier = Modifier.testTag("mem_kswapd_reset")) {
+                    Text(stringResource(R.string.mem_kswapd_reset))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CorePicker(
+    cpus: List<com.example.governor.CpuInfo>,
+    groups: List<Set<Int>>,
+    selected: Set<Int>,
+    busy: Boolean,
+    onChange: (Set<Int>) -> Unit
+) {
+    if (cpus.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.mem_kswapd_presets), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val allIds = cpus.map { it.id }.toSet()
+            FilterChip(selected = selected == allIds, onClick = { onChange(allIds) },
+                label = { Text(stringResource(R.string.mem_kswapd_all)) }, enabled = !busy)
+            if (groups.size >= 2) {
+                groups.forEachIndexed { i, g ->
+                    val name = when {
+                        i == 0 -> stringResource(R.string.mem_kswapd_little)
+                        i == groups.lastIndex -> stringResource(R.string.mem_kswapd_big)
+                        else -> stringResource(R.string.mem_kswapd_mid)
+                    }
+                    FilterChip(selected = selected == g, onClick = { onChange(g) },
+                        label = { Text("$name (${MemoryTuning.formatCpuList(g)})") }, enabled = !busy)
+                }
+            }
+        }
+        Text(stringResource(R.string.mem_kswapd_cores), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            cpus.forEach { c ->
+                val ghz = if (c.maxKhz > 0) String.format(" · %.1f GHz", c.maxKhz / 1_000_000.0) else ""
+                FilterChip(
+                    selected = c.id in selected,
+                    onClick = { onChange(if (c.id in selected) selected - c.id else selected + c.id) },
+                    label = { Text("CPU ${c.id}$ghz") },
+                    enabled = !busy
+                )
+            }
+        }
+        if (selected.isEmpty()) {
+            Text(stringResource(R.string.mem_kswapd_pick_one), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun ArtCard(
+    snap: MemSnapshot,
+    prefs: com.example.governor.ArtPrefs,
+    busy: Boolean,
+    onApply: (Int, Boolean) -> Unit,
+    onReset: () -> Unit
+) {
+    val cpus = snap.cpus
+    val procs = snap.memDaemons.filter { it.name.startsWith("dex2oat") || it.name.startsWith("odrefresh") }
+    val initial = remember(snap.cpus, prefs.mask) {
+        if (prefs.mask != null) MemoryTuning.cpusOfMask(prefs.mask) else cpus.map { it.id }.toSet()
+    }
+    var selected by remember(initial) { mutableStateOf(initial) }
+    var keep by remember(prefs.keep) { mutableStateOf(prefs.keep) }
+    val groups = remember(cpus) { MemoryTuning.coreGroups(cpus) }
+    EcuCard {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mem_title_art), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mem_art_exp), style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.mem_details), style = MaterialTheme.typography.labelLarge)
+                if (procs.isEmpty()) {
+                    DetailLine(stringResource(R.string.mem_art_running), stringResource(R.string.mem_art_running_none))
+                } else {
+                    procs.forEach { d ->
+                        DetailLine("${d.name} (PID ${d.pid})", stringResource(R.string.mem_kswapd_on_cpus, d.cpus.ifEmpty { "?" }))
+                    }
+                }
+            }
+            CorePicker(cpus, groups, selected, busy) { selected = it }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.mem_art_keep), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Switch(checked = keep, onCheckedChange = { keep = it }, enabled = !busy, modifier = Modifier.testTag("mem_art_keep"))
+            }
+            Text(stringResource(R.string.mem_art_keep_exp), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onApply(MemoryTuning.maskOf(selected), keep) },
+                    enabled = !busy && selected.isNotEmpty() && cpus.isNotEmpty(),
+                    modifier = Modifier.testTag("mem_art_apply")
+                ) { Text(stringResource(R.string.mem_apply)) }
+                OutlinedButton(onClick = onReset, enabled = !busy, modifier = Modifier.testTag("mem_art_reset")) {
+                    Text(stringResource(R.string.mem_kswapd_reset))
+                }
+            }
         }
     }
 }

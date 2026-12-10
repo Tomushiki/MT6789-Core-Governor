@@ -218,6 +218,34 @@ Turn on **Control background apps**, then tap an app to set its rules. Everythin
 - Favorites cannot be killed by lmkd, so keep the list short. A Favorite that grows without limit leaves less for everything else, and the system then closes the other apps.
 - Some phone makers add their own app cleaner that force-stops apps regardless of priority. If a favorite still gets killed, look for the maker's battery or "phone manager" settings and exempt the app there too.
 
+## 7q. kswapd core picker (Memory tab, 5.4.0)
+
+The Memory tab has a "Memory daemon cores (kswapd)" card. kswapd is the kernel thread that frees RAM by pushing
+pages into ZRAM/swap. Tap the cores you want it to run on (or use All / Little / Big), then Apply. "Also move
+kcompactd" does the same for memory compaction. "Keep it pinned" re-applies your choice every minute while the screen
+is on, because the kernel puts kswapd back on every core when a CPU core comes back online. Reset to all cores
+undoes it. Pinning to little cores saves big-core time for games but reclaims memory more slowly under heavy
+pressure; direct reclaim inside an app's own thread cannot be pinned.
+
+Throttle relief (5.4.1): the slider under the switches removes part of the throttle cut from the cluster that holds
+the pinned cores, whatever causes the throttle (temperature, power limit, smooth limiter). At 50%, a cluster the other
+clusters hold at 50% speed is held at 75%, so memory reclaim stays responsive. It only counts while the pin is kept, and
+the emergency thermal cutoff is never relieved.
+
+## 7r. ART compile cores (Memory tab, 5.4.3)
+
+ART's compiler (dex2oat) runs after installs and updates and in the nightly background optimisation, and it can spread
+over the big cores. The "ART compile cores" card limits it to the cores you tick (All / Little / Big or any combination).
+It is a process monitor only: while "Keep watching" is on, the app notices a compile process and moves it onto your
+cores while it runs. No system settings are changed and nothing is applied at boot. Compiles on little cores take
+longer. JIT compilation inside a running app cannot be moved. Reset forgets the choice and frees running compiles.
+
+## 7s. Tab layout (5.4.5)
+
+- **Monitor**: Live, Metrics, Presets and HUD pages behind one switch on top (Metrics used to be its own tab).
+- **Apps**: Apps and Control pages behind one switch (Control used to be its own tab).
+- **Tuning**: opens on a list of groups (Speed ranges, Response & startup, Heat limits, Power limit, Screen-off saving, Overlay, Game boosts & extras, Game threads, Presets & hardware). Tap one to open it; use the back arrow to return. Groups with an On/Off badge show whether the feature is active.
+
 ## 8. Suggested starting points
 
 Daily use: start from the Balanced preset. Leave temperature and power throttling on. Keep Normal mode maximums below the top step if the phone gets warm.

@@ -18,6 +18,7 @@ package com.example.governor
 import com.example.model.BatteryPowerSpec
 import com.example.model.CpuPolicySpec
 import com.example.model.DdrSpec
+import com.example.model.DeviceCapabilities
 import com.example.model.GpuSpec
 import com.example.model.HardwareSpec
 import com.example.model.ThermalSensorSpec
@@ -37,11 +38,17 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             )
         }
 
+        val capabilities = discoverCapabilities(notes)
         val cpuPolicies = discoverCpuPolicies(notes)
-        val gpuSpec = discoverGpu(notes)
+        val gpuSpec = discoverGpu(notes, capabilities)
         val thermalSensors = discoverThermalSensors(notes)
         val batteryPower = discoverBatteryPower(notes)
-        val ddrSpec = discoverDdr(notes)
+        val ddrSpec = if (capabilities.ddrDevfreq) {
+            discoverDdr(notes)
+        } else {
+            notes.add("Memory (DDR) devfreq node not available.")
+            null
+        }
 
         return HardwareSpec(
             discoveredAtMs = System.currentTimeMillis(),
@@ -51,8 +58,30 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             thermalSensors = thermalSensors,
             batteryPower = batteryPower,
             discoveryNotes = notes,
-            ddr = ddrSpec
+            ddr = ddrSpec,
+            capabilities = capabilities
         )
+    }
+
+    /**
+     * v5.4.8: one shell call tests every feature path. The result is kept in [HardwareSpec] so the
+     * loop can gate on what the kernel has instead of trying a vendor path and logging a failure.
+     */
+    private suspend fun discoverCapabilities(notes: MutableList<String>): DeviceCapabilities {
+        val res = rootShell.exec(
+            DeviceProfile.capabilityProbes.joinToString("; ") { p -> "[ -e '${p.path}' ] && echo 'CAP:${p.key}'" }
+        )
+        val found = res.stdout.lines()
+            .map { it.trim() }
+            .filter { it.startsWith("CAP:") }
+            .map { it.removePrefix("CAP:") }
+            .toSet()
+        val caps = DeviceProfile.capabilitiesFrom(found)
+        notes.add("Kernel capabilities: ${caps.summary()}.")
+        if (caps.kernelThermalEngine) {
+            notes.add("Kernel thermal engine present: the governor's caps are layered on top of it.")
+        }
+        return caps
     }
 
     private suspend fun discoverDdr(notes: MutableList<String>): DdrSpec? {
@@ -115,7 +144,10 @@ class HardwareDiscovery(private val rootShell: RootShell) {
         )
     }
 
-    suspend fun discoverGpu(notes: MutableList<String> = mutableListOf()): GpuSpec {
+    suspend fun discoverGpu(
+        notes: MutableList<String> = mutableListOf(),
+        capabilities: DeviceCapabilities = DeviceCapabilities()
+    ): GpuSpec {
         val oppTableCandidates = listOf(
             "/proc/gpufreqv2/gpu_working_opp_table",
             "/proc/gpufreqv2/gpu_signed_opp_table",
@@ -173,6 +205,38 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             }
         )
 
+        // v5.4.8: non-MediaTek kernels expose the GPU through KGSL/devfreq instead. Frequencies and a
+        // load node are enough to monitor it; without a fix-opp node the loop only computes targets.
+        if (!discovered && capabilities.kgsl) {
+            val kgslBase = "/sys/class/kgsl/kgsl-3d0"
+            val freqCandidates = listOf("$kgslBase/gpu_available_frequencies", "$kgslBase/devfreq/available_frequencies")
+            val loadCandidates = listOf("$kgslBase/gpu_busy_percentage", "$kgslBase/devfreq/gpu_load")
+            val probe = (freqCandidates + loadCandidates).joinToString("; ") { p -> "[ -e '$p' ] && echo 'EXISTS:$p'" }
+            val kgslExisting = rootShell.exec(probe).stdout.lines()
+                .map { it.trim() }
+                .filter { it.startsWith("EXISTS:") }
+                .map { it.removePrefix("EXISTS:") }
+                .toSet()
+            val freqPath = freqCandidates.firstOrNull { it in kgslExisting }
+            val freqs = freqPath?.let { rootShell.readFile(it) }?.let { SysfsParsers.parseFreqListKhz(it) }.orEmpty()
+            if (freqs.isNotEmpty()) {
+                val opps = freqs.mapIndexed { i, f -> com.example.model.GpuOpp(oppIndex = i, freqKhz = f) }
+                notes.add(
+                    "GPU OPP table loaded from $freqPath (KGSL): ${freqs.size} OPPs " +
+                        "(${freqs.first() / 1000}–${freqs.last() / 1000} MHz). Monitoring only (no fix-opp node)."
+                )
+                return GpuSpec(
+                    discovered = true,
+                    oppTableSourcePath = freqPath,
+                    detectedOrderNote = "KGSL devfreq table",
+                    gedLoadCandidatePaths = loadCandidates.filter { it in kgslExisting },
+                    oppTable = opps,
+                    availableFreqsKhz = freqs
+                )
+            }
+            notes.add("KGSL present but no readable GPU frequency table.")
+        }
+
         return GpuSpec(
             discovered = discovered,
             oppTableSourcePath = chosenTablePath,
@@ -206,6 +270,7 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                 "$dir/scaling_governor",
                 "$dir/scaling_min_freq",
                 "$dir/scaling_max_freq",
+                "$dir/scaling_boost_frequencies",
                 "$dir/cpuinfo_min_freq",
                 "$dir/cpuinfo_max_freq"
             )
@@ -220,7 +285,16 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                 .split(Regex("\\s+"))
                 .mapNotNull { it.toIntOrNull() }
                 .sorted()
-            val freqs = SysfsParsers.parseFreqListKhz(batch["$dir/scaling_available_frequencies"] ?: "")
+            val hwMin = (batch["$dir/cpuinfo_min_freq"] ?: "").toLongOrNull() ?: 0L
+            val hwMax = (batch["$dir/cpuinfo_max_freq"] ?: "").toLongOrNull() ?: 0L
+            // v5.4.8: merge every ladder source. Kernels that publish scaling_available_freq instead of
+            // scaling_available_frequencies (or only cpuinfo min/max) used to collapse to two steps.
+            val freqs = DeviceProfile.resolveFreqLadder(
+                primary = SysfsParsers.parseFreqListKhz(batch["$dir/scaling_available_frequencies"] ?: ""),
+                boost = SysfsParsers.parseFreqListKhz(batch["$dir/scaling_boost_frequencies"] ?: ""),
+                hardwareMinKhz = hwMin,
+                hardwareMaxKhz = hwMax
+            )
             val gov = (batch["$dir/scaling_governor"] ?: "schedutil").ifBlank { "schedutil" }
             val origMin = (batch["$dir/scaling_min_freq"] ?: "").toLongOrNull()
                 ?: (batch["$dir/cpuinfo_min_freq"] ?: "").toLongOrNull()
@@ -232,11 +306,10 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             val resolvedFreqs = freqs.ifEmpty {
                 listOfNotNull(origMin.takeIf { it > 0 }, origMax.takeIf { it > 0 }).distinct().sorted()
             }
-            val clusterLabel = buildClusterLabel(id, related, resolvedFreqs)
             policies.add(
                 CpuPolicySpec(
                     policyId = id,
-                    name = clusterLabel,
+                    name = "policy$id",
                     path = dir,
                     relatedCpus = related,
                     availableFreqsKhz = resolvedFreqs,
@@ -246,23 +319,21 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                 )
             )
         }
-        notes.add("Discovered ${policies.size} CPU policy cluster(s).")
-        return policies
-    }
-
-    private fun buildClusterLabel(id: Int, cpus: List<Int>, freqs: List<Long>): String {
-        val coreRange = when {
-            cpus.isEmpty() -> "policy$id"
-            cpus.size == 1 -> "CPU ${cpus.first()}"
-            else -> "CPU ${cpus.first()}-${cpus.last()}"
+        // v5.4.8: names come from the resolved profile (rank by top OPP + core count), not from fixed MHz.
+        val profile = DeviceProfile.describe(policies)
+        val labelled = policies.map { p ->
+            val cluster = profile.clusters.firstOrNull { it.policyId == p.policyId }
+                ?: return@map p
+            val coreRange = when {
+                p.relatedCpus.isEmpty() -> "policy${p.policyId}"
+                p.relatedCpus.size == 1 -> "CPU ${p.relatedCpus.first()}"
+                else -> "CPU ${p.relatedCpus.first()}-${p.relatedCpus.last()}"
+            }
+            p.copy(name = "${cluster.role.label} ($coreRange)")
         }
-        val maxMhz = (freqs.lastOrNull() ?: 0L) / 1000L
-        val role = when {
-            maxMhz >= 2100 -> "Prime/Big"
-            cpus.size >= 4 && maxMhz <= 2050 -> "Efficiency"
-            else -> "Cluster $id"
-        }
-        return "$role ($coreRange)"
+        notes.add("Discovered ${labelled.size} CPU policy cluster(s).")
+        notes.addAll(profile.notes)
+        return labelled
     }
 
     private suspend fun discoverThermalSensors(notes: MutableList<String>): List<ThermalSensorSpec> {
@@ -271,17 +342,22 @@ class HardwareDiscovery(private val rootShell: RootShell) {
         val battTempPath = "/sys/class/power_supply/battery/temp"
         val battCheck = rootShell.exec("[ -r '$battTempPath' ] && cat '$battTempPath'")
         if (battCheck.isSuccess && battCheck.stdout.isNotBlank()) {
-            val tempC = SysfsParsers.parseTemperatureC(battCheck.stdout, 10f) ?: 0f
-            sensors.add(
-                ThermalSensorSpec(
-                    id = "battery_psy",
-                    label = "Battery (power_supply)",
-                    path = battTempPath,
-                    category = "Battery",
-                    divisorToCelsius = 10f,
-                    initialTempC = tempC
+            // v5.4.8: the scale comes from the value, not a hardcoded tenths assumption.
+            val battRaw = battCheck.stdout.trim().toDoubleOrNull()
+            val battDivisor = battRaw?.let { SensorFreshness.resolveDivisor(it, 1f) }
+            if (battDivisor != null) {
+                val tempC = SysfsParsers.parseTemperatureC(battCheck.stdout, battDivisor) ?: 0f
+                sensors.add(
+                    ThermalSensorSpec(
+                        id = "battery_psy",
+                        label = "Battery (power_supply)",
+                        path = battTempPath,
+                        category = "Battery",
+                        divisorToCelsius = battDivisor,
+                        initialTempC = tempC
+                    )
                 )
-            )
+            }
         }
 
         val tzRes = rootShell.exec("ls -d /sys/class/thermal/thermal_zone* 2>/dev/null")
@@ -297,10 +373,13 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                 val type = batch["$dir/type"]?.trim().orEmpty()
                 val rawTemp = batch["$dir/temp"]?.trim().orEmpty()
                 if (type.isBlank() || rawTemp.isBlank()) continue
-                val num = rawTemp.toFloatOrNull() ?: continue
-                val divisor = if (kotlin.math.abs(num) > 200f) 1000f else 1f
-                val tempC = num / divisor
-                if (tempC !in -20f..130f) continue
+                // v5.4.8: resolve the scale instead of guessing millidegrees from one sample. A zone that
+                // read 0 at discovery used to lock divisor 1 and then silently disappear; it is now kept
+                // with divisor 0 (unknown) and resolved from its first real value at runtime.
+                val num = rawTemp.toDoubleOrNull() ?: continue
+                val divisor = SensorFreshness.resolveDivisor(num, 1f)
+                val tempC = if (divisor != null) (num / divisor).toFloat() else 0f
+                if (divisor != null && tempC !in SensorFreshness.MIN_PLAUSIBLE_C..SensorFreshness.MAX_PLAUSIBLE_C) continue
 
                 val category = classifyThermalZone(type)
                 val zoneName = dir.substringAfterLast("/")
@@ -310,7 +389,7 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                         label = "$type ($category)",
                         path = "$dir/temp",
                         category = category,
-                        divisorToCelsius = divisor,
+                        divisorToCelsius = divisor ?: 0f,
                         initialTempC = tempC
                     )
                 )
@@ -334,38 +413,16 @@ class HardwareDiscovery(private val rootShell: RootShell) {
     }
 
     private suspend fun discoverBatteryPower(notes: MutableList<String>): BatteryPowerSpec {
-        val candidatesCurrent = listOf(
-            "/sys/class/power_supply/battery/current_now",
-            "/sys/class/power_supply/Battery/current_now",
-            "/sys/class/power_supply/mtk-gauge/current_now",
-            "/sys/class/power_supply/bms/current_now"
-        )
-        val candidatesVoltage = listOf(
-            "/sys/class/power_supply/battery/voltage_now",
-            "/sys/class/power_supply/Battery/voltage_now",
-            "/sys/class/power_supply/mtk-gauge/voltage_now",
-            "/sys/class/power_supply/bms/voltage_now"
-        )
-        val candidatesChargeFull = listOf(
-            "/sys/class/power_supply/battery/charge_full",
-            "/sys/class/power_supply/Battery/charge_full",
-            "/sys/class/power_supply/mtk-gauge/charge_full",
-            "/sys/class/power_supply/bms/charge_full"
-        )
-        val candidatesChargeFullDesign = listOf(
-            "/sys/class/power_supply/battery/charge_full_design",
-            "/sys/class/power_supply/Battery/charge_full_design",
-            "/sys/class/power_supply/mtk-gauge/charge_full_design",
-            "/sys/class/power_supply/bms/charge_full_design"
-        )
-        val candidatesCycleCount = listOf(
-            "/sys/class/power_supply/battery/cycle_count",
-            "/sys/class/power_supply/Battery/cycle_count",
-            "/sys/class/power_supply/mtk-gauge/cycle_count",
-            "/sys/class/power_supply/bms/cycle_count"
-        )
+        val gaugeDirs = listOf("battery", "Battery", "mtk-gauge", "bms", "battery_psy", "max170xx_battery", "fuel_gauge")
+        val candidatesCurrent = gaugeDirs.map { "/sys/class/power_supply/$it/current_now" }
+        val candidatesVoltage = gaugeDirs.map { "/sys/class/power_supply/$it/voltage_now" }
+        val candidatesChargeFull = gaugeDirs.map { "/sys/class/power_supply/$it/charge_full" }
+        val candidatesChargeFullDesign = gaugeDirs.map { "/sys/class/power_supply/$it/charge_full_design" }
+        val candidatesCycleCount = gaugeDirs.map { "/sys/class/power_supply/$it/cycle_count" }
+        // v5.4.8: the status node is not always lowercase "battery".
+        val candidatesStatus = gaugeDirs.map { "/sys/class/power_supply/$it/status" }
         val all = candidatesCurrent + candidatesVoltage +
-            listOf("/sys/class/power_supply/battery/status") +
+            candidatesStatus +
             candidatesChargeFull + candidatesChargeFullDesign + candidatesCycleCount
         val existsRes = rootShell.exec(
             all.joinToString("; ") { p -> "[ -r '$p' ] && echo 'EXISTS:$p'" }
@@ -377,7 +434,7 @@ class HardwareDiscovery(private val rootShell: RootShell) {
 
         val curPath = candidatesCurrent.firstOrNull { it in existing }
         val voltPath = candidatesVoltage.firstOrNull { it in existing }
-        val statusPath = "/sys/class/power_supply/battery/status".takeIf { it in existing }
+        val statusPath = candidatesStatus.firstOrNull { it in existing }
         val chargeFullPath = candidatesChargeFull.firstOrNull { it in existing }
         val chargeFullDesignPath = candidatesChargeFullDesign.firstOrNull { it in existing }
         val cycleCountPath = candidatesCycleCount.firstOrNull { it in existing }

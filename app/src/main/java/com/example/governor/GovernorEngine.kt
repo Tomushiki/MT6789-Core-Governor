@@ -76,6 +76,8 @@ import kotlin.math.roundToInt
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
+private const val EARLY_MAX_CUT_PCT = 12f
+
 /** How long the Afterburn app stays counted as in front after the foreground package briefly changes. */
 private const val BOOST_FG_GRACE_MS = 3_000L
 
@@ -200,9 +202,45 @@ class GovernorEngine(context: Context) {
         log(level, tag, msg)
     }
 
+    val ratingHistory = RatingHistory(java.io.File(appContext.filesDir, "rating_history.json"))
+    /** Usage since the last history point (separate from the all-time rating). */
+    private val ratingWindow = RatingStore(java.io.File(appContext.filesDir, "rating_window.json"), engineScope) { level, tag, msg ->
+        log(level, tag, msg)
+    }
+    private val heatPredictor = HeatPredictor()
+
+    /** Hash of the throttle settings; stored so a change is still seen after a restart. */
+    private fun noteRatingSettings() {
+        val c = _config.value
+        val sig = (c.tempThrottle.toString() + c.powerThrottle.toString()).hashCode()
+        val prefs = appContext.getSharedPreferences("rating_history", 0)
+        if (prefs.contains("sig") && prefs.getInt("sig", 0) != sig) {
+            prefs.edit().putBoolean("changed", true).apply()
+            ratingWindow.reset() // don't mix two setups in one score
+        }
+        if (!prefs.contains("sig") || prefs.getInt("sig", 0) != sig) prefs.edit().putInt("sig", sig).apply()
+    }
+
+    private fun recordRatingPoint() {
+        val agg = ratingWindow.snapshot.value
+        if (agg.seconds < RatingModel.MIN_SECONDS) return
+        val score = RatingModel.compute(agg, null).score ?: return
+        val prefs = appContext.getSharedPreferences("rating_history", 0)
+        ratingHistory.add(ScorePoint(System.currentTimeMillis(), score, prefs.getBoolean("changed", false)))
+        prefs.edit().putBoolean("changed", false).apply()
+        ratingWindow.reset()
+    }
+
+    fun resetRatingData() {
+        rating.reset(); ratingWindow.reset(); ratingHistory.clear()
+    }
+
     init {
         metrics.onSample = { s, inGame ->
             rating.add(s.fps, s.watts, s.tempC, s.cpuLoadPct, inGame, s.batteryState.isPluggedOrCharging)
+            noteRatingSettings()
+            ratingWindow.add(s.fps, s.watts, s.tempC, s.cpuLoadPct, inGame, s.batteryState.isPluggedOrCharging)
+            recordRatingPoint()
         }
         metrics.snapshotProvider = { pkg ->
             val cleanPkg = pkg.ifBlank { _telemetry.value.foregroundPackage }
@@ -505,6 +543,8 @@ class GovernorEngine(context: Context) {
 
     // v2.7.4 adaptive polling state (written by the control tick, read by the control loop)
     private var pollState = PollPolicy.State()
+    // v5.4.8: timestamp of the previous control tick (time span of a slow sensor's sample).
+    private var lastControlTickMs = 0L
     @Volatile
     private var pollNextIntervalMs = 0L
     private var pollStretchLogged = false
@@ -545,6 +585,11 @@ class GovernorEngine(context: Context) {
 
     // Thermal throttle state
     private var latchedPeakTempC = 0f
+    // v5.4.8: one gate per temperature node. Slow kernel zones are integrated once per real update,
+    // and each node's scale is resolved from its own values instead of a one-shot discovery guess.
+    private val thermalGate = SensorFreshness.Gate()
+    // v5.4.8: the lowest frequency the kernel actually enforces per policy (see DeviceProfile.FloorBook).
+    private val floorBook = DeviceProfile.FloorBook()
     private var currentTempCpuCapPct = 100f
     private var currentTempGpuCapPct = 100f
     // v5.3.1: the system-sensor curve keeps its own smoothing memory; currentTemp*CapPct is the final thermal cap
@@ -658,6 +703,9 @@ class GovernorEngine(context: Context) {
     private class SmoothStep(val lowKhz: Long, val highKhz: Long, val duty: Float)
     private val smoothPlanText = HashMap<String, String>()
     private val smoothClusterPowerOnlyCap = HashMap<Int, Float>()
+    // v5.4.1: thermal cap per cluster after the kswapd relief (equals currentTempCpuCapPct when no relief applies)
+    private val smoothClusterThermalCap = HashMap<Int, Float>()
+    private var lastKswapdReliefLogMs = 0L
     private var smoothActive = false
     private var smoothGateReason: String? = null
     private var smoothDisabledUntilMs = 0L
@@ -672,6 +720,7 @@ class GovernorEngine(context: Context) {
         smoothSched.values.forEach { it.reset() }
         smoothPlanText.clear()
         smoothClusterPowerOnlyCap.clear()
+        smoothClusterThermalCap.clear()
         smoothActive = false
         smoothTrimValue = 0f
         fastPlans.clear()
@@ -1637,9 +1686,29 @@ class GovernorEngine(context: Context) {
         storage.clearOriginalHardwareBackup()
     }
 
+    /**
+     * v5.4.8: a component node that has not produced a new value for longer than any live zone can stay
+     * constant is treated as unknown, so a stuck sensor can neither hold a cutoff nor count as heat.
+     */
+    private fun componentTempC(sample: SensorFreshness.Sample?): Float {
+        if (sample == null) return -1f
+        if (sample.ageMs > SensorFreshness.MAX_STALE_MS) return -1f
+        return sample.tempC
+    }
+
+    /** v5.4.8: control ticks this sample spans, for time-corrected smoothing (1 when unknown). */
+    private fun sampleTicks(sample: SensorFreshness.Sample?, tickDtMs: Long): Float {
+        if (sample == null || tickDtMs <= 0L) return 1f
+        return SensorFreshness.ticksSpanned(sample.cadenceMs, tickDtMs)
+    }
+
     private suspend fun runControlTick(hw: HardwareSpec, nowMs: Long) {
         val rawCfg = _config.value
         pollNextIntervalMs = 0L
+        // v5.4.8: real time since the last tick, so a slow sensor's sample can be smoothed with the
+        // time span it represents instead of once per tick.
+        val tickDtMs = if (lastControlTickMs > 0L) (nowMs - lastControlTickMs).coerceIn(50L, 2_000L) else 0L
+        lastControlTickMs = nowMs
 
         // Read locked GED load path, or probe all GED candidates until one returns a changing value
         val gedCandidatesToRead = lockedGedLoadPath?.let { listOf(it) } ?: hw.gpu.gedLoadCandidatePaths
@@ -1888,15 +1957,21 @@ class GovernorEngine(context: Context) {
         }
 
         // 4. Temperature & Thermal Throttle (now charging-aware via shared stableBatteryState)
-        val tempC = tempSensor?.let { sensor ->
-            SysfsParsers.parseTemperatureC(batch[sensor.path].orEmpty(), sensor.divisorToCelsius)
-        } ?: _telemetry.value.temperatureC
-        val cpuTempC = cpuSensor?.let { sensor ->
-            SysfsParsers.parseTemperatureC(batch[sensor.path].orEmpty(), sensor.divisorToCelsius)
-        } ?: -1f
-        val gpuTempC = gpuSensor?.let { sensor ->
-            SysfsParsers.parseTemperatureC(batch[sensor.path].orEmpty(), sensor.divisorToCelsius)
-        } ?: -1f
+        // v5.4.8: each node is read through the freshness gate. Its scale is resolved from its own values
+        // (a zone that read 0 at discovery no longer locks divisor 1 for the session) and a repeated value
+        // is not integrated into the filters again.
+        val sysSample = tempSensor?.let { sensor ->
+            thermalGate.observe(sensor.path, batch[sensor.path], sensor.divisorToCelsius, nowMs)
+        }
+        val cpuSample = cpuSensor?.let { sensor ->
+            thermalGate.observe(sensor.path, batch[sensor.path], sensor.divisorToCelsius, nowMs)
+        }
+        val gpuSample = gpuSensor?.let { sensor ->
+            thermalGate.observe(sensor.path, batch[sensor.path], sensor.divisorToCelsius, nowMs)
+        }
+        val tempC = sysSample?.tempC ?: _telemetry.value.temperatureC
+        val cpuTempC = componentTempC(cpuSample)
+        val gpuTempC = componentTempC(gpuSample)
 
         val (nextTempCpuCap, nextTempGpuCap, nextLatchedPeak) = GovernorMath.stepTempCap(
             currentTempC = tempC,
@@ -1905,7 +1980,9 @@ class GovernorEngine(context: Context) {
             prevCapGpuPct = sysTempGpuCapPct,
             config = effTempThrottle,
             safetyFloorPct = cfg.safetyFloorPct,
-            isChargingOrPlugged = stableBatteryState.isPluggedOrCharging
+            isChargingOrPlugged = stableBatteryState.isPluggedOrCharging,
+            sampleChanged = sysSample?.changed ?: true,
+            sampleTicks = sampleTicks(sysSample, tickDtMs)
         )
         latchedPeakTempC = nextLatchedPeak
         sysTempCpuCapPct = nextTempCpuCap
@@ -1918,7 +1995,15 @@ class GovernorEngine(context: Context) {
             systemTempC = tempC,
             cfg = effTempThrottle,
             safetyFloorPct = cfg.safetyFloorPct,
-            isChargingOrPlugged = stableBatteryState.isPluggedOrCharging
+            isChargingOrPlugged = stableBatteryState.isPluggedOrCharging,
+            cpuSampleFresh = cpuSample?.fresh ?: true,
+            gpuSampleFresh = gpuSample?.fresh ?: true,
+            cpuSampleChanged = cpuSample?.changed ?: true,
+            gpuSampleChanged = gpuSample?.changed ?: true,
+            cpuSampleTicks = sampleTicks(cpuSample, tickDtMs),
+            gpuSampleTicks = sampleTicks(gpuSample, tickDtMs),
+            nowMs = nowMs,
+            cutoffDwellMs = ThermalArbiter.DEFAULT_CUTOFF_DWELL_MS
         )
         val prevCpuCutoff = arbiterState.cpuCutoff
         val prevGpuCutoff = arbiterState.gpuCutoff
@@ -1953,6 +2038,18 @@ class GovernorEngine(context: Context) {
                     "Hot part: ${heatZone.name} (CPU ${"%.0f".format(Locale.US, arb.cpuHeat * 100f)}%, GPU ${"%.0f".format(Locale.US, arb.gpuHeat * 100f)}%, system ${"%.0f".format(Locale.US, arb.sysHeat * 100f)}%)."
                 )
             }
+        }
+        // Early heat prediction: a small extra cut while the temperature is climbing towards the limit.
+        val predictCfg = cfg.tempThrottle
+        if (effTempThrottle.enabled && predictCfg.predictEnabled) {
+            val earlyCap = heatPredictor.step(
+                nowMs, tempC, effTempThrottle.startTempC, effTempThrottle.fullTempC,
+                predictCfg.predictLeadS, EARLY_MAX_CUT_PCT
+            ).coerceAtLeast(cfg.safetyFloorPct)
+            currentTempCpuCapPct = minOf(currentTempCpuCapPct, earlyCap)
+            currentTempGpuCapPct = minOf(currentTempGpuCapPct, earlyCap)
+        } else {
+            heatPredictor.reset()
         }
         val tempThrottleActive = (effTempThrottle.enabled &&
             (currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f)) ||
@@ -2335,9 +2432,24 @@ class GovernorEngine(context: Context) {
             } else {
                 1.0f
             }
-            val clusterPowerCap = (100f - cpuBaseCut * factor).coerceIn(cfg.safetyFloorPct, 100f)
+            val rawClusterPowerCap = (100f - cpuBaseCut * factor).coerceIn(cfg.safetyFloorPct, 100f)
+            // v5.4.1: the cluster holding the pinned kswapd keeps more speed under every throttle source.
+            val reliefPct = if (KswapdRelief.appliesTo(p.relatedCpus)) KswapdRelief.reliefPct else 0
+            val clusterThermalCap = KswapdRelief.relieve(currentTempCpuCapPct, reliefPct)
+            val clusterPowerCap = KswapdRelief.relieve(rawClusterPowerCap, reliefPct)
             smoothClusterPowerOnlyCap[p.policyId] = clusterPowerCap
-            clusterCapPct[p.policyId] = ThermalArbiter.merge(currentTempCpuCapPct, clusterPowerCap, cfg.safetyFloorPct, agreementBlend)
+            smoothClusterThermalCap[p.policyId] = clusterThermalCap
+            clusterCapPct[p.policyId] = ThermalArbiter.merge(clusterThermalCap, clusterPowerCap, cfg.safetyFloorPct, agreementBlend)
+            if (reliefPct > 0 && (clusterThermalCap > currentTempCpuCapPct + 0.5f || clusterPowerCap > rawClusterPowerCap + 0.5f) &&
+                nowMs - lastKswapdReliefLogMs >= 30_000L
+            ) {
+                lastKswapdReliefLogMs = nowMs
+                log(
+                    LogLevel.INFO, "Memory",
+                    "kswapd relief on ${p.name}: thermal cap ${currentTempCpuCapPct.roundToInt()}% -> ${clusterThermalCap.roundToInt()}%, " +
+                        "power cap ${rawClusterPowerCap.roundToInt()}% -> ${clusterPowerCap.roundToInt()}% ($reliefPct% of the cut removed)."
+                )
+            }
         }
 
         val effectiveCpuCapPct = ThermalArbiter.merge(currentTempCpuCapPct, cpuPowerCap, cfg.safetyFloorPct, agreementBlend)
@@ -2462,6 +2574,9 @@ class GovernorEngine(context: Context) {
                 }
             }
 
+            // v5.4.8: never ask below a floor the kernel has already enforced (see DeviceProfile.FloorBook).
+            smartMin = floorBook.effectiveMin(p.policyId, smartMin, nowMs).coerceIn(allowedMin, allowedMax)
+
             var (stdTargetFreq, cappedMax) = GovernorMath.selectFrequency(
                 availableFreqsKhz = p.availableFreqsKhz,
                 allowedMinKhz = smartMin,
@@ -2472,7 +2587,8 @@ class GovernorEngine(context: Context) {
             )
             var smoothStep: SmoothStep? = null
             if (smoothActive && !burstActive && !arbiterState.cpuCutoff && smartCapPct < 99.5f && smartCapPct == baseCapPct) {
-                val cPowerTighter = (smoothClusterPowerOnlyCap[p.policyId] ?: 100f) <= currentTempCpuCapPct + 0.01f
+                val clusterThermalCapNow = smoothClusterThermalCap[p.policyId] ?: currentTempCpuCapPct
+                val cPowerTighter = (smoothClusterPowerOnlyCap[p.policyId] ?: 100f) <= clusterThermalCapNow + 0.01f
                 val ladder = p.availableFreqsKhz.sorted().filter { it in smartMin..allowedMax }
                 smoothStep = smoothCapStep(
                     compId = "cpu_${p.policyId}",
@@ -2486,7 +2602,7 @@ class GovernorEngine(context: Context) {
                         if (powerThrottleActive) smoothTrimValue + powerBank.tighten else 0f
                     } else if (cPowerTighter) smoothTrimValue else 0f,
                     budgetAware = effPowerThrottle.budgetAware,
-                    thermalCapPct = currentTempCpuCapPct,
+                    thermalCapPct = clusterThermalCapNow,
                     powerCapPct = smoothClusterPowerOnlyCap[p.policyId] ?: 100f,
                     blend = agreementBlend,
                     overFrac = if (powerThrottleActive) powerBank.overFrac else 0f,
@@ -2567,6 +2683,15 @@ class GovernorEngine(context: Context) {
 
             if (!pinState.maxOnly && !pinState.perfUnavailable && prevWritten != null) {
                 if (liveMax == prevWritten && liveMin != null && liveMin != prevWritten) {
+                    // v5.4.8: the kernel kept a higher min than we wrote. After a few consistent
+                    // refusals this is a real floor, not a governor switch.
+                    if (liveMin > prevWritten && floorBook.noteClamped(p.policyId, liveMin, nowMs)) {
+                        log(
+                            LogLevel.INFO,
+                            "CpuPin",
+                            "policy${p.policyId}: kernel floor ${liveMin / 1000} MHz learned; requests below it are raised."
+                        )
+                    }
                     pinState.minRevertCount += 1
                     if (pinState.minRevertCount >= 3) {
                         val availGovsRaw = rootShell.readFile("${p.path}/scaling_available_governors").orEmpty()
@@ -2605,6 +2730,14 @@ class GovernorEngine(context: Context) {
                     }
                 } else {
                     pinState.minRevertCount = 0
+                    // A lower min was accepted: any learned floor above it was only a temporary clamp.
+                    if (liveMin != null && floorBook.noteAccepted(p.policyId, liveMin)) {
+                        log(
+                            LogLevel.INFO,
+                            "CpuPin",
+                            "policy${p.policyId}: lower min accepted again; learned floor cleared."
+                        )
+                    }
                 }
             }
 
@@ -4131,6 +4264,9 @@ class GovernorEngine(context: Context) {
         ramOrigMinHz = 0L
         lastRamReassertMs = 0L
         latchedPeakTempC = 0f
+        thermalGate.reset()
+        floorBook.reset()
+        lastControlTickMs = 0L
         afterburnDecision = AfterburnDecision(0f, AfterburnState.OFF)
         boostSelectedUntilMs = 0L
         smoothedSagMv = 0f
@@ -4144,6 +4280,7 @@ class GovernorEngine(context: Context) {
         sysTempCpuCapPct = 100f
         sysTempGpuCapPct = 100f
         arbiterState = ThermalArbiter.State()
+        heatPredictor.reset()
         heatZone = com.example.model.HeatZone.NONE
         heatPressure = 0f
         burstEndTimeMs = 0L

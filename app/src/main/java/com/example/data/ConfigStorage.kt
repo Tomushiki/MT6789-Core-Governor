@@ -519,6 +519,8 @@ class ConfigStorage(private val context: Context) {
                 put("gpuCutoffC", c.tempThrottle.gpuCutoffC.toDouble())
                 put("agreementEnabled", c.tempThrottle.agreementEnabled)
                 put("agreementBlend", c.tempThrottle.agreementBlend.toDouble())
+                put("predictEnabled", c.tempThrottle.predictEnabled)
+                put("predictLeadS", c.tempThrottle.predictLeadS.toDouble())
             })
             put("powerThrottle", JSONObject().apply {
                 put("enabled", c.powerThrottle.enabled)
@@ -930,7 +932,9 @@ class ConfigStorage(private val context: Context) {
                 cpuCutoffC = tObj.optDouble("cpuCutoffC", 90.0).toFloat().coerceIn(70f, 95f),
                 gpuCutoffC = tObj.optDouble("gpuCutoffC", 90.0).toFloat().coerceIn(70f, 95f),
                 agreementEnabled = tObj.optBoolean("agreementEnabled", true),
-                agreementBlend = tObj.optDouble("agreementBlend", 0.4).toFloat().coerceIn(0f, 1f)
+                agreementBlend = tObj.optDouble("agreementBlend", 0.4).toFloat().coerceIn(0f, 1f),
+                predictEnabled = tObj.optBoolean("predictEnabled", true),
+                predictLeadS = tObj.optDouble("predictLeadS", 60.0).toFloat().coerceIn(20f, 120f)
             ) else default.tempThrottle,
             powerThrottle = if (pObj != null) PowerThrottleConfig(
                 enabled = pObj.optBoolean("enabled", true),

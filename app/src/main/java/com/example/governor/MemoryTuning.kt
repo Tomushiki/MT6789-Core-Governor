@@ -20,10 +20,36 @@ data class MemSetup(
     val swapPath: String? = null,
     val swapMb: Int? = null,
     val mode: SwapPriorityMode = SwapPriorityMode.ZRAM_FIRST,
-    val vm: IntArray? = null // swappiness, vfs, minFreeKb, dirty, dirtyBg
+    val vm: IntArray? = null, // swappiness, vfs, minFreeKb, dirty, dirtyBg
+    val kswapdMask: Int? = null, // v5.4.0: CPU bit mask the memory daemons are pinned to (null = left alone)
+    val pinKcompactd: Boolean = true,
 ) {
-    val isEmpty: Boolean get() = zramMb == null && swapMb == null && vm == null
+    val isEmpty: Boolean get() = zramMb == null && swapMb == null && vm == null && kswapdMask == null
 }
+
+/**
+ * v5.4.3: saved choice for where ART compile processes (dex2oat, odrefresh) may run. Nothing is written to system
+ * properties: a watcher moves each compile process onto [mask] while it runs. [keep] = watcher on.
+ */
+data class ArtPrefs(
+    val mask: Int? = null,
+    val keep: Boolean = true
+)
+
+/** v5.4.0: saved choice for where the kernel's memory daemons (kswapd, optionally kcompactd) may run. */
+data class KswapdPrefs(
+    val mask: Int? = null,
+    val kcompactd: Boolean = true,
+    val keep: Boolean = true,
+    /** v5.4.1: percent of the throttle cut removed on the cluster(s) holding the pinned cores (0 = off). */
+    val relief: Int = 50
+)
+
+/** One memory daemon thread (kswapd0, kcompactd0) with the CPU list the kernel currently allows it on. */
+data class MemDaemon(val name: String, val pid: Int, val cpus: String)
+
+/** One CPU core with its max frequency (0 when the core is offline or has no cpufreq node). */
+data class CpuInfo(val id: Int, val maxKhz: Long)
 
 data class MemSnapshot(
     val totalKb: Long = 0,
@@ -48,7 +74,9 @@ data class MemSnapshot(
     val zramMemUsedBytes: Long = 0,
     val zramMemLimitBytes: Long = 0,
     val zramSamePages: Long = 0,
-    val zramCompactedPages: Long = 0
+    val zramCompactedPages: Long = 0,
+    val memDaemons: List<MemDaemon> = emptyList(),
+    val cpus: List<CpuInfo> = emptyList()
 )
 
 enum class SwapPriorityMode(val zramPrio: Int, val filePrio: Int) {
@@ -74,6 +102,20 @@ object MemoryTuning {
         echo '##VM'
         for f in swappiness vfs_cache_pressure min_free_kbytes dirty_ratio dirty_background_ratio; do
           echo "${'$'}f=${'$'}(cat /proc/sys/vm/${'$'}f 2>/dev/null)"
+        done
+        echo '##MEMD'
+        for c in /proc/[0-9]*/comm; do
+          read nm 2>/dev/null < ${'$'}c || continue
+          case "${'$'}nm" in
+            kswapd*|kcompactd*|dex2oat*|odrefresh*)
+              p=${'$'}{c#/proc/}; p=${'$'}{p%/comm}
+              echo "${'$'}nm ${'$'}p ${'$'}(grep Cpus_allowed_list /proc/${'$'}p/status 2>/dev/null | cut -f2)"
+              ;;
+          esac
+        done
+        echo '##CPUS'
+        for d in /sys/devices/system/cpu/cpu[0-9]*; do
+          echo "${'$'}{d##*cpu} ${'$'}(cat ${'$'}d/cpufreq/cpuinfo_max_freq 2>/dev/null)"
         done
     """.trimIndent()
 
@@ -113,6 +155,16 @@ object MemoryTuning {
             val f = it.trim().split(Regex("\\s+"))
             if (f.size < 5) null else SwapDev(f[0], f[1], f[2].toLongOrNull() ?: 0L, f[3].toLongOrNull() ?: 0L, f[4].toIntOrNull() ?: 0)
         }
+        val daemons = s["MEMD"].orEmpty().mapNotNull { l ->
+            val f = l.trim().split(Regex("\\s+"))
+            val pid = f.getOrNull(1)?.toIntOrNull()
+            if (f.size < 2 || pid == null) null else MemDaemon(f[0], pid, f.getOrElse(2) { "" })
+        }.sortedBy { it.name }
+        val cpuList = s["CPUS"].orEmpty().mapNotNull { l ->
+            val f = l.trim().split(Regex("\\s+"))
+            val id = f.getOrNull(0)?.toIntOrNull()
+            if (id == null) null else CpuInfo(id, f.getOrNull(1)?.toLongOrNull() ?: 0L)
+        }.sortedBy { it.id }
         return MemSnapshot(
             totalKb = meminfoKb(mi, "MemTotal"),
             availKb = meminfoKb(mi, "MemAvailable"),
@@ -136,7 +188,9 @@ object MemoryTuning {
             zramMemUsedBytes = stat.getOrNull(2)?.toLongOrNull() ?: 0L,
             zramMemLimitBytes = stat.getOrNull(3)?.toLongOrNull() ?: 0L,
             zramSamePages = stat.getOrNull(5)?.toLongOrNull() ?: 0L,
-            zramCompactedPages = stat.getOrNull(6)?.toLongOrNull() ?: 0L
+            zramCompactedPages = stat.getOrNull(6)?.toLongOrNull() ?: 0L,
+            memDaemons = daemons,
+            cpus = cpuList
         )
     }
 
@@ -199,6 +253,122 @@ object MemoryTuning {
         return sb.toString()
     }
 
+    // ---- v5.4.0: choose which CPU cores the memory daemons run on ----
+
+    /** Largest CPU bit mask we accept (16 cores). */
+    const val MAX_CPU_MASK = 0xFFFF
+
+    fun maskOf(cpus: Collection<Int>): Int = cpus.filter { it in 0..15 }.fold(0) { m, c -> m or (1 shl c) }
+
+    fun cpusOfMask(mask: Int): Set<Int> = (0..15).filter { mask and (1 shl it) != 0 }.toSet()
+
+    /** Parses a kernel CPU list such as "0-5" or "0-2,6,7". Bad pieces are skipped. */
+    fun parseCpuList(text: String): Set<Int> {
+        val out = HashSet<Int>()
+        for (part in text.trim().split(',')) {
+            val p = part.trim()
+            if (p.isEmpty()) continue
+            val dash = p.indexOf('-')
+            if (dash < 0) {
+                p.toIntOrNull()?.let { if (it in 0..15) out.add(it) }
+            } else {
+                val a = p.substring(0, dash).toIntOrNull()
+                val b = p.substring(dash + 1).toIntOrNull()
+                if (a != null && b != null && a <= b) for (c in a..b) if (c in 0..15) out.add(c)
+            }
+        }
+        return out
+    }
+
+    /** Formats a set of cores the way the kernel prints it: 0-5,7. */
+    fun formatCpuList(cpus: Set<Int>): String {
+        if (cpus.isEmpty()) return ""
+        val sorted = cpus.sorted()
+        val sb = StringBuilder()
+        var i = 0
+        while (i < sorted.size) {
+            var j = i
+            while (j + 1 < sorted.size && sorted[j + 1] == sorted[j] + 1) j++
+            if (sb.isNotEmpty()) sb.append(',')
+            if (j == i) sb.append(sorted[i]) else sb.append(sorted[i]).append('-').append(sorted[j])
+            i = j + 1
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Cores grouped by max frequency, slowest group first. The slowest group is the "little" cluster, the
+     * fastest the "big" one. Offline cores (max 0) join the group of their neighbour with the same index range
+     * so they are never left out of a preset.
+     */
+    fun coreGroups(cpus: List<CpuInfo>): List<Set<Int>> {
+        val known = cpus.filter { it.maxKhz > 0 }
+        if (known.isEmpty()) return emptyList()
+        val groups = known.groupBy { it.maxKhz }.toSortedMap().values.map { g -> g.map { it.id }.toMutableSet() }
+        for (off in cpus.filter { it.maxKhz <= 0 }) {
+            val near = groups.minByOrNull { g -> g.minOf { kotlin.math.abs(it - off.id) } }
+            near?.add(off.id)
+        }
+        return groups.map { it.toSet() }
+    }
+
+    /**
+     * Root script that moves every kswapd (and optionally kcompactd) thread onto the cores in [mask].
+     * Exit 41 = no such thread found, 42 = taskset refused every one of them. Safe to run again at any time.
+     */
+    fun kswapdScript(mask: Int, includeKcompactd: Boolean): String? {
+        if (mask !in 1..MAX_CPU_MASK) return null
+        val hex = Integer.toHexString(mask)
+        val pattern = if (includeKcompactd) "kswapd*|kcompactd*" else "kswapd*"
+        return buildString {
+            append("n=0; f=0\n")
+            append("for c in /proc/[0-9]*/comm; do\n")
+            append("  read nm 2>/dev/null < \$c || continue\n")
+            append("  case \"\$nm\" in\n")
+            append("    $pattern)\n")
+            append("      p=\${c#/proc/}; p=\${p%/comm}\n")
+            append("      n=\$((n+1))\n")
+            append("      taskset -p $hex \$p >/dev/null 2>&1 || f=\$((f+1))\n")
+            append("      ;;\n")
+            append("  esac\n")
+            append("done\n")
+            append("[ \$n -gt 0 ] || exit 41\n")
+            append("[ \$f -lt \$n ] || exit 42\n")
+        }
+    }
+
+    // ---- v5.4.3: keep ART compile processes (dex2oat, odrefresh) on chosen cores. Process watcher only: no
+    // system properties, nothing to set again after a reboot. ----
+
+    /** Exit code of [artPinScript] when at least one compile process was found (and moved). 0 = none running. */
+    const val ART_FOUND_EXIT = 7
+
+    /**
+     * Moves every running dex2oat / odrefresh process (all of its threads, `taskset -ap`) onto [mask]. Runs in a
+     * subshell so it is safe in the shared root shell. Exit [ART_FOUND_EXIT] = found at least one, 0 = none.
+     */
+    fun artPinScript(mask: Int): String? {
+        if (mask !in 1..MAX_CPU_MASK) return null
+        val hex = Integer.toHexString(mask)
+        return buildString {
+            append("(\n")
+            append("n=0\n")
+            append("for c in /proc/[0-9]*/comm; do\n")
+            append("  read nm 2>/dev/null < \$c || continue\n")
+            append("  case \"\$nm\" in\n")
+            append("    dex2oat*|odrefresh*)\n")
+            append("      p=\${c#/proc/}; p=\${p%/comm}\n")
+            append("      n=\$((n+1))\n")
+            append("      taskset -ap $hex \$p >/dev/null 2>&1\n")
+            append("      ;;\n")
+            append("  esac\n")
+            append("done\n")
+            append("[ \$n -gt 0 ] && exit $ART_FOUND_EXIT\n")
+            append("exit 0\n")
+            append(")\n")
+        }
+    }
+
     /** Boot-time version: the swap file is only created when missing, then always re-initialised and enabled. */
     fun bootScript(setup: MemSetup): String? {
         val sb = StringBuilder()
@@ -216,6 +386,8 @@ object MemoryTuning {
             }
         }
         setup.vm?.takeIf { it.size == 5 }?.let { sb.append(vmScript(it[0], it[1], it[2], it[3], it[4])) }
+        // Last on purpose, in its own subshell: a failed pin (exit 41/42) must not stop the swap setup above.
+        setup.kswapdMask?.let { m -> kswapdScript(m, setup.pinKcompactd)?.let { sb.append("(\n").append(it).append(")\n") } }
         return sb.toString()
     }
 }

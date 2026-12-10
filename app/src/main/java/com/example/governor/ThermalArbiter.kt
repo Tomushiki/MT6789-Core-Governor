@@ -44,13 +44,19 @@ object ThermalArbiter {
     private const val VALID_MAX_C = 150f
     private const val ZONE_MIN_HEAT = 0.02f
 
+    /** v5.4.8: how long a temperature has to stay at/above the cutoff before the floor is slammed. */
+    const val DEFAULT_CUTOFF_DWELL_MS = 1_500L
+
     data class State(
         val cpuCapPct: Float = 100f,
         val gpuCapPct: Float = 100f,
         val cpuPeakC: Float = 0f,
         val gpuPeakC: Float = 0f,
         val cpuCutoff: Boolean = false,
-        val gpuCutoff: Boolean = false
+        val gpuCutoff: Boolean = false,
+        /** v5.4.8: when the CPU/GPU first read at or above its cutoff (dwell timer), -1 when below. */
+        val cpuHotSinceMs: Long = -1L,
+        val gpuHotSinceMs: Long = -1L
     )
 
     data class Result(
@@ -101,7 +107,23 @@ object ThermalArbiter {
         systemTempC: Float,
         cfg: TempThrottleConfig,
         safetyFloorPct: Float,
-        isChargingOrPlugged: Boolean
+        isChargingOrPlugged: Boolean,
+        /**
+         * v5.4.8: false when the sample is a repeated, out-of-date value (see SensorFreshness). A stale sample
+         * can never *start* a cutoff, and is never used to *release* one either.
+         */
+        cpuSampleFresh: Boolean = true,
+        gpuSampleFresh: Boolean = true,
+        /** v5.4.8: false when the sample is unchanged, so its cap is not integrated again. */
+        cpuSampleChanged: Boolean = true,
+        gpuSampleChanged: Boolean = true,
+        /** v5.4.8: control ticks this CPU/GPU sample spans (see [GovernorMath.timeScaledAlpha]). */
+        cpuSampleTicks: Float = 1f,
+        gpuSampleTicks: Float = 1f,
+        /** Timestamp of this tick, used for the dwell timer. */
+        nowMs: Long = 0L,
+        /** Time the temperature has to hold at/above the cutoff before the floor is slammed. 0 = immediate. */
+        cutoffDwellMs: Long = 0L
     ): Result {
         // The hard safety cutoff stays on even when temperature throttling is switched off; only the cuts below need [enabled].
         val offset = if (isChargingOrPlugged && cfg.chargingAware) cfg.chargingStartOffsetC.coerceIn(0f, 5f) else 0f
@@ -114,19 +136,37 @@ object ThermalArbiter {
         val cpuCutoffC = cutoffOf(cfg.cpuCutoffC)
         val gpuCutoffC = cutoffOf(cfg.gpuCutoffC)
 
-        // Hard cutoffs (latched with a release band).
+        // Hard cutoffs (latched with a release band, started only by a fresh sample held for the dwell time).
         val cpuOk = valid(cpuTempC)
         val gpuOk = valid(gpuTempC)
+        val dwellActive = nowMs > 0L && cutoffDwellMs > 0L
+        val cpuHotSince = when {
+            !cpuOk || cpuTempC < cpuCutoffC -> -1L
+            // A stale sample may keep an already latched cutoff, but cannot start a dwell timer.
+            prev.cpuHotSinceMs < 0L && !cpuSampleFresh -> -1L
+            prev.cpuHotSinceMs < 0L -> nowMs
+            else -> prev.cpuHotSinceMs
+        }
+        val gpuHotSince = when {
+            !gpuOk || gpuTempC < gpuCutoffC -> -1L
+            prev.gpuHotSinceMs < 0L && !gpuSampleFresh -> -1L
+            prev.gpuHotSinceMs < 0L -> nowMs
+            else -> prev.gpuHotSinceMs
+        }
         val cpuCut = when {
             !cpuOk -> false
-            cpuTempC >= cpuCutoffC -> true
-            cpuTempC <= cpuCutoffC - CUTOFF_RELEASE_C -> false
+            cpuTempC >= cpuCutoffC ->
+                prev.cpuCutoff || !cpuSampleFresh || !dwellActive ||
+                    (cpuHotSince >= 0L && nowMs - cpuHotSince >= cutoffDwellMs)
+            cpuTempC <= cpuCutoffC - CUTOFF_RELEASE_C -> !cpuSampleFresh && prev.cpuCutoff
             else -> prev.cpuCutoff
         }
         val gpuCut = when {
             !gpuOk -> false
-            gpuTempC >= gpuCutoffC -> true
-            gpuTempC <= gpuCutoffC - CUTOFF_RELEASE_C -> false
+            gpuTempC >= gpuCutoffC ->
+                prev.gpuCutoff || !gpuSampleFresh || !dwellActive ||
+                    (gpuHotSince >= 0L && nowMs - gpuHotSince >= cutoffDwellMs)
+            gpuTempC <= gpuCutoffC - CUTOFF_RELEASE_C -> !gpuSampleFresh && prev.gpuCutoff
             else -> prev.gpuCutoff
         }
 
@@ -137,17 +177,19 @@ object ThermalArbiter {
         var gpuPeak = prev.gpuPeakC
         if (cfg.enabled && cfg.zoneAware) {
             val compStart = (cfg.componentStartC - offset).coerceAtLeast(20f)
+            // v5.4.8: both parts share one temperature span, so their heats are comparable. Normalising
+            // each over its own cutoff made the same temperature read hotter on the part with the lower
+            // cutoff, which then won the zone and got cut hardest for no physical reason.
+            val sharedSpan = (maxOf(cpuCutoffC, gpuCutoffC) - compStart).coerceAtLeast(5f)
             if (cpuOk) {
                 val (eff, peak) = latch(cpuTempC, prev.cpuPeakC, cfg.hysteresisC)
                 cpuPeak = peak
-                val span = (cpuCutoffC - compStart).coerceAtLeast(5f)
-                cpuHeat = ((eff - compStart) / span).coerceIn(0f, 1f)
+                cpuHeat = ((eff - compStart) / sharedSpan).coerceIn(0f, 1f)
             }
             if (gpuOk) {
                 val (eff, peak) = latch(gpuTempC, prev.gpuPeakC, cfg.hysteresisC)
                 gpuPeak = peak
-                val span = (gpuCutoffC - compStart).coerceAtLeast(5f)
-                gpuHeat = ((eff - compStart) / span).coerceIn(0f, 1f)
+                gpuHeat = ((eff - compStart) / sharedSpan).coerceIn(0f, 1f)
             }
         }
         // A latched cutoff always counts as fully hot, so the neighbour keeps its share of the cut while it holds.
@@ -164,16 +206,37 @@ object ThermalArbiter {
         val targetCpu = (100f - max(cpuOwn, cpuFromGpu)).coerceIn(safetyFloorPct, 100f)
         val targetGpu = (100f - max(gpuOwn, gpuFromCpu)).coerceIn(safetyFloorPct, 100f)
 
-        val alpha = cfg.reactionSpeed.coerceIn(0.05f, 1.0f)
-        var nextCpu = (prev.cpuCapPct + (targetCpu - prev.cpuCapPct) * alpha).coerceIn(safetyFloorPct, 100f)
-        var nextGpu = (prev.gpuCapPct + (targetGpu - prev.gpuCapPct) * alpha).coerceIn(safetyFloorPct, 100f)
+        // v5.4.8: each part is smoothed with its own sample's time span, so a slow sensor keeps the
+        // filter's wall-time constant instead of reacting once per its cadence.
+        val baseAlpha = cfg.reactionSpeed.coerceIn(0.05f, 1.0f)
+        val alphaCpu = GovernorMath.timeScaledAlpha(baseAlpha, cpuSampleTicks)
+        val alphaGpu = GovernorMath.timeScaledAlpha(baseAlpha, gpuSampleTicks)
+        var nextCpu = if (cpuSampleChanged) {
+            (prev.cpuCapPct + (targetCpu - prev.cpuCapPct) * alphaCpu).coerceIn(safetyFloorPct, 100f)
+        } else {
+            prev.cpuCapPct.coerceIn(safetyFloorPct, 100f)
+        }
+        var nextGpu = if (gpuSampleChanged) {
+            (prev.gpuCapPct + (targetGpu - prev.gpuCapPct) * alphaGpu).coerceIn(safetyFloorPct, 100f)
+        } else {
+            prev.gpuCapPct.coerceIn(safetyFloorPct, 100f)
+        }
         // The safety cutoff is instant: no smoothing.
         if (cpuCut) nextCpu = safetyFloorPct.coerceIn(0f, 100f)
         if (gpuCut) nextGpu = safetyFloorPct.coerceIn(0f, 100f)
 
         val pressure = max(sysHeat, max(cpuHeat, gpuHeat))
         return Result(
-            state = State(nextCpu, nextGpu, cpuPeak, gpuPeak, cpuCut, gpuCut),
+            state = State(
+                cpuCapPct = nextCpu,
+                gpuCapPct = nextGpu,
+                cpuPeakC = cpuPeak,
+                gpuPeakC = gpuPeak,
+                cpuCutoff = cpuCut,
+                gpuCutoff = gpuCut,
+                cpuHotSinceMs = cpuHotSince,
+                gpuHotSinceMs = gpuHotSince
+            ),
             cpuCapPct = nextCpu,
             gpuCapPct = nextGpu,
             zone = classify(cpuHeat, gpuHeat, sysHeat),

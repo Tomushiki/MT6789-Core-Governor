@@ -11,6 +11,9 @@
 package com.example.service
 
 import android.content.Context
+import com.example.governor.ArtPrefs
+import com.example.governor.KswapdPrefs
+import com.example.governor.KswapdRelief
 import com.example.governor.MemSetup
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
@@ -22,7 +25,7 @@ object MemoryStore {
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun applyOnBoot(c: Context): Boolean = p(c).getBoolean("boot", false)
-    fun setApplyOnBoot(c: Context, v: Boolean) { p(c).edit().putBoolean("boot", v).apply() }
+    fun setApplyOnBoot(c: Context, v: Boolean) { p(c).edit().putBoolean("boot", v).apply(); syncRelief(c) }
 
     fun mode(c: Context): SwapPriorityMode =
         runCatching { SwapPriorityMode.valueOf(p(c).getString("mode", "ZRAM_FIRST")!!) }.getOrDefault(SwapPriorityMode.ZRAM_FIRST)
@@ -34,16 +37,64 @@ object MemoryStore {
         p(c).edit().putString("vm", v.joinToString(",")).apply()
     }
 
+    /** v5.4.0: which cores the memory daemons (kswapd, kcompactd) are pinned to. mask null = never set / reset. */
+    fun kswapd(c: Context): KswapdPrefs {
+        val sp = p(c)
+        val mask = sp.getInt("ks_mask", 0).takeIf { it in 1..MemoryTuning.MAX_CPU_MASK }
+        return KswapdPrefs(
+            mask, sp.getBoolean("ks_kcompactd", true), sp.getBoolean("ks_keep", true),
+            sp.getInt("ks_relief", 50).coerceIn(0, KswapdRelief.MAX_RELIEF_PCT)
+        )
+    }
+
+    /**
+     * v5.4.1: hands the saved core choice to the engine's throttle-relief state. Relief only counts while the pin is
+     * really kept (the keep-pinned switch or apply-on-boot is on), so a pin that is never re-applied after a reboot
+     * cannot leave a cluster un-throttled for no reason.
+     */
+    fun syncRelief(c: Context) {
+        val k = kswapd(c)
+        val m = k.mask
+        if (m != null && (k.keep || applyOnBoot(c))) KswapdRelief.set(MemoryTuning.cpusOfMask(m), k.relief)
+        else KswapdRelief.clear()
+    }
+
+    fun saveKswapd(c: Context, v: KswapdPrefs) {
+        val e = p(c).edit()
+        if (v.mask == null) e.remove("ks_mask") else e.putInt("ks_mask", v.mask)
+        e.putBoolean("ks_kcompactd", v.kcompactd).putBoolean("ks_keep", v.keep).putInt("ks_relief", v.relief).apply()
+        syncRelief(c)
+    }
+
+    /** v5.4.3: where ART compile processes (dex2oat) may run. mask null = never set / reset. */
+    fun art(c: Context): ArtPrefs {
+        val sp = p(c)
+        val mask = sp.getInt("art_mask", 0).takeIf { it in 1..MemoryTuning.MAX_CPU_MASK }
+        return ArtPrefs(mask, sp.getBoolean("art_keep", true))
+    }
+
+    fun saveArt(c: Context, v: ArtPrefs) {
+        val e = p(c).edit()
+        if (v.mask == null) e.remove("art_mask") else e.putInt("art_mask", v.mask)
+        e.putBoolean("art_keep", v.keep)
+        // 5.4.2 leftovers (property backups) are no longer used.
+        e.remove("art_threads").remove("art_orig")
+        e.apply()
+    }
+
     fun load(c: Context): MemSetup {
         val sp = p(c)
         val vm = sp.getString("vm", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.toIntArray()?.takeIf { it.size == 5 }
+        val ks = kswapd(c)
         return MemSetup(
             zramMb = if (sp.contains("zram_mb")) sp.getInt("zram_mb", 0) else null,
             zramAlg = sp.getString("zram_alg", "") ?: "",
             swapPath = sp.getString("swap_path", null),
             swapMb = if (sp.contains("swap_mb")) sp.getInt("swap_mb", 0) else null,
             mode = mode(c),
-            vm = vm
+            vm = vm,
+            kswapdMask = ks.mask,
+            pinKcompactd = ks.kcompactd
         )
     }
 }
@@ -69,5 +120,79 @@ object MemoryBoot {
                 log("Memory: boot apply failed: ${t.message}")
             }
         }.start()
+    }
+}
+
+/**
+ * v5.4.0: keeps kswapd/kcompactd where the user put them. The kernel moves kswapd back to every core whenever a CPU
+ * comes online again (hotplug), so a one-time pin can silently undo itself; this re-applies it once a minute while
+ * the screen is on, and right after the service starts.
+ */
+object KswapdKeeper {
+    private const val FIRST_DELAY_MS = 20_000L
+    private const val PERIOD_MS = 60_000L
+
+    suspend fun run(
+        context: Context,
+        exec: suspend (String) -> Int,
+        screenOn: () -> Boolean,
+        log: (String) -> Unit
+    ) {
+        kotlinx.coroutines.delay(FIRST_DELAY_MS)
+        var lastFailed = false
+        while (true) {
+            val prefs = MemoryStore.kswapd(context)
+            val mask = prefs.mask
+            if (mask != null && prefs.keep && screenOn()) {
+                // Subshell: the script uses `exit`, which would otherwise close the shared root shell.
+                val script = MemoryTuning.kswapdScript(mask, prefs.kcompactd)?.let { "(\n$it)" }
+                if (script != null) {
+                    val code = try { exec(script) } catch (t: Throwable) { -1 }
+                    if (code != 0 && !lastFailed) log("Memory: could not keep kswapd on its cores (exit $code).")
+                    lastFailed = code != 0
+                }
+            }
+            kotlinx.coroutines.delay(PERIOD_MS)
+        }
+    }
+}
+
+/**
+ * v5.4.3: process monitor for ART compiles. While it is on and cores are chosen, it looks for dex2oat / odrefresh
+ * processes and moves each one (all threads) onto the chosen cores. No system property is touched, so there is
+ * nothing to set up again after a reboot. The check is one cheap read of /proc/<pid>/comm: every 2 s while a
+ * compile is running (to catch helpers it starts), every 5 s with the screen on, every 15 s with the screen off
+ * (the nightly background compile). It sleeps through the idle checks without logging.
+ */
+object ArtWatcher {
+    private const val FIRST_DELAY_MS = 15_000L
+    private const val BUSY_MS = 2_000L
+    private const val IDLE_ON_MS = 5_000L
+    private const val IDLE_OFF_MS = 15_000L
+
+    suspend fun run(
+        context: Context,
+        exec: suspend (String) -> Int,
+        screenOn: () -> Boolean,
+        log: (String) -> Unit
+    ) {
+        kotlinx.coroutines.delay(FIRST_DELAY_MS)
+        var wasBusy = false
+        while (true) {
+            val prefs = MemoryStore.art(context)
+            val mask = prefs.mask
+            var next = if (screenOn()) IDLE_ON_MS else IDLE_OFF_MS
+            if (mask != null && prefs.keep) {
+                val script = MemoryTuning.artPinScript(mask)
+                if (script != null) {
+                    val code = try { exec(script) } catch (t: Throwable) { -1 }
+                    val busy = code == MemoryTuning.ART_FOUND_EXIT
+                    if (busy) next = BUSY_MS
+                    if (busy && !wasBusy) log("Memory: compile process found, kept on cores ${MemoryTuning.cpusOfMask(mask).sorted().joinToString(",")}.")
+                    wasBusy = busy
+                }
+            } else wasBusy = false
+            kotlinx.coroutines.delay(next)
+        }
     }
 }

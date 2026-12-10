@@ -259,6 +259,22 @@ class GovernorService : Service() {
 
     private fun startStutterHunterLoop() {
         if (stutterHunterJob?.isActive == true) return
+        serviceScope.launch(Dispatchers.IO) {
+            KswapdKeeper.run(
+                context = applicationContext,
+                exec = { script -> engine.rootShell.exec(script).exitCode },
+                screenOn = { screenInteractiveFlag },
+                log = { engine.log(com.example.model.LogLevel.INFO, "Memory", it) }
+            )
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            ArtWatcher.run(
+                context = applicationContext,
+                exec = { script -> engine.rootShell.exec(script).exitCode },
+                screenOn = { screenInteractiveFlag },
+                log = { engine.log(com.example.model.LogLevel.INFO, "Memory", it) }
+            )
+        }
         val runner = stutterHunterRunner ?: StutterHunterRunner(
             context = applicationContext,
             engine = engine,

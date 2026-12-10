@@ -6,6 +6,97 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.5.1] - 2026-12-10
+
+### Changed
+- **Process monitor moved to the Apps tab.** It is now the third sub-tab there (Apps / Control / Process monitor) instead of sitting under the device scoreboard, so the System tab is just the device rating, its score history and the leaderboard. Same rows, culprit sensitivity, notes and stop dialog, in a new `ProcessMonitorScreen.kt`.
+- Version 5.5.1 (versionCode 135).
+
+## [5.5.0] - 2026-12-10
+
+### Added
+- **Device ID in score posts.** A stable short identifier (`DevID`, 10 hex chars of a SHA-256 over ANDROID_ID plus the hardware line) is published with each score. It is never the raw value, and volatile facts (current CPU/GPU cap, temperature) are not part of it, so it does not change between runs.
+- **One entry per device in the leaderboard.** Entries are grouped by DevID: re-uploading a score (after a ROM update, or with a different capped CPU line) replaces the old one instead of adding a second device. Posts without an ID are grouped by device + SoC + ROM.
+- **Your upload timeline.** Every score post from this device is kept and shown under the rank (newest first), so earlier uploads stay visible even though only the newest one is listed.
+
+### Fixed
+- **Rank total double-counted your own score.** `compare()` always added one for "your device", even when your uploaded post was already among the entries: with a single uploaded device it showed "1 of 2". It now shows "1 of 1" when your score is listed, and the "•" marker and rank use the same DevID (with the device + ROM fallback for old posts).
+- Version 5.5.0 (versionCode 134).
+
+## [5.4.9] - 2026-12-10
+
+### Changed
+- **"Send in Telegram" instead of a share sheet.** Sending the device score now copies the ready `#cgscore` post to the clipboard and opens the score channel (t.me/coregovernorscores) directly, so there is no app to choose and no score left behind as copy-only text. The post is pasted and sent in the chat there.
+- The leaderboard note explains the new flow, and a short toast confirms the post was copied.
+- Version 5.4.9 (versionCode 133).
+
+## [5.4.8] - 2026-12-10
+
+### Changed
+- **One device profile instead of scattered assumptions.** Cluster names now come from each policy's real top OPP and core count (fastest = Big/Prime, slowest = Efficiency), not from fixed 2100/2050 MHz thresholds, so 2+2+2+2, 6-core and boot-capped SoCs are labelled correctly. The discovery log states the profile it resolved, including clusters that expose fewer than 4 OPP steps.
+- **Every frequency source is merged.** `scaling_available_frequencies`, `scaling_boost_frequencies` and the cpuinfo hardware min/max are combined into one ladder. A kernel that only publishes min/max (or starts with a boot-limited scaling_max) no longer collapses to a two-step ladder, and entries above the hardware maximum are dropped.
+- **Capability model.** Discovery probes what the kernel actually exposes (kernel thermal engine, EAS/schedutil, uclamp, cgroup v2, GED, gpufreqv2, KGSL, DDR devfreq, cpuset, lmkd) in one call and keeps it in `HardwareSpec.capabilities`. DDR discovery is skipped when there is no devfreq, and a non-MediaTek GPU is read through KGSL devfreq (monitoring only, since there is no fix-opp node).
+- **Battery and thermal nodes are found on more devices.** `Battery`, `bms`, `mtk-gauge`, `battery_psy`, `max170xx_battery` and `fuel_gauge` are all probed for current/voltage/status/capacity/cycles (the status node used to be hardcoded to lowercase `battery`).
+- **Sensor freshness.** Each temperature node is now integrated once per real update. MTK zones refresh every 1-5 s while the loop ticks every 200-400 ms, so the old loop fed one measurement into the EMA, the peak latch and the arbiter many times: thermal cuts overshot on the way up and lingered on the way down. The gate learns each node's own cadence, keeps its scale resolved from its values (a zone that read 0 at discovery no longer locks divisor 1), and a component node that stops changing for 12 s is treated as unknown.
+- **Cutoff dwell + stale-sample rules.** The hard CPU/GPU cutoff has a dwell timer (1.5 s) so one hot sample does not slam the floor, a stale *hot* sample still trips it (safety), and a stale *cool* sample can no longer release it. The cap smoothing also no longer re-integrates an unchanged sample.
+- **Capacity-based frequency selection.** Load is placed in capacity (frequency) space and snapped to the nearest real OPP instead of onto the OPP's index. On a bottom-heavy ladder the old index mapping landed one or two steps too high. The same applies to GPU OPP positions.
+- **Comparable component heat.** CPU and GPU heat are now normalised over one shared temperature span. Before, each was normalised over its own cutoff, so the same temperature read hotter on the part with the lower cutoff and won the heat zone (and the hardest cut) for no physical reason.
+- **Cluster load when one core is pinned.** With average mode selected, the busiest core is still used when it is 25 points or more above the cluster average: every core in a policy runs at the same frequency, so a concentrated load must be served, while a balanced cluster keeps the average.
+- **Battery capacity units are resolved, not assumed.** mAh, uAh and nAh gauges all resolve to a phone-sized mAh value; the old fixed `> 50 000` split misread nAh gauges.
+- **Time-corrected smoothing.** A sample that spans several control ticks (a slow kernel sensor) is smoothed with `1-(1-alpha)^ticks`, so the filter keeps its wall-time constant instead of slowing down to the sensor's cadence. Applied to the system thermal curve and to each part in the arbiter.
+- **Learned frequency floor.** When the kernel keeps raising `scaling_min_freq` above what was written, the floor is learned after repeated consistent refusals and requests below it are raised. It is cleared when a lower value is accepted again, and expires after 30 s without re-confirmation so a temporary clamp is retried.
+- Version 5.4.8 (versionCode 132).
+
+## [5.4.5] - 2026-12-09
+
+### Changed
+- **Monitor and Metrics are one tab.** The Monitor tab's switch is now Live / Metrics / Presets / HUD. The Metrics page is the same screen as before (live graphs, saved sessions, session detail and comparison, with Back going out of a session first). The Metrics tab is gone from the bottom bar; links that pointed to it (Auto-tune "open session") land on the Monitor tab's Metrics page.
+- **Apps and Control are one tab.** The Apps tab's switch is now Apps / Control. The per-game Auto-tune page still opens full screen from Apps.
+- **Tuning has a home page.** Instead of one long list behind ten small chips (and an "All" list of everything), Tuning opens on a list of nine tiles with a one-line description each and an On/Off badge where it applies: Speed ranges, Response & startup, Heat limits, Power limit, Screen-off saving, Overlay, Game boosts & extras, Game threads, Presets & hardware. A tile opens only that group, with a back arrow (the system Back button works too).
+- Afterburn and Stutter hunter moved from the Power group to Game boosts & extras with Sensor pinning. No setting was removed or renamed, and all saved values are unchanged.
+- Version 5.4.5 (versionCode 129).
+
+## [5.4.3] - 2026-12-09
+
+### Changed
+- **ART compile cores is now a process monitor only.** No system properties are set any more (`dalvik.vm.*dex2oat-cpu-set`, thread counts, backup/restore of originals), and nothing is applied at boot, so there is nothing to set again after a reboot. While "Keep watching" is on, the service looks for `dex2oat` / `odrefresh` processes and moves each one (all threads, `taskset -ap`) onto the cores you selected. Checks: every 2 s while a compile runs, every 5 s with the screen on, every 15 s with the screen off. Apply also moves a compile that is running right now; Reset forgets the choice and frees running compiles.
+- Removed: Max compile threads slider, property read/reset, ART part of apply-on-boot.
+- The kswapd keeper now runs its script in a subshell so an `exit` in it can never close the shared root shell.
+- Version 5.4.3 (versionCode 128).
+
+## [5.4.2] - 2026-12-09
+
+### Added
+- **ART compile cores (Memory tab).** New card to limit which cores ART's compile workers (`dex2oat`, also `odrefresh`) may use, so installs, updates and the nightly background optimisation stop hogging the big cores. Same per-core chips and All / Little / Big quick choices as the kswapd card. It sets the system's own compile properties (`dalvik.vm.dex2oat-cpu-set`, `boot-`, `image-` and `background-dex2oat-cpu-set`), which the system reads each time it starts a compile, and also moves any compile that is already running (all of its threads) with `taskset -ap`.
+- **Max compile threads** slider (Auto, 1-8): `dalvik.vm.dex2oat-threads` and `background-dex2oat-threads`.
+- **Keep applying:** the properties reset at reboot, so the service sets them again at start (even with the screen off) and refreshes the running-compile pin once a minute while the screen is on; apply-on-boot also includes them. The card shows the current core set and any compile running right now.
+- **Reset** restores the exact property values the phone had before the first change and lets running compiles use every core.
+
+### Changed
+- Boot apply now runs the ART and kswapd pins in their own subshells, so one failing never stops the other or the swap setup.
+- Version 5.4.2 (versionCode 127).
+
+## [5.4.1] - 2026-12-09
+
+### Added
+- **Throttle relief for the kswapd cluster ("leverage").** New slider in the Memory tab's kswapd card (0-80%, default 50%, steps of 5). The CPU cluster(s) that hold the pinned cores now lose less speed under every throttle source: the thermal cap, the power-limit cap and the smooth power limiter all take the relieved values for that cluster, so memory reclaim stays responsive. At 50%, a cluster the others cut to 50% speed is cut to 75% instead; at 80%, a cap of 20% becomes 84%. A cap of 100% is untouched and relief can never make a cap tighter. The emergency thermal cutoff and the safety floor are not changed.
+- The relief only counts while the pin is really kept (Keep it pinned or apply-on-boot is on), and resetting to all cores switches it off. A Log line ("kswapd relief on ...") shows the caps before and after, at most once every 30 s.
+
+### Changed
+- Version 5.4.1 (versionCode 126).
+
+## [5.4.0] - 2026-12-09
+
+### Added
+- **Choose which CPU cores kswapd runs on (Memory tab).** New "Memory daemon cores (kswapd)" card: pick any combination of cores with one chip per core (with its max GHz), or use the quick choices All / Little / Big (groups are built from each core's max frequency, so it adapts to the phone). The card shows where kswapd0 and kcompactd0 are allowed to run right now (read from `/proc/<pid>/status`). Pinning uses `taskset -p <hex mask> <pid>` on every `kswapd*` thread found by name, so it never touches the wrong process (the earlier manual `taskset -p 3f 2` hit `kthreadd` because `pidof kswapd0` printed nothing).
+- **Also move kcompactd** (memory compaction) with the same choice, on by default.
+- **Keep it pinned.** The kernel resets kswapd to all cores whenever a CPU comes back online, so the service re-applies the saved choice every minute while the screen is on (first run 20 s after the service starts). Failures are logged once.
+- **Boot.** When the Memory tab's apply-on-boot switch is on, the saved core choice is applied with the rest of the saved memory setup, last, so a failed pin can never stop the swap setup.
+- "Reset to all cores" restores the default and forgets the saved pin.
+
+### Changed
+- Version 5.4.0 (versionCode 125).
+
 ## [5.3.10] - 2026-12-06
 
 ### Fixed

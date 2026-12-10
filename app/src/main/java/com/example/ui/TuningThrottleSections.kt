@@ -555,7 +555,8 @@ fun ThermalAgreementSection(
         gpuCutoffC: Float?,
         agreementEnabled: Boolean?,
         agreementBlend: Float?
-    ) -> Unit
+    ) -> Unit,
+    onPredict: (Boolean?, Float?) -> Unit = { _, _ -> }
 ) {
     val telemetry by telemetryFlow.collectAsStateWithLifecycle()
     val ext = LocalExtendedColors.current
@@ -587,6 +588,25 @@ fun ThermalAgreementSection(
                 color = ext.throttle
             )
         }
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SettingSwitchRow(
+            title = stringResource(R.string.predict_title),
+            explanation = stringResource(R.string.predict_desc),
+            checked = t.predictEnabled,
+            onCheckedChange = { onPredict(it, null) },
+            testTag = "predict_switch"
+        )
+        SettingSliderRow(
+            title = stringResource(R.string.predict_lead),
+            valueText = "${t.predictLeadS.roundToInt()} s",
+            explanation = stringResource(R.string.predict_lead_desc),
+            value = t.predictLeadS,
+            valueRange = 20f..120f,
+            onValueChange = { onPredict(null, it.roundToInt().toFloat()) },
+            enabled = t.predictEnabled,
+            testTag = "predict_lead_slider"
+        )
         Spacer(modifier = Modifier.height(10.dp))
 
         SettingSwitchRow(

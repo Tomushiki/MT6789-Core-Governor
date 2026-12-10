@@ -1,114 +1,170 @@
-# 5.3.10 — the redraw fire fix
+# 5.5.1 - process monitor moved to Apps
 
-Built on 5.3.9 (the battery round-trip fix and the no-layer redraw). `CHANGELOG.md` has the
-full entries; `app/build.gradle.kts` is now `versionCode 124` / `versionName "5.3.10"`.
+NOT compiled or tested yet (UI change; no Android SDK in the working environment). See `CHANGELOG.md` 5.5.1.
+All four changed files parse cleanly (kotlinc reports no syntax errors), but they are not fully compiled.
 
-## What I did
+## Files
 
-After you asked for the redraw fix "like Scene does", the pill now only fires its redraw when the
-frame really changed:
+- New `ui/ProcessMonitorScreen.kt`: the process monitor card (culprit sensitivity, notes), the row list and the
+  stop dialog, moved out of `SystemScreen.kt` together with `localizedProtectedReason`.
+- `ui/SystemScreen.kt`: lost `rows`, `error`, `note`, `thresholdPct`, `appLabels`, `onThreshold`, `onKill`,
+  `onDismissNote` and the row/dialog items; it now only shows the rating, score history, leaderboard and appearance.
+- `ui/AppsControlScreen.kt`: third page (`processContent`), chip "Process monitor", `requestedPage` range 0..2.
+- `MainActivity.kt`: the process state is collected in the Apps branch and passed as `processContent`; the System
+  branch passes only rating/history/channel/reset.
+- `res/values/strings.xml`: `nav_process` (English only, other languages fall back to it).
+- `app/build.gradle.kts`: 5.5.1 / 135.
 
-- the view keeps the last rendered `DisplayData`;
-- `setDisplayData` invalidates only when the window structure changed or when the new snapshot
-  differs from the last rendered one (through the same display-precision change check);
-- when nothing changed, no `invalidate()`, no redraw, no window transaction.
+## Check on device
 
-The redraw itself was already a plain pass (no `saveLayerAlpha`, opacity in the paint), so the only
-remaining per-update cost was firing redraws that Scene would not fire at all.
-
-## How to check
-
-1. Overlay on, game running, 1000 ms: is the once-per-second stutter gone?
-2. Same as 5.3.9: watch for **"Watts: Battery read Nms"**, and the **"Pill resized"** line staying
-   silent.
-3. The version is now 5.3.10 (versionCode 124) and should show in the System tab.
-
-## Not changed
-
-- The battery read path (framework only, from 5.3.9).
-- The opacity / redraw-layer handling (from 5.3.9).
+System tab: only the rating, history and leaderboard. Apps tab: three chips; "Process monitor" shows the same rows
+and stop action as before, and the three-chip row still fits on a narrow screen.
 
 ---
 
-# 5.3.9 — the actual per-update cost
+# 5.5.0 - device ID for scores + correct rank total
 
-Built on 5.3.8. `CHANGELOG.md` has the full entry; `app/build.gradle.kts` is now
-`versionCode 123` / `versionName "5.3.9"`.
+The leaderboard logic compiles and its unit tests pass (`ChannelScoresTest`, 11 tests). The Compose UI change is
+NOT compiled (no Android SDK in the working environment). See `CHANGELOG.md` 5.5.0.
 
-## What I found
+## Files
 
-I read Scene's overlay source (Vtools, `com.omarea.vtools`, same author) instead of guessing.
-Its floating monitor is **not** doing anything special:
+- `governor/ChannelScores.kt`:
+  - `deviceId(ctx, info)` / `deviceIdFrom(seed)`: stable 10-hex-char hash (ANDROID_ID + device + SoC + RAM).
+  - `ScoreEntry.devId` (parsed from `DevID`, `Device ID` or `DeviceId`) and `identityKey` (DevID, else
+    device + SoC + ROM). `entriesFrom` de-duplicates by it, newest post wins.
+  - `isMine(entry, info, myDevId)`: DevID when both sides have one, device + ROM otherwise.
+  - `compare(..., info, myDevId)`: total no longer adds one when your device is already listed.
+  - `buildPost(..., devId)`: writes `DevID: <id>`.
+  - `allEntriesFrom` / `myUploads`: the full parsed list and this device's uploads, newest first;
+    `ChannelState.Loaded.allEntries` carries them for the UI timeline.
+- `ui/SystemScreen.kt`: computes `myDevId` once, passes it to compare/buildPost, uses `isMine` for the "•" row,
+  and shows "Your uploads (newest first)" when there is more than one.
+- `app/build.gradle.kts`: 5.5.0 / 134.
+- `ChannelScoresTest`: DevID parsing, per-device de-duplication (new and legacy posts), rank total, ID stability.
 
-- same `TYPE_APPLICATION_OVERLAY` window (or `TYPE_ACCESSIBILITY_OVERLAY` in its service),
-- same `PixelFormat.TRANSLUCENT`, same `WRAP_CONTENT`,
-- hardware accelerated, and `FloatFpsWatch` refreshes **every 1000 ms** — the same as ours.
+## Check on device
 
-So the window isn't the difference. Two things in its update path are different, and both are
-about *cost per update*, not geometry.
+The rank line should read "#1 of 1" while yours is the only uploaded score. Send a new score: the post should
+contain `DevID: ...`, and re-sending later should update your entry rather than add another.
 
-### 1. The real one: a root shell command once per overlay update
+---
 
-Verified on this device:
+# 5.4.9 - send device score straight to the score channel
 
-```
-cat /sys/class/power_supply/battery/voltage_now
-→ Permission denied
-```
+NOT compiled or tested yet (UI change; no Android SDK in the working environment). See `CHANGELOG.md` 5.4.9.
 
-Android denies the whole `/sys/class/power_supply` directory to apps, so
-`readSysfsDirect()` in `startLiveWattsSampler()` always fails. After three failures the old
-code did this **on every sampler iteration**:
+## Files
 
-```kotlin
-val sh = liveShell ?: RootShell().also { liveShell = it }
-val m = sh.readFilesBatch(listOf(curPath!!, voltPath!!))
-```
+- `governor/ChannelScores.kt`: `CLIP_LABEL` and `submitUrl()` (the score channel, one source of truth).
+- `ui/SystemScreen.kt`: "Send in Telegram" copies the post and opens `submitUrl()` with `ACTION_VIEW` instead
+  of `ACTION_SEND` + chooser; a toast confirms the copy.
+- `res/values/strings.xml`: `scores_submit`, `scores_note` updated; new `scores_copied` (English only, other
+  languages fall back to it).
+- `app/build.gradle.kts`: 5.4.9 / 133.
+- `ChannelScoresTest`: the submit target is the channel URL.
 
-and the sampler loop ends with
+## Check on device
 
-```kotlin
-delay(maxOf(LIVE_SAMPLER_PERIOD_MS, cfg.overlayRefreshMs.toLong()))
-```
+Tap "Send in Telegram" in the leaderboard card: the post should be on the clipboard and Telegram should open
+on @coregovernorscores; paste and send. Without Telegram installed the t.me page opens in the browser.
 
-`LIVE_SAMPLER_PERIOD_MS` is 120 ms, so on any normal interval the period **is** the overlay
-update interval. One `su` round-trip per update: shell write, `echo`/`cat` forks, pipe read,
-while holding the shared root-shell mutex. That is easily a dropped frame, it happens exactly
-once per update, it gets rarer when you raise the interval, and it disappears when you turn the
-overlay off — which is exactly the symptom.
+---
 
-Scene reads the battery with `BatteryManager.getLongProperty(BATTERY_PROPERTY_CURRENT_NOW)`, a
-framework call, and gets the voltage from the battery broadcast. No shell.
+# 5.4.8 - device profile, sensor freshness, capacity-based selection
 
-**Now:** the sampler uses `BatteryManager` for current (µA) and `cachedBattVoltMv` from the
-sticky `ACTION_BATTERY_CHANGED` broadcast for voltage, converting to whatever unit the
-`PowerUnitScale` setting expects. The root shell is gone from this path entirely. If
-`CURRENT_NOW` is unsupported (`0`, `Long.MIN_VALUE` or a sentinel beyond ±20 A), nothing is
-published and the overlay keeps the control loop's value.
+The pure logic compiles and its unit tests pass: 63 tests over `DeviceProfile`, `SensorFreshness`, `ThermalArbiter`,
+capacity selection and the existing `SysfsParsersTest` cases. The `GovernorEngine` / `HardwareDiscovery`
+wiring is NOT compiled (no Android SDK in the working environment). See `CHANGELOG.md` 5.4.8.
 
-### 2. The per-redraw offscreen layer
+## Files
 
-`view.alpha` (before 5.3.7) and `canvas.saveLayerAlpha` (5.3.7–5.3.8) both make the renderer
-allocate and composite an offscreen buffer on **every** redraw. Scene never does that: its
-translucency is a shape drawable (`#55000000`) and fully opaque text.
+- New `governor/DeviceProfile.kt`: rank-based cluster roles from the real top OPP, irregular/thin ladder detection,
+  capacity weights, `resolveFreqLadder`, `capabilitiesFrom` + `capabilityProbes`, and `FloorBook` (learned kernel
+  frequency floor, cleared on a lower accepted value or after a 30 s TTL).
+- New `governor/SensorFreshness.kt`: per-node `Gate` that resolves the temperature divisor from the node's own
+  values, learns its update cadence and reports `changed` / `fresh` / `ageMs`; a repeated value is not integrated
+  into the filters again.
+- `model/GovernorModels.kt`: `DeviceCapabilities` and `HardwareSpec.capabilities` (defaulted, so old constructions
+  and saved data are unaffected).
+- `governor/HardwareDiscovery.kt`: one capability probe call; merged frequency ladder; profile-based cluster names;
+  adaptive temperature divisor for battery and thermal zones; more gauge nodes; KGSL GPU fallback; DDR skipped when
+  there is no devfreq.
+- `governor/SysfsParsers.kt`: capacity-based CPU target (`capacityTargetKhz`), capacity-based GPU target
+  (`capacityTargetPos`), `stepTempCap(sampleChanged, sampleTicks)`, `timeScaledAlpha`,
+  `combineClusterLoad`, multi-unit `parseCapacityMah`.
+- `governor/ThermalArbiter.kt`: cutoff dwell timer, stale-sample trip/release rules, unchanged samples no longer
+  integrate the cap EMA, one shared heat span for CPU and GPU, per-part time-corrected smoothing.
+- `governor/GovernorEngine.kt`: thermal reads through the gate, dwell/freshness/ticks passed to the arbiter,
+  `FloorBook` used around the min-frequency pin, loop tick spacing tracked, all reset with the loop state.
+- Tests: new `DeviceProfileTest`, `SensorFreshnessTest`, `CapacitySelectionTest`; extended `ThermalArbiterTest`
+  and `SysfsParsersTest`.
 
-**Now:** opacity multiplies the background paint only. One plain draw pass, no layer. Text is
-fully opaque, which is also more legible at low opacity. The visual difference at the default
-85% is small; the box looks the same, the text is a little crisper.
+## Check on device
+
+Watch the discovery log (cluster names, "Kernel capabilities", thermal step count), then a game session: the
+thermal cap should rise/fall with the sensor's own updates instead of overshooting, and the `CpuPin` log should show
+a learned floor only when the kernel really refuses a lower min.
+
+---
+
+# 5.4.5 - fused tabs + Tuning home page
+
+NOT compiled or tested yet. See `CHANGELOG.md` 5.4.5. Files: `MainActivity.kt` (NavTab lost METRICS and CONTROL, legacy
+names map to Monitor page 3 / Apps page 1, `monitorPage` tracks when Metrics is visible), `PresetsScreen.kt`
+(`MonitorHomeScreen` gets `metricsContent`, `onPageChanged`), new `AppsControlScreen.kt`, `TuningScreen.kt` (hub tiles,
+`TuningCategory` has title/description/icon), new `res/values/tuning_hub_strings.xml` (English only, other languages fall
+back to it).
+
+Check: Monitor > Metrics chip shows graphs and recording works (sessions still save); open a session, Back returns to the
+list; Apps > Control chip shows App Control; Apps > a game's Auto-tune opens full screen with no switch; Tuning opens on tiles,
+each tile shows its old content, Back returns to tiles; Afterburn/Stutter hunter are under Game boosts & extras.
+
+---
+
+# 5.4.3 - kswapd core picker + throttle relief + ART compile process monitor (Memory tab)
+
+Built on 5.3.10 (5.4.0 = core picker, 5.4.1 = throttle relief, 5.4.2 = ART compile cores). `CHANGELOG.md` has the full entry; `app/build.gradle.kts` is now `versionCode 127` / `versionName "5.4.2"`.
+NOT compiled or tested yet.
+
+## What changed
+
+- Memory tab > new card "Memory daemon cores (kswapd)": per-core chips, quick choices (All / Little / Big), an
+  "also kcompactd" switch, a "Keep it pinned" switch, Apply and "Reset to all cores".
+- `MemoryTuning`: `kswapdScript(mask, includeKcompactd)` (finds the threads by name through `/proc/*/comm`, runs
+  `taskset -p <hex> <pid>`; exit 41 = no thread found, 42 = taskset refused all), mask/list helpers, `coreGroups`,
+  and two new sections in `READ_SCRIPT` (`##MEMD`, `##CPUS`).
+- `MemoryStore.kswapd/saveKswapd`, `KswapdKeeper` (service, every 60 s while the screen is on), and the boot script
+  now ends with the pin when apply-on-boot is on.
+
+## Throttle relief (5.4.1)
+
+- New `KswapdRelief` object (cached cores + percent). The engine's per-cluster cap step runs `relieve()` on the
+  thermal cap and the power cap of each cluster that contains a pinned core, then merges and feeds the same values to
+  the smooth power limiter. `MemoryStore.syncRelief` loads it at app start and after every save.
+- Slider in the kswapd card: 0-80%, default 50% (a 50% cut becomes 25%).
+
+## ART compile cores (5.4.3, replaces the 5.4.2 property approach)
+
+- Process monitor only. `MemoryTuning.artPinScript(mask)` (subshell; exit 7 = found and pinned, 0 = none) runs
+  `taskset -ap` on every `dex2oat*` / `odrefresh*` process. `ArtWatcher` (service) polls 2 s while busy, 5 s idle with
+  screen on, 15 s idle with screen off. No `setprop`, no boot apply, no saved originals.
+- `ArtPrefs(mask, keep)`; Memory tab card lost the thread slider and property line.
 
 ## How to check
 
-1. Overlay on, game running, 1000 ms: is the once-per-second stutter gone?
-2. Log screen, look for **"Watts: Battery read Nms"**. If it never appears, the read is under
-   8 ms. If it appears with a big number, the read is still slow and I'll cut its frequency.
-3. The **"Pill resized"** log from 5.3.8 is still there; it should stay silent during play.
-
-If the stutter is still there after this, the remaining per-update work is the redraw itself,
-and the next step is to stop driving it from the telemetry stream at all (Scene's timer only
-posts text, it never triggers a full custom `onDraw`).
+1. Memory tab > Refresh: the new card lists kswapd0 and kcompactd0 with their current CPUs.
+2. Pick Little, Apply: the card shows "CPU 0-5" after the refresh. In a root shell,
+   `grep Cpus_allowed_list /proc/$(ps -A | grep kswapd0 | awk '{print $2}')/status` should say 0-5.
+3. Toggle the screen off and on, wait 2 minutes, Refresh: still 0-5 (the keeper is working).
+4. Reset to all cores: back to 0-7.
+5. Relief: with a game or load that throttles, pin to Little at 50%, then look in the Log tab for
+   "kswapd relief on ...: thermal cap A% -> B%, power cap C% -> D%". Little cluster frequency should stay higher than the
+   big cluster's relative cap. Set the slider to Off to compare.
+6. ART: Memory tab > ART compile cores > Little > Apply, Keep watching on. Start a compile with
+   `cmd package compile -m speed -f com.android.settings`, and while it runs, Refresh: the dex2oat line should say
+   CPU 0-5, and the Log shows "compile process found". `getprop dalvik.vm.dex2oat-cpu-set` stays untouched.
 
 ## Not changed
 
-- The FPS helper / TimeStats work from 5.3.7.
-- The fixed-size measurement from 5.3.8.
-- The pill's layout, all settings, everything in the power / thermal path.
+- ZRAM, swap file, priority and VM tunables behave as before.

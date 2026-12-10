@@ -23,6 +23,11 @@ import com.example.governor.GovernorEngine
 class CoreGovernorApp : Application() {
     val engine: GovernorEngine by lazy { GovernorEngine(this) }
 
+    override fun onCreate() {
+        super.onCreate()
+        com.example.service.MemoryStore.syncRelief(this)
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrap(newBase))
     }

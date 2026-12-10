@@ -47,6 +47,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Save
@@ -137,17 +151,57 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private enum class TuningCategory(@StringRes val labelRes: Int) {
-    ALL(R.string.tuning_cat_all),
-    RANGES(R.string.tuning_cat_ranges),
-    CONTROL(R.string.tuning_cat_control),
-    SCREEN_OFF(R.string.tuning_cat_screen_off),
-    OVERLAY(R.string.tuning_cat_overlay),
-    NIFTY(R.string.tuning_cat_nifty),
-    THERMAL(R.string.tuning_cat_thermal),
-    POWER(R.string.tuning_cat_power),
-    GAME_THREADS(R.string.tuning_cat_game_threads),
-    PRESETS(R.string.tuning_cat_presets)
+private enum class TuningCategory(
+    @StringRes val labelRes: Int,
+    @StringRes val hubTitleRes: Int,
+    @StringRes val hubDescRes: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    ALL(R.string.tuning_cat_all, R.string.tuning_cat_all, R.string.tuning_cat_all, Icons.Filled.Tune),
+    RANGES(R.string.tuning_cat_ranges, R.string.tuning_hub_ranges, R.string.tuning_hub_ranges_d, Icons.Filled.Speed),
+    CONTROL(R.string.tuning_cat_control, R.string.tuning_hub_control, R.string.tuning_hub_control_d, Icons.Filled.Settings),
+    THERMAL(R.string.tuning_cat_thermal, R.string.tuning_hub_thermal, R.string.tuning_hub_thermal_d, Icons.Filled.Whatshot),
+    POWER(R.string.tuning_cat_power, R.string.tuning_hub_power, R.string.tuning_hub_power_d, Icons.Filled.Bolt),
+    SCREEN_OFF(R.string.tuning_cat_screen_off, R.string.tuning_hub_screen_off, R.string.tuning_hub_screen_off_d, Icons.Filled.Bedtime),
+    OVERLAY(R.string.tuning_cat_overlay, R.string.tuning_hub_overlay, R.string.tuning_hub_overlay_d, Icons.Filled.Layers),
+    NIFTY(R.string.tuning_cat_nifty, R.string.tuning_hub_nifty, R.string.tuning_hub_nifty_d, Icons.Filled.SportsEsports),
+    GAME_THREADS(R.string.tuning_cat_game_threads, R.string.tuning_hub_threads, R.string.tuning_hub_threads_d, Icons.Filled.Memory),
+    PRESETS(R.string.tuning_cat_presets, R.string.tuning_hub_presets, R.string.tuning_hub_presets_d, Icons.Filled.Save)
+}
+
+/** One row on the Tuning home page: icon, title, one-line description, an On/Off badge where it applies. */
+@Composable
+private fun TuningHubTile(cat: TuningCategory, status: Boolean?, onClick: () -> Unit) {
+    EcuCard(modifier = Modifier.clickable(onClick = onClick).testTag("tuning_tile_${cat.name.lowercase()}")) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(
+                imageVector = cat.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp)
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(cat.hubTitleRes), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(cat.hubDescRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (status != null) {
+                Text(
+                    stringResource(if (status) R.string.tuning_hub_on else R.string.tuning_hub_off),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (status) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 /** Slow-changing telemetry facts the Tuning screen needs (a change here is rare, unlike a live tick). */
@@ -222,6 +276,7 @@ fun TuningScreen(
         chargingAware: Boolean?,
         chargingStartOffsetC: Float?
     ) -> Unit,
+    onUpdateHeatPrediction: (Boolean?, Float?) -> Unit = { _, _ -> },
     onUpdateThermalAgreement: (
         zoneAware: Boolean?,
         componentStartC: Float?,
@@ -372,20 +427,25 @@ fun TuningScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Category Filter Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            TuningCategory.entries.forEach { cat ->
-                FilterChip(
-                    selected = selectedCategory == cat,
-                    onClick = { selectedCategory = cat },
-                    label = { Text(stringResource(cat.labelRes)) },
-                    modifier = Modifier.testTag("tuning_cat_${cat.name.lowercase()}")
+        // v5.4.5: the Tuning tab opens on a home page of category tiles; a tile opens one focused page with a back arrow.
+        if (selectedCategory != TuningCategory.ALL) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { selectedCategory = TuningCategory.ALL },
+                    modifier = Modifier.testTag("tuning_back")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.tuning_hub_back)
+                    )
+                }
+                Text(
+                    text = stringResource(selectedCategory.hubTitleRes),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -395,8 +455,30 @@ fun TuningScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (selectedCategory == TuningCategory.ALL) {
+                item(key = "tuning_hub_intro") {
+                    Text(
+                        text = stringResource(R.string.tuning_hub_intro),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
+                    )
+                }
+                items(TuningCategory.entries.filter { it != TuningCategory.ALL }, key = { "hub_${it.name}" }) { cat ->
+                    val status: Boolean? = when (cat) {
+                        TuningCategory.THERMAL -> config.tempThrottle.enabled
+                        TuningCategory.POWER -> config.powerThrottle.enabled
+                        TuningCategory.SCREEN_OFF -> config.screenOffSavingEnabled
+                        TuningCategory.OVERLAY -> config.overlayEnabled
+                        TuningCategory.NIFTY -> config.afterburn.enabled || config.stutterHunter.enabled
+                        TuningCategory.GAME_THREADS -> config.gameThreadController.enabled
+                        else -> null
+                    }
+                    TuningHubTile(cat = cat, status = status, onClick = { selectedCategory = cat })
+                }
+            }
             // 1. Frequency Ranges (Normal vs Game Mode)
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.RANGES) {
+            if (selectedCategory == TuningCategory.RANGES) {
                 item {
                     val activeProfile = if (editingMode == GovernorMode.NORMAL) config.normalMode else config.gameMode
                     EcuCard {
@@ -521,7 +603,7 @@ fun TuningScreen(
             }
 
             // 2. Core Control Loop & Mode Dynamics
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.CONTROL) {
+            if (selectedCategory == TuningCategory.CONTROL) {
                 item {
                     val activeProfile = if (editingMode == GovernorMode.NORMAL) config.normalMode else config.gameMode
                     val modeCaps = editingModeLabel.uppercase(Locale.getDefault())
@@ -732,7 +814,7 @@ fun TuningScreen(
             }
 
             // 2a-ter. Background keep-alive (battery optimization + root protection)
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.CONTROL) {
+            if (selectedCategory == TuningCategory.CONTROL) {
                 item {
                     ProtectionCard(
                         enabled = config.protectFromKillEnabled,
@@ -745,7 +827,7 @@ fun TuningScreen(
             }
 
             // 2a-bis. Memory (RAM)
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.CONTROL) {
+            if (selectedCategory == TuningCategory.CONTROL) {
                 item {
                     EcuCard {
                         Text(
@@ -785,7 +867,7 @@ fun TuningScreen(
             }
 
             // 2b. Screen-off power saving
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.SCREEN_OFF) {
+            if (selectedCategory == TuningCategory.SCREEN_OFF) {
                 item {
                     EcuCard {
                         Text(
@@ -842,12 +924,12 @@ fun TuningScreen(
             }
 
             // v3.6.6 Charge sleep guard (Screen-off section)
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.SCREEN_OFF) {
+            if (selectedCategory == TuningCategory.SCREEN_OFF) {
                 item { ChargeGuardCard() }
             }
 
             // 2c. Overlay
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.OVERLAY) {
+            if (selectedCategory == TuningCategory.OVERLAY) {
                 item {
                     EcuCard {
                         Text(
@@ -1145,55 +1227,12 @@ fun TuningScreen(
             }
 
             // 2d. Nifty features (sensor pinning)
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.NIFTY) {
+            if (selectedCategory == TuningCategory.NIFTY) {
                 item {
                     SensorPinSection(
                         state = sensorPin,
                         isRunning = tuningInfo.isRunning,
                         onUpdate = onUpdateSensorPin
-                    )
-                }
-            }
-
-            // 3. Temperature Throttling
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.THERMAL) {
-                item {
-                    ThermalThrottleSection(
-                        config = config,
-                        hardwareSpec = hardwareSpec,
-                        telemetryFlow = telemetryFlow,
-                        onSelectTempSensor = onSelectTempSensor,
-                        onUpdateTempThrottle = onUpdateTempThrottle
-                    )
-                }
-                item {
-                    ThermalAgreementSection(
-                        config = config,
-                        telemetryFlow = telemetryFlow,
-                        onUpdate = onUpdateThermalAgreement
-                    )
-                }
-            }
-
-            // 4. Power Throttling
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.POWER) {
-                item {
-                    PowerThrottleSection(
-                        config = config,
-                        telemetryFlow = telemetryFlow,
-                        onUpdatePowerThrottle = onUpdatePowerThrottle,
-                        onSetSmoothPowerLimit = onSetSmoothPowerLimit,
-                        onSetSmoothMinConfidence = onSetSmoothMinConfidence,
-                        onSetSmoothSliceMs = onSetSmoothSliceMs,
-                        onSetSmoothSliceAuto = onSetSmoothSliceAuto,
-                        onSetSmoothFixDrift = onSetSmoothFixDrift
-                    )
-                }
-                item {
-                    BudgetSmoothSection(
-                        config = config,
-                        telemetryFlow = telemetryFlow,
-                        onUpdate = onUpdateBudgetSmooth
                     )
                 }
                 item {
@@ -1216,15 +1255,51 @@ fun TuningScreen(
                 }
             }
 
-            // 4b. Game Thread Controller
-            if (selectedCategory == TuningCategory.ALL) {
+            // 3. Temperature Throttling
+            if (selectedCategory == TuningCategory.THERMAL) {
                 item {
-                    GameThreadSummaryCard(
+                    ThermalThrottleSection(
                         config = config,
-                        onOpenGameThreads = { selectedCategory = TuningCategory.GAME_THREADS }
+                        hardwareSpec = hardwareSpec,
+                        telemetryFlow = telemetryFlow,
+                        onSelectTempSensor = onSelectTempSensor,
+                        onUpdateTempThrottle = onUpdateTempThrottle
+                    )
+                }
+                item {
+                    ThermalAgreementSection(
+                        config = config,
+                        telemetryFlow = telemetryFlow,
+                        onUpdate = onUpdateThermalAgreement,
+                        onPredict = onUpdateHeatPrediction
                     )
                 }
             }
+
+            // 4. Power Throttling
+            if (selectedCategory == TuningCategory.POWER) {
+                item {
+                    PowerThrottleSection(
+                        config = config,
+                        telemetryFlow = telemetryFlow,
+                        onUpdatePowerThrottle = onUpdatePowerThrottle,
+                        onSetSmoothPowerLimit = onSetSmoothPowerLimit,
+                        onSetSmoothMinConfidence = onSetSmoothMinConfidence,
+                        onSetSmoothSliceMs = onSetSmoothSliceMs,
+                        onSetSmoothSliceAuto = onSetSmoothSliceAuto,
+                        onSetSmoothFixDrift = onSetSmoothFixDrift
+                    )
+                }
+                item {
+                    BudgetSmoothSection(
+                        config = config,
+                        telemetryFlow = telemetryFlow,
+                        onUpdate = onUpdateBudgetSmooth
+                    )
+                }
+            }
+
+            // 4b. Game Thread Controller (opened from its tile on the Tuning home page)
             if (selectedCategory == TuningCategory.GAME_THREADS) {
                 gameThreadsItems(
                     config = config,
@@ -1246,7 +1321,7 @@ fun TuningScreen(
             }
 
             // 5. Presets, JSON Export/Import & Hardware Details
-            if (selectedCategory == TuningCategory.ALL || selectedCategory == TuningCategory.PRESETS) {
+            if (selectedCategory == TuningCategory.PRESETS) {
                 item {
                     EcuCard {
                         Text(

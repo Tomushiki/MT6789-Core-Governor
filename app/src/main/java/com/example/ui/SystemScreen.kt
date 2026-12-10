@@ -15,8 +15,11 @@
 
 package com.example.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,19 +29,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,12 +49,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.governor.ProcRow
+import com.example.governor.ChannelScores
+import com.example.governor.ChannelState
 import com.example.governor.RatingResult
 import com.example.ui.components.EcuCard
 import com.example.ui.theme.LocalExtendedColors
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private fun localizedRatingLabel(ctx: Context, raw: String): String = when (raw) {
     "Performance" -> ctx.getString(R.string.rating_part_perf)
@@ -107,15 +105,6 @@ private fun localizedRatingDetail(ctx: Context, raw: String): String = when {
     else -> raw
 }
 
-private fun localizedProtectedReason(ctx: Context, raw: String): String = when (raw) {
-    "In use by the system" -> ctx.getString(R.string.proc_prot_system_use)
-    "Core system" -> ctx.getString(R.string.proc_prot_core_system)
-    "Root process" -> ctx.getString(R.string.proc_prot_root)
-    "System daemon" -> ctx.getString(R.string.proc_prot_daemon)
-    "Hardware service" -> ctx.getString(R.string.proc_prot_hardware)
-    else -> raw
-}
-
 private fun buildShareRatingText(
     ctx: Context,
     r: RatingResult,
@@ -141,24 +130,54 @@ private fun buildShareRatingText(
     return lines.joinToString("\n")
 }
 
-/** System tab: overall device rating on top, then the process monitor with culprit detection. */
+@Composable
+private fun ScoreHistoryCard(points: List<com.example.governor.ScorePoint>) {
+    val line = MaterialTheme.colorScheme.primary
+    val mark = LocalExtendedColors.current.throttle
+    EcuCard {
+        Text(stringResource(R.string.history_header), style = MaterialTheme.typography.labelMedium, color = line)
+        Spacer(Modifier.height(6.dp))
+        if (points.isEmpty()) {
+            Text(stringResource(R.string.history_empty), style = MaterialTheme.typography.bodySmall)
+            return@EcuCard
+        }
+        val lo = (points.minOf { it.score } - 5).coerceAtLeast(0)
+        val hi = (points.maxOf { it.score } + 5).coerceAtMost(100)
+        Text("$hi", style = MaterialTheme.typography.bodySmall)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+            val pad = 6.dp.toPx()
+            fun at(i: Int) = androidx.compose.ui.geometry.Offset(
+                pad + (size.width - 2 * pad) * (if (points.size == 1) 0.5f else i / (points.size - 1f)),
+                size.height - pad - (size.height - 2 * pad) * (points[i].score - lo) / (hi - lo).coerceAtLeast(1)
+            )
+            for (i in 1 until points.size) drawLine(line, at(i - 1), at(i), strokeWidth = 2.dp.toPx())
+            points.forEachIndexed { i, p ->
+                if (p.changed) {
+                    drawLine(mark, androidx.compose.ui.geometry.Offset(at(i).x, 0f), androidx.compose.ui.geometry.Offset(at(i).x, size.height), strokeWidth = 1.dp.toPx())
+                }
+                drawCircle(if (p.changed) mark else line, radius = 3.dp.toPx(), center = at(i))
+            }
+        }
+        Text("$lo", style = MaterialTheme.typography.bodySmall)
+        val last = points.last()
+        val delta = if (points.size > 1) last.score - points[points.size - 2].score else 0
+        Text(stringResource(R.string.history_latest, last.score, if (delta > 0) "+$delta" else "$delta"), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.history_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** System tab: the device rating, its history and the score leaderboard. Process monitoring lives in Apps. */
 @Composable
 fun SystemScreen(
     rating: RatingResult,
-    rows: List<ProcRow>,
-    error: String?,
-    note: String?,
-    thresholdPct: Float,
-    appLabels: Map<String, String>,
-    onThreshold: (Float) -> Unit,
-    onKill: (ProcRow) -> Unit,
-    onDismissNote: () -> Unit,
+    channel: ChannelState,
+    onRefreshChannel: () -> Unit,
+    deviceInfo: () -> ChannelScores.DeviceInfo,
     onResetRating: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    history: List<com.example.governor.ScorePoint> = emptyList()
 ) {
     val ctx = LocalContext.current
-    val ext = LocalExtendedColors.current
-    var confirm by remember { mutableStateOf<ProcRow?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -236,98 +255,16 @@ fun SystemScreen(
         }
 
         item {
-            EcuCard {
-                Text(stringResource(R.string.system_proc_header), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.system_proc_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.system_culprit_sensitivity), style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        stringResource(R.string.system_sens_high) to 8f,
-                        stringResource(R.string.system_sens_medium) to 15f,
-                        stringResource(R.string.system_sens_low) to 25f
-                    ).forEach { (label, v) ->
-                        FilterChip(selected = thresholdPct == v, onClick = { onThreshold(v) }, label = { Text(label) })
-                    }
-                }
-                if (note != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(note, style = MaterialTheme.typography.bodySmall, color = ext.warning)
-                    TextButton(onClick = onDismissNote) { Text(stringResource(R.string.common_ok)) }
-                }
-                if (error != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-            }
+            ScoreHistoryCard(history)
         }
 
-        items(rows.take(80), key = { it.key }) { r ->
-            val label = appLabels[r.key] ?: r.key
-            EcuCard(accentBorder = if (r.culprit) ext.warning else null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            stringResource(
-                                R.string.system_proc_stats,
-                                r.cpuPct.roundToInt(),
-                                r.ramMb.roundToInt(),
-                                r.procCount
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        val tag = when {
-                            r.culprit -> stringResource(R.string.system_proc_culprit)
-                            r.foreground -> stringResource(R.string.system_proc_fg)
-                            r.protectedReason != null -> stringResource(
-                                R.string.system_proc_protected,
-                                localizedProtectedReason(ctx, r.protectedReason)
-                            )
-                            else -> null
-                        }
-                        if (tag != null) {
-                            Text(
-                                tag,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (r.culprit) ext.warning else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (r.killable) {
-                        IconButton(onClick = { confirm = r }) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.system_stop_proc_cd, r.key))
-                        }
-                    }
-                }
-            }
+        item {
+            ChannelCompareCard(rating, channel, onRefreshChannel, deviceInfo)
         }
+
         item { AppearanceCard() }
     }
 
-    confirm?.let { r ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(stringResource(R.string.system_stop_dialog_title, appLabels[r.key] ?: r.key)) },
-            text = { Text(stringResource(R.string.system_stop_dialog_body)) },
-            confirmButton = {
-                TextButton(onClick = { confirm = null; onKill(r) }) {
-                    Text(stringResource(R.string.common_stop))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirm = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
-        )
-    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
@@ -343,6 +280,137 @@ fun SystemScreen(
                     Text(stringResource(R.string.common_cancel))
                 }
             }
+        )
+    }
+}
+
+/** Leaderboard from the public channel t.me/coregovernorscores: rank, top, median, same-chip average. */
+@Composable
+private fun ChannelCompareCard(
+    rating: RatingResult,
+    channel: ChannelState,
+    onRefresh: () -> Unit,
+    deviceInfo: () -> ChannelScores.DeviceInfo
+) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { if (channel is ChannelState.Idle) onRefresh() }
+    val info = remember { deviceInfo() }
+    val myDevId = remember(info) { ChannelScores.deviceId(ctx, info) }
+    EcuCard {
+        Text(stringResource(R.string.scores_header), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(6.dp))
+        when (channel) {
+            is ChannelState.Idle, is ChannelState.Loading -> {
+                Text(stringResource(R.string.scores_loading), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            is ChannelState.Failed -> Text(
+                stringResource(R.string.scores_failed, channel.reason),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            is ChannelState.Loaded -> {
+                val entries = channel.entries
+                val mine = rating.score
+                val cmp = if (mine != null) ChannelScores.compare(mine, entries, info, myDevId) else null
+                if (entries.isEmpty()) {
+                    Text(stringResource(R.string.scores_empty), style = MaterialTheme.typography.bodyMedium)
+                } else if (cmp != null) {
+                    Text(stringResource(R.string.scores_rank, cmp.rank, cmp.total), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.scores_summary, mine ?: 0, cmp.top, cmp.median),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    cmp.sameSocAvg?.let {
+                        Text(
+                            stringResource(R.string.scores_same_soc, info.soc, it),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Text(stringResource(R.string.scores_need_rating), style = MaterialTheme.typography.bodySmall)
+                }
+                // v5.5.0: this device's upload timeline (newest first, the first is the listed one).
+                val uploads = ChannelScores.myUploads(channel.allEntries, info, myDevId)
+                if (uploads.size > 1) {
+                    Text(
+                        stringResource(R.string.scores_my_uploads, uploads.joinToString(" · ") { it.score.toString() }),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                var showAll by remember { mutableStateOf(false) }
+                val shown = if (showAll) entries else entries.take(10)
+                shown.forEachIndexed { i, e ->
+                    val isMe = mine != null && ChannelScores.isMine(e, info, myDevId)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 6.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                e.device.ifBlank { "?" } + if (isMe) "  •" else "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (isMe) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            val hw = listOfNotNull(
+                                e.soc.takeIf { it.isNotBlank() },
+                                e.cpuMhz?.let { "CPU $it" },
+                                e.gpuMhz?.let { "GPU $it" },
+                                e.ramGb?.let { "${it} GB" },
+                                e.rom.takeIf { it.isNotBlank() }
+                            ).joinToString(" · ")
+                            if (hw.isNotEmpty()) Text(
+                                hw, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text("${e.score}", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                if (entries.size > 10) {
+                    TextButton(onClick = { showAll = !showAll }) {
+                        Text(stringResource(if (showAll) R.string.scores_show_less else R.string.scores_show_all, entries.size))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                enabled = rating.score != null,
+                onClick = {
+                    val ver = try {
+                        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
+                    } catch (_: Exception) { "" }
+                    val post = ChannelScores.buildPost(rating, info, ver, myDevId) ?: return@OutlinedButton
+                    // v5.4.9: no share-sheet decision. Put the post on the clipboard and open the
+                    // score channel, where it is pasted and sent.
+                    val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clip?.setPrimaryClip(ClipData.newPlainText(ChannelScores.CLIP_LABEL, post))
+                    Toast.makeText(ctx, R.string.scores_copied, Toast.LENGTH_SHORT).show()
+                    try {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ChannelScores.submitUrl())))
+                    } catch (_: Exception) { }
+                }
+            ) { Text(stringResource(R.string.scores_submit)) }
+            TextButton(enabled = channel !is ChannelState.Loading, onClick = onRefresh) {
+                Text(stringResource(R.string.scores_refresh))
+            }
+            TextButton(onClick = {
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ChannelScores.CHANNEL_URL)))
+                } catch (_: Exception) { }
+            }) { Text(stringResource(R.string.scores_open)) }
+        }
+        Text(
+            stringResource(R.string.scores_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
