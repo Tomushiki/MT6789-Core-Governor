@@ -31,6 +31,9 @@ import com.example.data.OriginalCpuBackup
 import com.example.data.OriginalHardwareBackup
 import com.example.model.BatteryState
 import com.example.model.ClusterLiveState
+import com.example.model.CpuPolicySpec
+import com.example.model.GpuSpec
+import com.example.model.GpuOpp
 import com.example.model.EffectiveGameConfig
 import com.example.model.GovernorConfig
 import com.example.model.GovernorMode
@@ -617,6 +620,50 @@ class GovernorEngine(context: Context) {
 
     // Power throttle state
     private val wattWindow = ArrayDeque<Float>()
+
+    /** v5.5.2: deduplicated CPU ids for one discovered policy list, rebuilt only when discovery replaces that list. */
+    private class CpuIdCache(val policies: List<CpuPolicySpec>, val ids: List<Int>)
+
+    @Volatile
+    private var cpuIdCache: CpuIdCache? = null
+
+    /** v5.5.3: sorted frequency ladders, rebuilt only when discovery hands over a different source list. */
+    private class SortedLadder<T>(val source: T, val sorted: List<Long>)
+
+    private val cpuLadderCache = java.util.concurrent.ConcurrentHashMap<Int, SortedLadder<List<Long>>>()
+
+    @Volatile
+    private var gpuLadderCache: SortedLadder<List<GpuOpp>>? = null
+
+    private fun cpuSortedLadder(p: CpuPolicySpec): List<Long> {
+        val c = cpuLadderCache[p.policyId]
+        if (c != null && c.source === p.availableFreqsKhz) return c.sorted
+        val built = SortedLadder(p.availableFreqsKhz, p.availableFreqsKhz.sorted())
+        cpuLadderCache[p.policyId] = built
+        return built.sorted
+    }
+
+    private fun gpuSortedLadder(spec: GpuSpec): List<Long> {
+        val c = gpuLadderCache
+        if (c != null && c.source === spec.oppTable) return c.sorted
+        val built = SortedLadder(spec.oppTable, spec.oppTable.map { it.freqKhz }.distinct().sorted())
+        gpuLadderCache = built
+        return built.sorted
+    }
+
+    private fun allCpuIdsFor(policies: List<CpuPolicySpec>): List<Int> {
+        val c = cpuIdCache
+        if (c != null && c.policies === policies) return c.ids
+        val ids = policies.flatMap { it.relatedCpus }.distinct()
+        cpuIdCache = CpuIdCache(policies, ids)
+        return ids
+    }
+
+    /**
+     * v5.5.2: mean of the newest [count] watt samples (oldest to newest, Double sum), without the toList()/takeLast()
+     * copies. Same arithmetic and order as `takeLast(count).average()`; fewer samples than [count] uses all of them.
+     */
+    private fun wattWindowAverage(count: Int): Double = averageOfLast(wattWindow, count)
     // v3.8.1: fast watts for the overlay (EMA over the raw samples), 0 = no sample yet.
     private var liveWattsEma = 0f
 
@@ -1703,6 +1750,8 @@ class GovernorEngine(context: Context) {
     }
 
     private suspend fun runControlTick(hw: HardwareSpec, nowMs: Long) {
+        // v5.5.3: power-model predictions are memoized within one tick only (see PowerModel.predictPowerMw).
+        powerModel.invalidatePredictionCache()
         val rawCfg = _config.value
         pollNextIntervalMs = 0L
         // v5.4.8: real time since the last tick, so a slow sensor's sample can be smoothed with the
@@ -1822,7 +1871,7 @@ class GovernorEngine(context: Context) {
             maxLoadSpike = maxOf(maxLoadSpike, load - prevLoad)
             prevRawClusterLoad[p.policyId] = load
         }
-        val allCpuIds = hw.cpuPolicies.flatMap { it.relatedCpus }.distinct()
+        val allCpuIds = allCpuIdsFor(hw.cpuPolicies)
         val rawTotalCpuLoad = SysfsParsers.computeTotalCpuLoadPct(allCpuIds, prevCpuTicks, currTicks)
         smoothedTotalCpuLoad = (smoothedTotalCpuLoad + (rawTotalCpuLoad - smoothedTotalCpuLoad) * 0.4f)
             .coerceIn(0f, 100f)
@@ -2156,10 +2205,10 @@ class GovernorEngine(context: Context) {
                 wattWindow.addLast(rawReading.dischargeWatts)
                 while (wattWindow.size > maxWin) wattWindow.removeFirst()
             }
-            avgWatts = if (wattWindow.isNotEmpty()) wattWindow.average().toFloat() else rawReading.dischargeWatts
+            avgWatts = if (wattWindow.isNotEmpty()) wattWindowAverage(wattWindow.size).toFloat() else rawReading.dischargeWatts
             smoothedChargeWatts = 0f
             if (effPowerThrottle.enabled) {
-                val fastWatts = if (wattWindow.isNotEmpty()) wattWindow.toList().takeLast(3).average().toFloat() else avgWatts
+                val fastWatts = if (wattWindow.isNotEmpty()) wattWindowAverage(3).toFloat() else avgWatts
                 val prevCap = currentPowerCapPct
                 val st = PowerCapController.step(
                     prev = PowerCapController.State(currentPowerCapPct, overPowerSinceMs ?: -1L, lastPowerStepMs, lastPowerOverMs),
@@ -2178,7 +2227,7 @@ class GovernorEngine(context: Context) {
                     heatPressure = heatPressure
                 )
                 currentPowerCapPct = st.capPct
-                val bankWatts = if (wattWindow.isNotEmpty()) wattWindow.toList().takeLast(2).average().toFloat() else avgWatts
+                val bankWatts = if (wattWindow.isNotEmpty()) wattWindowAverage(2).toFloat() else avgWatts
                 powerBank.update(
                     nowMs, bankWatts, effPowerThrottle.limitWatts,
                     if (effPowerThrottle.budgetAware) effPowerThrottle.budgetMaxOverPct / 100f else 0f
@@ -2589,7 +2638,7 @@ class GovernorEngine(context: Context) {
             if (smoothActive && !burstActive && !arbiterState.cpuCutoff && smartCapPct < 99.5f && smartCapPct == baseCapPct) {
                 val clusterThermalCapNow = smoothClusterThermalCap[p.policyId] ?: currentTempCpuCapPct
                 val cPowerTighter = (smoothClusterPowerOnlyCap[p.policyId] ?: 100f) <= clusterThermalCapNow + 0.01f
-                val ladder = p.availableFreqsKhz.sorted().filter { it in smartMin..allowedMax }
+                val ladder = ladderInRange(cpuSortedLadder(p), smartMin, allowedMax)
                 smoothStep = smoothCapStep(
                     compId = "cpu_${p.policyId}",
                     stepsKhz = ladder,
@@ -2996,7 +3045,7 @@ class GovernorEngine(context: Context) {
             var gSmoothStep: SmoothStep? = null
             if (selection != null && smoothActive && !burstActive && !arbiterState.gpuCutoff && gSmartCap < 99.5f && gSmartCap == effectiveGpuCapPct) {
                 val gPowerTighter = gpuPowerCap <= currentTempGpuCapPct + 0.01f
-                val gLadder = gpuSpec.oppTable.map { it.freqKhz }.distinct().sorted().filter { it in gSmartMin..gAllowedMax }
+                val gLadder = ladderInRange(gpuSortedLadder(gpuSpec), gSmartMin, gAllowedMax)
                 gSmoothStep = smoothCapStep(
                     compId = "gpu",
                     stepsKhz = gLadder,

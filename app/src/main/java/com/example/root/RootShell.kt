@@ -161,7 +161,27 @@ class RootShell {
         const val PROC_STAT_PATH = "/proc/stat"
     }
 
+    /** v5.5.4: the control loop asks with the same path list every tick; remember the last answer (own copy of the list). */
+    private class LastPlan(val useBuiltin: Boolean, val paths: List<String>, val plan: BatchPlan)
+
+    @Volatile
+    private var lastPlan: LastPlan? = null
+
+    private fun sameContent(a: List<String>, b: List<String>): Boolean {
+        if (a.size != b.size) return false
+        for (i in a.indices) if (a[i] != b[i]) return false
+        return true
+    }
+
     private fun batchPlanFor(paths: List<String>, useBuiltin: Boolean): BatchPlan {
+        val last = lastPlan
+        if (last != null && last.useBuiltin == useBuiltin && sameContent(last.paths, paths)) return last.plan
+        val plan = batchPlanForSlow(paths, useBuiltin)
+        lastPlan = LastPlan(useBuiltin, paths.toList(), plan)
+        return plan
+    }
+
+    private fun batchPlanForSlow(paths: List<String>, useBuiltin: Boolean): BatchPlan {
         val key = Pair(useBuiltin, paths)
         batchPlans[key]?.let { return it }
         val token = UUID.randomUUID().toString().replace("-", "").take(12)
@@ -416,7 +436,7 @@ internal fun parseBatchOutput(stdout: String, paths: List<String>, beginPrefix: 
         var eol = stdout.indexOf('\n', pos)
         if (eol < 0) eol = n
         if (stdout.startsWith(beginPrefix, pos)) {
-            currentIdx = stdout.substring(pos + beginPrefix.length, eol).trim().toIntOrNull() ?: -1
+            currentIdx = parseNonNegativeIndex(stdout, pos + beginPrefix.length, eol)
             valueStart = minOf(eol + 1, n)
         } else if (stdout.startsWith(endPrefix, pos)) {
             if (currentIdx in paths.indices) {
@@ -429,6 +449,30 @@ internal fun parseBatchOutput(stdout: String, paths: List<String>, beginPrefix: 
         pos = eol + 1
     }
     return map
+}
+
+/**
+ * v5.5.4: the index after a begin marker, read in place (no substring/trim/toIntOrNull). Same result as
+ * `substring(start, end).trim().toIntOrNull() ?: -1` for every non-negative index; anything else (signs, junk,
+ * overflow) takes that original path, so odd output behaves exactly as before.
+ */
+internal fun parseNonNegativeIndex(s: String, start: Int, end: Int): Int {
+    var i = start
+    var e = end
+    while (i < e && s[i].isWhitespace()) i++
+    while (e > i && s[e - 1].isWhitespace()) e--
+    if (i >= e) return -1
+    var v = 0
+    var k = i
+    while (k < e) {
+        val d = s[k] - '0'
+        if (d < 0 || d > 9 || v > (Int.MAX_VALUE - d) / 10) {
+            return s.substring(start, end).trim().toIntOrNull() ?: -1
+        }
+        v = v * 10 + d
+        k++
+    }
+    return v
 }
 
 /** The original line-by-line parser, kept as the reference and as the fallback for output with carriage returns. */

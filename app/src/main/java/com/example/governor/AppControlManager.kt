@@ -219,7 +219,6 @@ class AppControlManager(
     private val appliedOps = HashMap<String, String>()   // pkg -> allow / ignore (absent = default)
     private val prioApplied = HashMap<String, Long>()    // pkg -> last whitelist time
     private val lastStopMs = HashMap<String, Long>()
-    private val systemAppCache = HashMap<String, Boolean>()
 
     private val lmkd = LmkdDaemonClient(ctx.applicationInfo.sourceDir)
     private val tuner = LmkdTuner(ctx, shell, log)
@@ -772,13 +771,22 @@ class AppControlManager(
         )
     }
 
-    private fun isSystemPackage(pkg: String): Boolean = systemAppCache.getOrPut(pkg) {
+    /** v5.5.4: one PackageManager lookup per package feeds both system-app checks (cached for the process, as before). */
+    private val appFlagsCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val FLAGS_UNKNOWN = Int.MIN_VALUE
+
+    private fun appFlags(pkg: String): Int = appFlagsCache.getOrPut(pkg) {
         try {
-            val ai = ctx.packageManager.getApplicationInfo(pkg, 0)
-            (ai.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+            ctx.packageManager.getApplicationInfo(pkg, 0).flags
         } catch (_: Throwable) {
-            true
+            FLAGS_UNKNOWN
         }
+    }
+
+    private fun isSystemPackage(pkg: String): Boolean {
+        val f = appFlags(pkg)
+        if (f == FLAGS_UNKNOWN) return true
+        return (f and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
     }
 
     private fun publish(
@@ -823,20 +831,14 @@ class AppControlManager(
     private fun hasState() = frozen.isNotEmpty() || appliedOps.isNotEmpty() || prioApplied.isNotEmpty() ||
         lmkd.isAlive || tuner.hasSavedState()
 
-    private val systemImageCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-
     /**
      * True for an app that ships on the system image and was never updated (Settings, Clock, Camera and the like).
      * Updated system apps such as YouTube or Chrome are not counted, so they can still be frozen.
      */
-    private fun isSystemImageApp(pkg: String): Boolean = systemImageCache.getOrPut(pkg) {
-        try {
-            val f = ctx.packageManager.getApplicationInfo(pkg, 0).flags
-            (f and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 &&
-                (f and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-        } catch (_: Throwable) {
-            true
-        }
+    private fun isSystemImageApp(pkg: String): Boolean {
+        val f = appFlags(pkg)
+        if (f == FLAGS_UNKNOWN) return true
+        return (f and ApplicationInfo.FLAG_SYSTEM) != 0 && (f and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
     }
 
     private suspend fun thawPkgLocked(pkg: String) {

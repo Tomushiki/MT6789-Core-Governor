@@ -43,6 +43,8 @@ object ProcessMonitor {
 
     val PACKAGE_RE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
     private val PS_LINE = Regex("^\\s*(\\d+)\\s+(\\S+)\\s+(\\d+)\\s+(.+)$")
+    private val WS_RE = Regex("\\s+")
+    private val AVG10_RE = Regex("avg10=([0-9.]+)")
     private val USER_NAME = Regex("^u(\\d+)_a(\\d+)$")
     private val IGNORED = setOf("ps", "cat", "sh", "su", "toybox", "toolbox")
 
@@ -96,9 +98,9 @@ object ProcessMonitor {
         for (line in output.substring(i + MEM_MARK.length).lineSequence()) {
             val l = line.trim()
             when {
-                l.startsWith("MemTotal:") -> total = (l.split(Regex("\\s+")).getOrNull(1)?.toFloatOrNull() ?: 0f) / 1024f
-                l.startsWith("MemAvailable:") -> avail = (l.split(Regex("\\s+")).getOrNull(1)?.toFloatOrNull() ?: 0f) / 1024f
-                l.startsWith("some ") -> psi = Regex("avg10=([0-9.]+)").find(l)?.groupValues?.get(1)?.toFloatOrNull() ?: -1f
+                l.startsWith("MemTotal:") -> total = (l.split(WS_RE).getOrNull(1)?.toFloatOrNull() ?: 0f) / 1024f
+                l.startsWith("MemAvailable:") -> avail = (l.split(WS_RE).getOrNull(1)?.toFloatOrNull() ?: 0f) / 1024f
+                l.startsWith("some ") -> psi = AVG10_RE.find(l)?.groupValues?.get(1)?.toFloatOrNull() ?: -1f
             }
         }
         return if (total > 0f && avail > 0f) StutterLogic.MemInfo(total, avail, psi) else null

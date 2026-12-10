@@ -207,6 +207,31 @@ class PowerModel(
     private var lastProcessedSeq = 0L
 
     private val modelLock = Any()
+
+    // v5.5.3: prediction memo. The control loop asks for the same component/frequency/load several times per tick
+    // (power split, then every smooth-limiter ladder step). A hit returns the same immutable Pair, so it costs no model
+    // work and no allocation. Entries are valid only for the [predGen] they were stored under: every place that changes
+    // what predictPowerMw can return (hardware spec, learning step, reset, load, backoff penalty) calls bumpPredGen()
+    // inside modelLock, and the engine also calls invalidatePredictionCache() at the start of every control tick, so
+    // nothing is ever reused across ticks. Guarded by modelLock like the model itself.
+    private val predCacheSize = 128
+    private val predComp = arrayOfNulls<String>(predCacheSize)
+    private val predScen = arrayOfNulls<String>(predCacheSize)
+    private val predFreq = IntArray(predCacheSize)
+    private val predUtilBits = IntArray(predCacheSize)
+    private val predGenAt = IntArray(predCacheSize)
+    private val predVal = arrayOfNulls<Pair<Float, Float>>(predCacheSize)
+    private var predGen = 1
+
+    /** Must be called with [modelLock] held. */
+    private fun bumpPredGen() {
+        predGen++
+    }
+
+    /** v5.5.3: called by the engine at the start of every control tick; drops all memoized predictions. */
+    fun invalidatePredictionCache() {
+        synchronized(modelLock) { predGen++ }
+    }
     private val componentIdToIndex = HashMap<String, Int>()
     private val componentMetaById = LinkedHashMap<String, ComponentMeta>()
     private val globalBuckets = HashMap<Long, BucketStats>()
@@ -272,6 +297,7 @@ class PowerModel(
 
     fun updateHardwareSpec(hw: HardwareSpec) {
         synchronized(modelLock) {
+            bumpPredGen()
             val freshOrder = LinkedHashMap<String, ComponentMeta>()
             for (p in hw.cpuPolicies) {
                 val id = "cpu_${p.policyId}"
@@ -481,6 +507,7 @@ class PowerModel(
         var statusMsg: String? = null
 
         synchronized(modelLock) {
+            bumpPredGen()
             liveLearningEnabled = learningEnabled
             liveEfficiencyEnabled = efficiencyEnabled
             liveActiveScenario = scenarioKey
@@ -685,20 +712,44 @@ class PowerModel(
         scenarioKey: String
     ): Pair<Float, Float> {
         synchronized(modelLock) {
-            val snappedFreq = snapFreqMhzLocked(component, freqMhz)
-            val band = utilBand(utilPct.coerceIn(0f, 100f))
-            val compIdx = componentIdToIndex[component]
-            val prior = computePriorMwLocked(component, snappedFreq, utilPct)
-            if (compIdx == null) return prior to 0f
-            val key = packKey(compIdx, snappedFreq, band)
-            val (pred, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
-            if (conf01 > 0.01f) {
-                return pred to (conf01 * 100f).coerceIn(0f, 100f)
+            val utilBits = java.lang.Float.floatToRawIntBits(utilPct)
+            val slot = ((component.hashCode() * 31 + freqMhz) * 31 + utilBits + scenarioKey.hashCode() * 17).let { (it xor (it ushr 15)) and (predCacheSize - 1) }
+            val hit = predVal[slot]
+            if (hit != null && predGenAt[slot] == predGen && predFreq[slot] == freqMhz && predUtilBits[slot] == utilBits &&
+                predComp[slot] == component && predScen[slot] == scenarioKey
+            ) {
+                return hit
             }
-            // Fallback interpolation across nearest observed frequency bucket in same component
-            val interp = interpolateComponentPowerLocked(compIdx, snappedFreq, band, prior, scenarioKey)
-            return interp.first to (interp.second * 100f).coerceIn(0f, 100f)
+            val computed = predictPowerMwComputeLocked(component, freqMhz, utilPct, scenarioKey)
+            predComp[slot] = component
+            predScen[slot] = scenarioKey
+            predFreq[slot] = freqMhz
+            predUtilBits[slot] = utilBits
+            predGenAt[slot] = predGen
+            predVal[slot] = computed
+            return computed
         }
+    }
+
+    private fun predictPowerMwComputeLocked(
+        component: String,
+        freqMhz: Int,
+        utilPct: Float,
+        scenarioKey: String
+    ): Pair<Float, Float> {
+        val snappedFreq = snapFreqMhzLocked(component, freqMhz)
+        val band = utilBand(utilPct.coerceIn(0f, 100f))
+        val compIdx = componentIdToIndex[component]
+        val prior = computePriorMwLocked(component, snappedFreq, utilPct)
+        if (compIdx == null) return prior to 0f
+        val key = packKey(compIdx, snappedFreq, band)
+        val (pred, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
+        if (conf01 > 0.01f) {
+            return pred to (conf01 * 100f).coerceIn(0f, 100f)
+        }
+        // Fallback interpolation across nearest observed frequency bucket in same component
+        val interp = interpolateComponentPowerLocked(compIdx, snappedFreq, band, prior, scenarioKey)
+        return interp.first to (interp.second * 100f).coerceIn(0f, 100f)
     }
 
     /**
@@ -1077,6 +1128,7 @@ class PowerModel(
 
         backoffUntilMs = nowMs + BACKOFF_DURATION_MS
         if (st.lastBucketKey >= 0L) {
+            bumpPredGen()
             globalBuckets[st.lastBucketKey]?.let { b ->
                 b.penaltyFactor = (b.penaltyFactor * 0.7f).coerceAtLeast(0.25f)
             }
@@ -1228,6 +1280,7 @@ class PowerModel(
 
     fun reset() {
         synchronized(modelLock) {
+            bumpPredGen()
             globalBuckets.clear()
             scenarios.clear()
             selectorStates.clear()
@@ -1328,6 +1381,7 @@ class PowerModel(
     private fun deserializeFromJsonString(raw: String) {
         val root = JSONObject(raw)
         synchronized(modelLock) {
+            bumpPredGen()
             baselineMw = root.optDouble("baselineMw", 650.0).toFloat().coerceIn(150f, 3500f)
             totalSamples = root.optLong("totalSamples", 0L).coerceAtLeast(0L)
             rollingMadMw = root.optDouble("rollingMadMw", 600.0).toFloat().coerceIn(120f, 3500f)

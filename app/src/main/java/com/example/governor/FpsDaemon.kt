@@ -80,12 +80,49 @@ object FpsDaemon {
     private fun asInterface(stub: String, binder: IBinder): Any? =
         Class.forName(stub).getMethod("asInterface", IBinder::class.java).invoke(null, binder)
 
+    // v5.5.3: reflection results reused between the recurring foreground checks. The interface class and the sorted
+    // getTasks candidates never change; the task-info accessors are re-resolved whenever the returned object's class
+    // differs from the cached one (OEM variants), so the fallback order and behaviour are unchanged.
+    private val atmIface: Class<*> by lazy { Class.forName("android.app.IActivityTaskManager") }
+    private val getTasksMethods: List<java.lang.reflect.Method> by lazy {
+        atmIface.methods.filter { it.name == "getTasks" }.sortedBy { it.parameterCount }
+    }
+
+    private class TaskAccessors(val cls: Class<*>, val taskIdField: java.lang.reflect.Field, val topField: java.lang.reflect.Field?)
+    private class PkgAccessor(val cls: Class<*>, val method: java.lang.reflect.Method)
+
+    @Volatile private var taskAccessors: TaskAccessors? = null
+    @Volatile private var pkgAccessor: PkgAccessor? = null
+
+    private fun accessorsFor(info: Any): TaskAccessors {
+        val cls = info.javaClass
+        val c = taskAccessors
+        if (c != null && c.cls === cls) return c
+        val built = TaskAccessors(
+            cls,
+            cls.getField("taskId"),
+            try { cls.getField("topActivity") } catch (_: Throwable) { null }
+        )
+        taskAccessors = built
+        return built
+    }
+
+    private fun packageNameOf(top: Any): String? {
+        val cls = top.javaClass
+        var c = pkgAccessor
+        if (c == null || c.cls !== cls) {
+            c = PkgAccessor(cls, cls.getMethod("getPackageName"))
+            pkgAccessor = c
+        }
+        return c.method.invoke(top) as? String
+    }
+
     /** Task id of the most recent (top) task. Tries the common signatures across Android versions. */
     private fun topTask(): Pair<Int, String>? {
         val a = atm ?: return null
-        val iface = Class.forName("android.app.IActivityTaskManager")
+        val iface = atmIface
 
-        for (m in iface.methods.filter { it.name == "getTasks" }.sortedBy { it.parameterCount }) {
+        for (m in getTasksMethods) {
             try {
                 var firstInt = true
                 val args = arrayOfNulls<Any>(m.parameterTypes.size)
@@ -98,9 +135,10 @@ object FpsDaemon {
                 }
                 val list = m.invoke(a, *args) as? List<*> ?: continue
                 val info = list.firstOrNull() ?: continue
-                val id = info.javaClass.getField("taskId").getInt(info)
-                val top = try { info.javaClass.getField("topActivity").get(info) } catch (_: Throwable) { null }
-                val pkg = top?.let { it.javaClass.getMethod("getPackageName").invoke(it) as? String } ?: "?"
+                val acc = accessorsFor(info)
+                val id = acc.taskIdField.getInt(info)
+                val top = try { acc.topField?.get(info) } catch (_: Throwable) { null }
+                val pkg = top?.let { packageNameOf(it) } ?: "?"
                 if (id >= 0) return id to pkg
             } catch (_: Throwable) { /* try next signature */ }
         }

@@ -1229,7 +1229,7 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     private suspend fun sampleProcesses() {
         try {
-            engine.scanShell.ensureSession()
+            // v5.5.2: exec() already checks/starts the session under its own lock; a separate ensureSession() was one extra hop.
             val r = engine.scanShell.exec(ProcessMonitor.COMMAND)
             val now = System.currentTimeMillis()
             val procs = ProcessMonitor.parse(r.stdout)

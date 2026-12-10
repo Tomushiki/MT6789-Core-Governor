@@ -228,8 +228,9 @@ private fun KswapdCard(
     onReset: () -> Unit
 ) {
     val cpus = snap.cpus
-    val memD = snap.memDaemons.filter { it.name.startsWith("kswapd") || it.name.startsWith("kcompactd") }
-    val kswapd = memD.firstOrNull { it.name.startsWith("kswapd") }
+    // v5.5.3: derived lists reused across recompositions until the snapshot's daemon list actually changes.
+    val memD = remember(snap.memDaemons) { snap.memDaemons.filter { it.name.startsWith("kswapd") || it.name.startsWith("kcompactd") } }
+    val kswapd = remember(memD) { memD.firstOrNull { it.name.startsWith("kswapd") } }
     // Start from what the kernel reports right now; fall back to the saved choice, then to every core.
     val initial = remember(snap.memDaemons, snap.cpus, prefs.mask) {
         val live = kswapd?.let { MemoryTuning.parseCpuList(it.cpus) }.orEmpty()

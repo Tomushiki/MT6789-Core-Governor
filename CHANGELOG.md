@@ -6,6 +6,42 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.5.4] - 2026-12-10
+
+### Changed (CPU efficiency, no behaviour change; third batch)
+- **Root-shell batch plan lookup.** The control loop's repeated path-list read now reuses the last plan (compared by content against its own copy of the list) instead of building a Pair key and hashing the list each tick; the existing map still serves alternate path sets.
+- **Batch marker index parsing.** The index after each begin marker is read in place instead of substring/trim/toIntOrNull; anything unusual (signs, junk, overflow) falls back to the original chain. CRLF output still takes the line parser.
+- **One PackageManager lookup per package** now feeds both system-app checks in App Control (cached for the process, as before).
+- New test: `BatchIndexParseTest`.
+- Version 5.5.4 (versionCode 138).
+
+### Checked and left unchanged
+- Preset list in the HUD: `PresetItem` is a data class, so the existing `!=` already compares content; nothing to cache.
+- Metrics live buffer copy, the HUD/overlay string and topology caches, root-level collector moves, the per-tile HUD refresh, parser rewrites with no fixtures, and the conditional items (maintenance job coalescing, binder-guard helper, UsageStats incremental query) were not changed: each needs on-device profiling or UI testing to prove no regression.
+
+## [5.5.3] - 2026-12-10
+
+### Changed (CPU efficiency, no behaviour change; second batch)
+- **Power-model predictions memoized per tick.** The same component/frequency/load prediction was recomputed for the power split and again for every smooth-limiter ladder step. Hits now return the stored result (no model work, no new objects). The memo is keyed by component, frequency, exact utilisation and scenario, is cleared at the start of every control tick, and is also discarded whenever the model changes (hardware spec, learning step, reset, load from file, backoff penalty), so nothing stale can be served.
+- **Sorted frequency ladders cached.** CPU and GPU smooth-limiter ladders are sorted once per discovered list; the active min..max window is a binary-search view (no per-tick sort, filter or copy). Same contents, duplicates kept for CPU, GPU still de-duplicated.
+- **Game-thread affinity batching.** When four or more threads need `taskset` in one scan, they run in chunks of up to 48 in one root-shell exchange, in the same order, with a per-thread success marker; only threads that report success are remembered as applied. A failing thread is non-fatal as before. Fewer than four use the old one-command-each path.
+- **FpsDaemon foreground check** keeps the reflected getTasks methods and task-info accessors instead of re-resolving them every check (re-resolved if the returned object's class changes; fallback order unchanged).
+- **History graph** builds its four normalized series once per history list instead of four map() passes on every draw.
+- **Memory tab** reuses the filtered kswapd/kcompactd list.
+- New tests: `FrequencyLadderTest`, `TasksetBatchTest`.
+- Version 5.5.3 (versionCode 137).
+
+## [5.5.2] - 2026-12-10
+
+### Changed (CPU efficiency, no behaviour change)
+- **Watt window without list copies.** The power-throttle path averaged the newest 2 and 3 samples via `toList().takeLast()` every tick. A new allocation-free `averageOfLast()` (same Double sum, same oldest-to-newest order) replaces it, and the full-window mean uses the same helper.
+- **CPU id list cached.** The deduplicated list of all CPU ids is rebuilt only when hardware discovery replaces the policy list, not every control tick.
+- **Process monitor sampling.** Removed the extra `ensureSession()` hop before each sample; `exec()` already checks the session under its own lock.
+- **Game-thread wildcard patterns compiled once.** `*`/`?` mapping patterns are cached (bounded) instead of building a Regex per thread per mapping on every scan.
+- **Process monitor meminfo parsing** reuses file-level Regex objects.
+- New unit test `WindowMathTest` (matches `takeLast(n).average()` exactly, short/empty windows, Kotlin `ArrayDeque`).
+- Version 5.5.2 (versionCode 136).
+
 ## [5.5.1] - 2026-12-10
 
 ### Changed

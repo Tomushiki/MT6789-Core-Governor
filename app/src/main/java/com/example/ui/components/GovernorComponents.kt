@@ -42,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -246,6 +247,13 @@ fun TelemetryHistoryGraph(
                 )
             }
         } else {
+            // v5.5.3: normalized series built once per history list, not four map() passes on every draw.
+            val cpuSeries = remember(history) { history.map { it.avgCpuLoadPct / 100f } }
+            val gpuSeries = remember(history) { history.map { it.gpuLoadPct / 100f } }
+            // Temp scaled 20C..80C -> 0..1
+            val tempSeries = remember(history) { history.map { (it.tempC - 20f) / 60f } }
+            // Watts scaled 0..12W -> 0..1
+            val wattSeries = remember(history) { history.map { it.watts / 12f } }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Canvas(
                     modifier = Modifier
@@ -282,12 +290,10 @@ fun TelemetryHistoryGraph(
                         )
                     }
 
-                    drawSeries(history.map { it.avgCpuLoadPct / 100f }, primary, 2f)
-                    drawSeries(history.map { it.gpuLoadPct / 100f }, secondary, 2f)
-                    // Temp scaled 20C..80C -> 0..1
-                    drawSeries(history.map { (it.tempC - 20f) / 60f }, ext.throttle, 1.8f)
-                    // Watts scaled 0..12W -> 0..1
-                    drawSeries(history.map { it.watts / 12f }, ext.optimal, 1.8f)
+                    drawSeries(cpuSeries, primary, 2f)
+                    drawSeries(gpuSeries, secondary, 2f)
+                    drawSeries(tempSeries, ext.throttle, 1.8f)
+                    drawSeries(wattSeries, ext.optimal, 1.8f)
                 }
             }
         }

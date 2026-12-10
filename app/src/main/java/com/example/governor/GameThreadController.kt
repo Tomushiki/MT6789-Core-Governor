@@ -211,11 +211,27 @@ object GameThreadLogic {
             threadName == pat
         } else {
             if ('*' in pat || '?' in pat) {
-                globToRegex(pat).matches(threadName)
+                cachedGlobRegex(pat).matches(threadName)
             } else {
                 threadName.contains(pat, ignoreCase = true)
             }
         }
+    }
+
+    /**
+     * v5.5.2: compiled wildcard patterns, so a scan no longer builds one Regex per thread x mapping. Keyed by the exact
+     * trimmed pattern text (the Regex depends on nothing else), so config edits just create new keys. Bounded: cleared
+     * when it grows past [GLOB_CACHE_MAX] (patterns are user-typed, so this is a safety net only).
+     */
+    private val globCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private const val GLOB_CACHE_MAX = 256
+
+    private fun cachedGlobRegex(glob: String): Regex {
+        globCache[glob]?.let { return it }
+        if (globCache.size >= GLOB_CACHE_MAX) globCache.clear()
+        val re = globToRegex(glob)
+        globCache[glob] = re
+        return re
     }
 
     private fun globToRegex(glob: String): Regex {
@@ -428,6 +444,36 @@ object GameThreadLogic {
             processName = procName,
             threads = parseThreadList(stdout)
         )
+    }
+
+    /** v5.5.3: at or above this many pending taskset operations a scan uses batched shell exchanges. */
+    const val TASKSET_BATCH_MIN = 4
+    /** Operations per batched exchange (keeps one command well under shell/pipe length limits). */
+    const val TASKSET_BATCH_MAX = 48
+    private const val TASKSET_OK_PREFIX = "__CGT_OK_"
+
+    /**
+     * v5.5.3: one script that runs every ready-made `taskset -p MASK TID` command in order and prints
+     * `__CGT_OK_<tid>` for each one that exited 0. A failing operation (exited thread, denied) is non-fatal and the
+     * rest still run, exactly like separate commands. [tids] and [commands] are parallel lists.
+     */
+    fun buildTasksetBatchScript(tids: List<Int>, commands: List<String>): String {
+        val sb = StringBuilder(commands.size * 56)
+        for (i in commands.indices) {
+            sb.append(commands[i]).append(" >/dev/null 2>&1 && echo ").append(TASKSET_OK_PREFIX).append(tids[i]).append("; ")
+        }
+        return sb.toString()
+    }
+
+    /** TIDs reported successful by [buildTasksetBatchScript] output; tolerant of CRLF and unrelated lines. */
+    fun parseTasksetBatchOk(stdout: String): Set<Int> {
+        val ok = HashSet<Int>()
+        for (line in stdout.lineSequence()) {
+            val l = line.trim()
+            if (!l.startsWith(TASKSET_OK_PREFIX)) continue
+            l.substring(TASKSET_OK_PREFIX.length).toIntOrNull()?.let { ok.add(it) }
+        }
+        return ok
     }
 
     fun buildTasksetCommand(mask: String, tid: Int, availableCpuCount: Int = UI_CORE_COUNT): String? {
@@ -845,6 +891,12 @@ class GameThreadRuntime(
         }
 
         var appliedCount = 0
+        // v5.5.3: collect what needs applying first (same order as the thread list), then run it. Four or more
+        // operations go through one shell exchange per chunk instead of one serialized round trip each.
+        val pendingTids = ArrayList<Int>()
+        val pendingNames = ArrayList<String>()
+        val pendingMasks = ArrayList<String>()
+        val pendingCmds = ArrayList<String>()
         for (thread in threads) {
             val targetMask = GameThreadLogic.resolveTargetMask(
                 threadName = thread.name,
@@ -864,14 +916,42 @@ class GameThreadRuntime(
                 availableCpuCount = availableCpuCount
             ) ?: continue
 
-            try {
-                val res = shellExec(tasksetCmd)
-                if (res.isSuccess) {
-                    appliedByTid[thread.tid] = thread.name to targetMask
-                    appliedCount++
+            pendingTids.add(thread.tid)
+            pendingNames.add(thread.name)
+            pendingMasks.add(targetMask)
+            pendingCmds.add(tasksetCmd)
+        }
+
+        if (pendingCmds.size >= GameThreadLogic.TASKSET_BATCH_MIN) {
+            var from = 0
+            while (from < pendingCmds.size) {
+                val to = minOf(from + GameThreadLogic.TASKSET_BATCH_MAX, pendingCmds.size)
+                try {
+                    val script = GameThreadLogic.buildTasksetBatchScript(pendingTids.subList(from, to), pendingCmds.subList(from, to))
+                    val res = shellExec(script)
+                    val okTids = GameThreadLogic.parseTasksetBatchOk(res.stdout)
+                    for (i in from until to) {
+                        if (pendingTids[i] in okTids) {
+                            appliedByTid[pendingTids[i]] = pendingNames[i] to pendingMasks[i]
+                            appliedCount++
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // A failed exchange applies nothing for this chunk; those threads are retried on the next scan.
                 }
-            } catch (_: Throwable) {
-                // Ignore individual taskset failure and continue processing remaining threads.
+                from = to
+            }
+        } else {
+            for (i in pendingCmds.indices) {
+                try {
+                    val res = shellExec(pendingCmds[i])
+                    if (res.isSuccess) {
+                        appliedByTid[pendingTids[i]] = pendingNames[i] to pendingMasks[i]
+                        appliedCount++
+                    }
+                } catch (_: Throwable) {
+                    // Ignore individual taskset failure and continue processing remaining threads.
+                }
             }
         }
 
