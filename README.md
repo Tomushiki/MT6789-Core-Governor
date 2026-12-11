@@ -4,7 +4,7 @@
 
 **Root-powered CPU and GPU governor for MediaTek Android devices, with adaptive frequency control, thermal and power protection, game profiles, metrics, and diagnostics.**
 
-**Current release: v5.5.6.**
+**Current release: [v5.5.6](RELEASE_NOTES_5.5.6.md).**
 
 ---
 
@@ -121,6 +121,42 @@ CoreGovernor handles GPU scaling purely through real **OPP indexes**:
 - **Single-Controller Assumption**: Other kernel managers (e.g., Franco Kernel Manager, Scene, Konabess, or Magisk thermal modules) writing to `cpufreq` or `gpufreqv2` simultaneously will conflict with CoreGovernor—disable other tuners while CoreGovernor is active.
 
 ---
+
+## Feedback and Device Reports
+
+If CoreGovernor helps your device, please **star the repository** or leave a short report. Even a one-line result helps confirm compatibility and guides the next release.
+
+When reporting a device, please include:
+
+- Device model and Android version
+- SoC, ROM/kernel version, and root method (Magisk, KernelSU, or APatch)
+- CoreGovernor version
+- Whether CPU/GPU discovery, the overlay, and game mode worked
+- Any warnings, crashes, unusual temperatures, or incorrect power readings
+- A screenshot of the Monitor, Metrics, OPPs, or Log screen when useful
+
+You do not need to write a long report. A quick **worked / partly worked / did not work** result is valuable. Do not include private information, serial numbers, raw `ANDROID_ID` values, or complete log files containing sensitive data.
+
+### Quick issue template
+
+```text
+Device:
+Android / ROM / kernel:
+Root method:
+CoreGovernor version:
+Result: worked / partly worked / did not work
+What worked:
+What failed or looked unusual:
+Screenshot or relevant Log lines:
+```
+
+### Tested devices
+
+Compatibility reports are welcome. Add your device here through a pull request or issue:
+
+| Device | Android / ROM | Root method | CoreGovernor version | Result |
+|---|---|---|---|---|
+| Helio G99 / MT6789 test devices | Android 12–15 | Magisk, KernelSU, or APatch | v5.5.6 | Core CPU/GPU control target |
 
 ## Contributing
 
