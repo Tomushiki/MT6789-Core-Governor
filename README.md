@@ -2,7 +2,9 @@
 
 **New here? Read the [User Guide](USER_GUIDE.md).**
 
-**Custom userspace CPU and GPU throttling governor for rooted MediaTek Helio G99 (`MT6789`) devices running Android 12+.**
+**Root-powered CPU and GPU governor for MediaTek Android devices, with adaptive frequency control, thermal and power protection, game profiles, metrics, and diagnostics.**
+
+**Current release: v5.5.6.**
 
 ---
 
@@ -33,7 +35,7 @@ No external rule engine, profile daemon, or competing writer runs inside the app
   - **Power-Draw Throttling**: Rolling-average wattage (`current × voltage`) with unit-scale and sign-polarity calibration, sustain timer, small step-down cuts, and slow recovery below budget.
   - Both caps stack (`min` cap wins) and never drop below your **Safety Floor %**.
 - **Performance Metrics**:
-  - A Metrics tab with live and saved-session graphs for power, temperature, FPS, FPS per watt and an estimated work-per-watt, with a shared drag-to-inspect cursor. Game sessions are saved automatically.
+  - A Monitor → Metrics page with live and saved-session graphs for power, temperature, FPS, FPS per watt and an estimated work-per-watt, with a shared drag-to-inspect cursor. Game sessions are saved automatically.
 - **Presets, JSON Backup & Diagnostics**:
   - Built-in and user-named presets with full **JSON export and import** via Storage Access Framework.
   - Dedicated **OPPs** screen showing every parsed GPU OPP entry and a copyable raw `/proc/gpufreqv2/gpufreq_status` debug readout.
@@ -62,15 +64,15 @@ No external rule engine, profile daemon, or competing writer runs inside the app
 
 ### Option 1: Install Prebuilt Release APK
 1. Download the signed release APK from the [GitHub Releases](../../releases) page.
-2. Install it on your device (`adb install CoreGovernor-v1.0.0-release.apk` or via your file manager).
+2. Install it on your device (`adb install CoreGovernor-v5.5.6-release.apk` or via your file manager).
 
 ### Option 2: Build from Source
 **Prerequisites:** JDK 17+, Android SDK (Compile SDK 36 / Platform 36), and Gradle 9.3.1 (or Android Studio).
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/<your-username>/CoreGovernor.git
-cd CoreGovernor
+git clone https://github.com/Tomushiki/MT6789-Core-Governor.git
+cd MT6789-Core-Governor
 
 # 2. Run unit tests
 gradle :app:testDebugUnitTest

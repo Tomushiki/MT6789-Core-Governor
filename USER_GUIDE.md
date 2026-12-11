@@ -1,6 +1,6 @@
 # CoreGovernor User Guide
 
-A plain-English guide to what each part of CoreGovernor does and how to start. Exact steps and values vary by device, so treat the suggested setups as starting points and adjust them while watching the Monitor screen and the overlay.
+A plain-English guide to CoreGovernor v5.5.6. Exact steps and values vary by device, so treat the suggested setups as starting points and adjust them while watching the Monitor screen and the overlay.
 
 ## 1. First start
 
@@ -11,15 +11,15 @@ A plain-English guide to what each part of CoreGovernor does and how to start. E
 
 ## 2. The screens
 
-- Monitor: live CPU and GPU frequencies, load, temperature and power. Start and stop the service here and switch between Auto, Normal and Game.
-- Metrics: history graphs for power, temperature, FPS, FPS per watt and work per watt, plus saved game sessions (see section 7c).
+- Monitor: live CPU and GPU frequencies, load, temperature and power. Its switch contains Live, Metrics, Presets and HUD pages; start and stop the service here and switch between Auto, Normal and Game.
 - Energy: on-device learned power curves, live estimated vs measured power, and the opt-in Efficiency governor (see section 7d).
-- Tuning: all the settings explained below.
-- OPPs: the list of GPU speed steps your device reports. Useful for troubleshooting. Turn on Always pause on open if you want this screen to start paused every time.
-- System: your overall device rating and the process monitor (see sections 7f and 7g).
-- Apps: choose which apps count as games.
-- Control: per-app background rules, wake-up limits, freezing and app priority (see section 7p).
+- Tuning: grouped settings for speed ranges, response and startup, heat limits, power, screen-off saving, overlay, game boosts, game threads, and presets/hardware.
+- Memory: kswapd/kcompactd core selection, ART compile-core monitoring, memory pressure tools, and related controls.
+- System: your overall device rating, score history, leaderboard and appearance settings (see section 7f).
+- Apps: choose which apps count as games. Its switch also contains Control for per-app background rules, wake-up limits, freezing and app priority, and Process monitor for CPU/memory sampling (see sections 7g and 7p).
 - Log: what the governor has been doing, with timestamps. Check it to see whether things are working.
+
+Metrics is a page inside Monitor rather than a separate bottom-navigation tab; Control and Process monitor are pages inside Apps.
 
 ## 3. Normal mode and Game mode
 
@@ -40,7 +40,7 @@ In Auto, the app switches to Game mode when a selected app is in the foreground.
 - Poll Interval: how often the governor checks the hardware. Keep the default unless you have a reason.
 - Adaptive polling (on by default): when the phone is idle and calm for a couple of seconds, the governor checks the hardware a little less often (up to about 350 ms) to use less battery and CPU. It returns to your Poll Interval instantly when you touch the screen, open or switch apps, start a game, load rises, or throttling starts, so performance is not affected. Turn it off if you want the governor to always check at the Poll Interval. Touch detection needs Smart app profiles or Adaptive refresh rate to be on; without them, calm is judged by load alone.
 - Normal Mode Launch Burst: a short boost when you open an app or when load suddenly spikes, so apps open quickly.
-  - Launch burst gates (v5.5.5): two independent switches right under the burst settings. "No burst on low battery" skips bursts at or below a battery % you choose (only while on battery). "No burst when hot" skips bursts at or above a temperature you choose (resumes about 2 C lower). Both are off by default.
+  - Launch burst gates (available since v5.5.5): two independent switches right under the burst settings. "No burst on low battery" skips bursts at or below a battery % you choose (only while on battery). "No burst when hot" skips bursts at or above a temperature you choose (resumes about 2 C lower). Both are off by default.
 
 ## 5. Protecting your phone
 
