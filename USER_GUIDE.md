@@ -265,21 +265,29 @@ and only the oldest ones are written to the swap device when the pool is full. I
 - **Boot.** Applied settings are saved. With "Apply saved setup on boot" on they are written again about 15 seconds
   after startup, before the swap setup. "Forget saved setup" removes them; the kernel keeps whatever is set now.
 
-## 7r3. Low-memory killer (Memory › LMK, 5.6.1)
+## 7r3. Low-memory killer (Memory › LMK, 5.6.1, extended 5.7.1)
 
 lmkd is the system process that decides which app to close when RAM runs short. The "Low-memory killer (lmkd)" card
 shows the thresholds it has right now and lets you set them:
 
 - **Partial stall / complete stall.** How long memory pressure must last, inside lmkd's one-second window, before it
   reacts (some tasks stalled / all tasks stalled). Stock is 70 ms and 700 ms. Higher waits longer and closes fewer
-  apps, but the phone can freeze longer under real pressure. The complete stall is never set below the partial one,
-  and 1000 ms is the most lmkd accepts.
-- **Free swap floor.** lmkd may kill because of low swap only below this much free swap. Stock is 20%; lower protects
-  apps that were pushed into ZRAM/swap, higher keeps more swap free for new pages.
-- **Quick choices.** Stock, Relaxed (the values the App Control switch uses) and Aggressive fill the sliders; nothing
+  apps, but the phone can freeze longer under real pressure. The complete stall is never set below the partial one.
+  The sliders go up to 10000 ms, since tuned ROMs ship values of several seconds.
+- **Free swap floor / swap use ceiling.** lmkd may kill because of low swap only below the floor (stock 20%), and
+  stops blaming apps for swap pressure above the ceiling (stock 98%).
+- **Thrashing limit / downgrade pressure.** How much file re-faulting lmkd tolerates before it kills (stock 200),
+  and the pressure below which it steps a kill decision down instead of escalating (stock 250).
+- **Kill the heaviest task / kill timeout.** Whether to kill the biggest process instead of the worst-scored one, and
+  how long one kill may take before lmkd gives up on it (stock 30000 ms).
+- **Min-free levels (low / medium).** Free-memory levels in KB for lmkd builds that still use min-free levels; the
+  sliders show MB.
+- **Quick choices.** Stock, Relaxed (the values the App Control switch uses) and Aggressive fill every field; nothing
   is written until you tap Apply. Apply writes the `lmkd_native` device configuration, mirrors the
   `persist.device_config.*` properties and asks lmkd to re-read them at once through the same root helper the App
-  Control tab uses. "Restore phone values" puts back what was there before the first change.
+  Control tab uses. "Restore phone values" puts back what was there before the first change. A value lmkd refuses is
+  ignored; the details above always show what actually took, and fall back to the phone's `ro.lmk.*` property when the
+  device configuration has none.
 - **One owner.** Applying here turns off "Relax the low-memory killer" under Apps › App control; turning that switch
   off later no longer discards values set here. If this ROM does not expose lmkd tuning, the card says so.
 

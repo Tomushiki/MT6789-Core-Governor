@@ -6,6 +6,14 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.7.1] - 2026-12-13
+
+### Changed
+- **Every lmkd knob on the LMK page.** Besides the partial/complete stall times and the free-swap floor, the card now sets swap_util_max, thrashing_limit, downgrade_pressure, kill_timeout_ms, the low and medium min-free levels, and the kill-heaviest-task switch. Each one is read back in the details, saved with the rest, and put back by "Restore phone values" from the original per-key values.
+- **Much higher limits.** The stall sliders now span 10-10000 ms (was 10-1000), min-free levels up to 256 MB, kill timeout up to 60 s, thrashing and downgrade up to 1000. Tuned ROMs ship values like 5000 ms, which the old cap silently cut; a value lmkd refuses is still visible because the details show what actually took.
+- **Details fall back to the phone's own properties.** When lmkd_native has no value for a key, the Memory tab shows the matching `ro.lmk.*` property lmkd would use instead, so the card reflects the phone as it is, not just what this app set.
+- Version 5.7.1 (versionCode 144).
+
 ## [5.7.0] - 2026-12-13
 
 ### Changed

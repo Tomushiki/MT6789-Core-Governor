@@ -211,8 +211,10 @@ object MemoryTuning {
         done
         echo '##LMK'
         if command -v device_config >/dev/null 2>&1; then
-          for k in ${LmkdTuning.KEY_PARTIAL} ${LmkdTuning.KEY_COMPLETE} ${LmkdTuning.KEY_SWAP}; do
-            echo "${'$'}k=${'$'}(device_config get ${LmkdTuning.NS} ${'$'}k 2>/dev/null)"
+          for k in ${LmkdTuning.KEYS.joinToString(" ")}; do
+            v=${'$'}(device_config get ${LmkdTuning.NS} ${'$'}k 2>/dev/null)
+            if [ "${'$'}v" = "null" ] || [ -z "${'$'}v" ]; then v=${'$'}(getprop ro.lmk.${'$'}k 2>/dev/null); fi
+            echo "${'$'}k=${'$'}v"
           done
         fi
     """.trimIndent() + "\n" + ZSWAP_READ_SCRIPT + "\n" + ZSWAP_STATIC_SCRIPT

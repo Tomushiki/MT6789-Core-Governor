@@ -29,8 +29,8 @@ class LmkdTuningTest {
 
     @Test
     fun relaxValuesStayInsideWhatLmkdAccepts() {
-        val byKey = LmkdTuning.RELAX.associate { it.key to it.value.toInt() }
-        // lmkd's pressure window is 1000 ms; a threshold above it would fail to register.
+        val byKey = LmkdTuning.RELAX.filter { !LmkdTuning.isSwitch(it.key) }.associate { it.key to it.value.toInt() }
+        // The Relaxed preset stays inside lmkd's one-second pressure window even though the sliders now span more.
         assertTrue(byKey.getValue("psi_partial_stall_ms") in 71..999)
         assertTrue(byKey.getValue("psi_complete_stall_ms") in 701..1000)
         assertTrue(byKey.getValue("swap_free_low_percentage") in 1..19)
@@ -96,14 +96,27 @@ class LmkdTuningTest {
     fun settingsBecomeOneFlagPerKeyInOrder() {
         val flags = LmkdTuning.flagsFor(LmkSettings.STOCK)
         assertEquals(LmkdTuning.KEYS, flags.map { it.key })
-        assertEquals(listOf("70", "700", "20"), flags.map { it.value })
+        assertEquals(
+            listOf("70", "700", "20", "98", "200", "250", "30000", "5001", "5000", "false"),
+            flags.map { it.value }
+        )
         assertEquals(LmkdTuning.KEYS.map { "lmkd_native/$it" }, flags.map { it.id })
         assertTrue(flags.all { it.ns == LmkdTuning.NS })
     }
 
     @Test
+    fun everyKnobHasItsOwnFlagAndTheSwitchIsWrittenAsText() {
+        val s = LmkSettings(killHeaviestTask = true)
+        val byKey = LmkdTuning.flagsFor(s).associate { it.key to it.value }
+        assertEquals(LmkdTuning.KEYS.size, byKey.size)
+        assertEquals("true", byKey[LmkdTuning.KEY_KILL_HEAVIEST])
+        assertTrue(LmkdTuning.isSwitch(LmkdTuning.KEY_KILL_HEAVIEST))
+        assertFalse(LmkdTuning.isSwitch(LmkdTuning.KEY_PARTIAL))
+    }
+
+    @Test
     fun settingsAreClampedAndCompleteNeverLeadsPartial() {
-        val n = LmkSettings(partialMs = 5000, completeMs = 100, swapLowPct = 250).normalized()
+        val n = LmkSettings(partialMs = 50000, completeMs = 100, swapLowPct = 250).normalized()
         assertEquals(LmkSettings.MAX_MS, n.partialMs)
         assertEquals(LmkSettings.MAX_MS, n.completeMs)
         assertEquals(100, n.swapLowPct)
@@ -113,6 +126,15 @@ class LmkdTuningTest {
         assertEquals(0, low.swapLowPct)
         // A complete stall shorter than the partial one is lifted to it.
         assertEquals(400, LmkSettings(partialMs = 400, completeMs = 100).normalized().completeMs)
+        // v5.7.1: the extra knobs are clamped to their own ranges too.
+        val high = LmkSettings(thrashingLimit = 99999, downgradePressure = 99999, killTimeoutMs = 999999,
+            swapUtilMaxPct = 250, lowKb = 9999999, mediumKb = -5).normalized()
+        assertEquals(LmkSettings.MAX_THRASHING, high.thrashingLimit)
+        assertEquals(LmkSettings.MAX_DOWNGRADE, high.downgradePressure)
+        assertEquals(LmkSettings.MAX_KILL_TIMEOUT_MS, high.killTimeoutMs)
+        assertEquals(100, high.swapUtilMaxPct)
+        assertEquals(LmkSettings.MAX_MIN_FREE_KB, high.lowKb)
+        assertEquals(0, high.mediumKb)
     }
 
     @Test
@@ -122,6 +144,12 @@ class LmkdTuningTest {
             assertTrue(p.partialMs in LmkSettings.MIN_MS..LmkSettings.MAX_MS)
             assertTrue(p.completeMs >= p.partialMs)
             assertTrue(p.swapLowPct in 0..100)
+            assertTrue(p.swapUtilMaxPct in 0..100)
+            assertTrue(p.thrashingLimit in 0..LmkSettings.MAX_THRASHING)
+            assertTrue(p.downgradePressure in 0..LmkSettings.MAX_DOWNGRADE)
+            assertTrue(p.killTimeoutMs in 0..LmkSettings.MAX_KILL_TIMEOUT_MS)
+            assertTrue(p.lowKb in 0..LmkSettings.MAX_MIN_FREE_KB)
+            assertTrue(p.mediumKb in 0..LmkSettings.MAX_MIN_FREE_KB)
         }
         assertTrue(LmkSettings.RELAXED.partialMs > LmkSettings.STOCK.partialMs)
         assertTrue(LmkSettings.AGGRESSIVE.completeMs < LmkSettings.STOCK.completeMs)

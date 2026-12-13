@@ -126,10 +126,18 @@ object MemoryStore {
     /** v5.6.1: lmkd thresholds chosen in the Memory tab, and whether they are kept applied. */
     fun lmk(c: Context): LmkPrefs {
         val sp = p(c)
+        val d = LmkSettings.STOCK
         val settings = LmkSettings(
-            sp.getInt("lmk_partial", LmkSettings.STOCK.partialMs),
-            sp.getInt("lmk_complete", LmkSettings.STOCK.completeMs),
-            sp.getInt("lmk_swap", LmkSettings.STOCK.swapLowPct)
+            partialMs = sp.getInt("lmk_partial", d.partialMs),
+            completeMs = sp.getInt("lmk_complete", d.completeMs),
+            swapLowPct = sp.getInt("lmk_swap", d.swapLowPct),
+            swapUtilMaxPct = sp.getInt("lmk_swap_util", d.swapUtilMaxPct),
+            thrashingLimit = sp.getInt("lmk_thrashing", d.thrashingLimit),
+            downgradePressure = sp.getInt("lmk_downgrade", d.downgradePressure),
+            killTimeoutMs = sp.getInt("lmk_kill_timeout", d.killTimeoutMs),
+            lowKb = sp.getInt("lmk_low", d.lowKb),
+            mediumKb = sp.getInt("lmk_medium", d.mediumKb),
+            killHeaviestTask = sp.getBoolean("lmk_kill_heaviest", d.killHeaviestTask)
         ).normalized()
         return LmkPrefs(settings, sp.getBoolean("lmk_active", false))
     }
@@ -139,6 +147,13 @@ object MemoryStore {
             .putInt("lmk_partial", v.settings.partialMs)
             .putInt("lmk_complete", v.settings.completeMs)
             .putInt("lmk_swap", v.settings.swapLowPct)
+            .putInt("lmk_swap_util", v.settings.swapUtilMaxPct)
+            .putInt("lmk_thrashing", v.settings.thrashingLimit)
+            .putInt("lmk_downgrade", v.settings.downgradePressure)
+            .putInt("lmk_kill_timeout", v.settings.killTimeoutMs)
+            .putInt("lmk_low", v.settings.lowKb)
+            .putInt("lmk_medium", v.settings.mediumKb)
+            .putBoolean("lmk_kill_heaviest", v.settings.killHeaviestTask)
             .putBoolean("lmk_active", v.active)
             .apply()
     }

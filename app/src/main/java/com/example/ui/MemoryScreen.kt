@@ -43,8 +43,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.governor.KswapdPrefs
+import com.example.governor.LmkInfo
 import com.example.governor.LmkPrefs
 import com.example.governor.LmkSettings
+import com.example.governor.LmkdTuning
 import com.example.governor.MemSnapshot
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
@@ -726,10 +728,38 @@ private fun LmkCard(
     var partial by remember(cur) { mutableFloatStateOf(cur.partialMs.toFloat()) }
     var complete by remember(cur) { mutableFloatStateOf(cur.completeMs.toFloat()) }
     var swapPct by remember(cur) { mutableFloatStateOf(cur.swapLowPct.toFloat()) }
-    val partialMs = (partial / 5f).roundToInt() * 5
-    val completeMs = (complete / 5f).roundToInt() * 5
-    val swapLow = swapPct.roundToInt()
-    val draft = LmkSettings(partialMs, completeMs, swapLow).normalized()
+    var swapUtil by remember(cur) { mutableFloatStateOf(cur.swapUtilMaxPct.toFloat()) }
+    var thrashing by remember(cur) { mutableFloatStateOf(cur.thrashingLimit.toFloat()) }
+    var downgrade by remember(cur) { mutableFloatStateOf(cur.downgradePressure.toFloat()) }
+    var killTimeout by remember(cur) { mutableFloatStateOf(cur.killTimeoutMs.toFloat()) }
+    var lowKb by remember(cur) { mutableFloatStateOf(cur.lowKb.toFloat()) }
+    var mediumKb by remember(cur) { mutableFloatStateOf(cur.mediumKb.toFloat()) }
+    var killHeaviest by remember(cur) { mutableStateOf(cur.killHeaviestTask) }
+    // v5.7.1: each slider snaps to a step lmkd handles well (5 ms, 256 KB, 1 s) before it becomes a setting.
+    val draft = LmkSettings(
+        partialMs = (partial / 5f).roundToInt() * 5,
+        completeMs = (complete / 5f).roundToInt() * 5,
+        swapLowPct = swapPct.roundToInt(),
+        swapUtilMaxPct = swapUtil.roundToInt(),
+        thrashingLimit = thrashing.roundToInt(),
+        downgradePressure = downgrade.roundToInt(),
+        killTimeoutMs = (killTimeout / 1000f).roundToInt() * 1000,
+        lowKb = (lowKb / 256f).roundToInt() * 256,
+        mediumKb = (mediumKb / 256f).roundToInt() * 256,
+        killHeaviestTask = killHeaviest
+    ).normalized()
+    val fill: (LmkSettings) -> Unit = { p ->
+        partial = p.partialMs.toFloat()
+        complete = p.completeMs.toFloat()
+        swapPct = p.swapLowPct.toFloat()
+        swapUtil = p.swapUtilMaxPct.toFloat()
+        thrashing = p.thrashingLimit.toFloat()
+        downgrade = p.downgradePressure.toFloat()
+        killTimeout = p.killTimeoutMs.toFloat()
+        lowKb = p.lowKb.toFloat()
+        mediumKb = p.mediumKb.toFloat()
+        killHeaviest = p.killHeaviestTask
+    }
     EcuCard {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_lmk), style = MaterialTheme.typography.titleMedium)
@@ -741,21 +771,9 @@ private fun LmkCard(
                 if (!live.available) {
                     Text(stringResource(R.string.mem_lmk_unavailable), style = MaterialTheme.typography.bodySmall)
                 } else {
-                    DetailLine(
-                        stringResource(R.string.mem_lmk_partial),
-                        live.partialMs?.let { stringResource(R.string.mem_lmk_ms, it) }
-                            ?: stringResource(R.string.mem_lmk_not_set, LmkSettings.STOCK.partialMs)
-                    )
-                    DetailLine(
-                        stringResource(R.string.mem_lmk_complete),
-                        live.completeMs?.let { stringResource(R.string.mem_lmk_ms, it) }
-                            ?: stringResource(R.string.mem_lmk_not_set, LmkSettings.STOCK.completeMs)
-                    )
-                    DetailLine(
-                        stringResource(R.string.mem_lmk_swap),
-                        live.swapLowPct?.let { stringResource(R.string.mem_lmk_pct, it) }
-                            ?: stringResource(R.string.mem_lmk_not_set_pct, LmkSettings.STOCK.swapLowPct)
-                    )
+                    LmkdTuning.KEYS.forEach { key ->
+                        DetailLine(LmkLabel(key), LmkValueText(live, key))
+                    }
                 }
                 DetailLine(
                     stringResource(R.string.mem_lmk_state),
@@ -779,19 +797,15 @@ private fun LmkCard(
                     LmkSettings.AGGRESSIVE to R.string.mem_lmk_aggressive
                 ).forEach { (preset, res) ->
                     FilterChip(
-                        selected = draft.partialMs == preset.partialMs && draft.completeMs == preset.completeMs &&
-                            draft.swapLowPct == preset.swapLowPct,
-                        onClick = {
-                            partial = preset.partialMs.toFloat()
-                            complete = preset.completeMs.toFloat()
-                            swapPct = preset.swapLowPct.toFloat()
-                        },
+                        selected = draft == preset.normalized(),
+                        onClick = { fill(preset) },
                         label = { Text(stringResource(res)) },
                         enabled = !busy
                     )
                 }
             }
 
+            Text(stringResource(R.string.mem_lmk_group_pressure), style = MaterialTheme.typography.labelLarge)
             SettingSliderRow(
                 title = stringResource(R.string.mem_lmk_partial),
                 valueText = stringResource(R.string.mem_lmk_ms, draft.partialMs),
@@ -812,6 +826,58 @@ private fun LmkCard(
                 explanation = stringResource(R.string.mem_lmk_swap_exp),
                 value = swapPct, valueRange = 0f..100f,
                 onValueChange = { swapPct = it }, enabled = !busy, testTag = "mem_lmk_swap"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_swap_util),
+                valueText = stringResource(R.string.mem_lmk_pct, draft.swapUtilMaxPct),
+                explanation = stringResource(R.string.mem_lmk_swap_util_exp),
+                value = swapUtil, valueRange = 0f..100f,
+                onValueChange = { swapUtil = it }, enabled = !busy, testTag = "mem_lmk_swap_util"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_thrashing),
+                valueText = "${draft.thrashingLimit}",
+                explanation = stringResource(R.string.mem_lmk_thrashing_exp),
+                value = thrashing, valueRange = 0f..LmkSettings.MAX_THRASHING.toFloat(),
+                onValueChange = { thrashing = it }, enabled = !busy, testTag = "mem_lmk_thrashing"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_downgrade),
+                valueText = "${draft.downgradePressure}",
+                explanation = stringResource(R.string.mem_lmk_downgrade_exp),
+                value = downgrade, valueRange = 0f..LmkSettings.MAX_DOWNGRADE.toFloat(),
+                onValueChange = { downgrade = it }, enabled = !busy, testTag = "mem_lmk_downgrade"
+            )
+
+            Text(stringResource(R.string.mem_lmk_group_kill), style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.mem_lmk_kill_heaviest), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Switch(checked = killHeaviest, onCheckedChange = { killHeaviest = it }, enabled = !busy,
+                    modifier = Modifier.testTag("mem_lmk_kill_heaviest"))
+            }
+            Text(stringResource(R.string.mem_lmk_kill_heaviest_exp), style = MaterialTheme.typography.bodySmall)
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_kill_timeout),
+                valueText = stringResource(R.string.mem_lmk_ms, draft.killTimeoutMs),
+                explanation = stringResource(R.string.mem_lmk_kill_timeout_exp),
+                value = killTimeout, valueRange = 0f..LmkSettings.MAX_KILL_TIMEOUT_MS.toFloat(),
+                onValueChange = { killTimeout = it }, enabled = !busy, testTag = "mem_lmk_kill_timeout"
+            )
+
+            Text(stringResource(R.string.mem_lmk_group_minfree), style = MaterialTheme.typography.labelLarge)
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_low),
+                valueText = stringResource(R.string.mem_lmk_mb, draft.lowKb / 1024),
+                explanation = stringResource(R.string.mem_lmk_low_exp),
+                value = lowKb, valueRange = 0f..LmkSettings.MAX_MIN_FREE_KB.toFloat(),
+                onValueChange = { lowKb = it }, enabled = !busy, testTag = "mem_lmk_low"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_medium),
+                valueText = stringResource(R.string.mem_lmk_mb, draft.mediumKb / 1024),
+                explanation = stringResource(R.string.mem_lmk_medium_exp),
+                value = mediumKb, valueRange = 0f..LmkSettings.MAX_MIN_FREE_KB.toFloat(),
+                onValueChange = { mediumKb = it }, enabled = !busy, testTag = "mem_lmk_medium"
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -860,6 +926,38 @@ private fun DetailLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** v5.7.1: the display name of one lmkd key, shared by the live details and the sliders. */
+@Composable
+private fun LmkLabel(key: String): String = stringResource(
+    when (key) {
+        LmkdTuning.KEY_PARTIAL -> R.string.mem_lmk_partial
+        LmkdTuning.KEY_COMPLETE -> R.string.mem_lmk_complete
+        LmkdTuning.KEY_SWAP -> R.string.mem_lmk_swap
+        LmkdTuning.KEY_SWAP_UTIL -> R.string.mem_lmk_swap_util
+        LmkdTuning.KEY_THRASHING -> R.string.mem_lmk_thrashing
+        LmkdTuning.KEY_DOWNGRADE -> R.string.mem_lmk_downgrade
+        LmkdTuning.KEY_KILL_TIMEOUT -> R.string.mem_lmk_kill_timeout
+        LmkdTuning.KEY_LOW -> R.string.mem_lmk_low
+        LmkdTuning.KEY_MEDIUM -> R.string.mem_lmk_medium
+        else -> R.string.mem_lmk_kill_heaviest
+    }
+)
+
+/** v5.7.1: one current lmkd value, formatted like the matching slider (ms, %, MB or on/off). */
+@Composable
+private fun LmkValueText(info: LmkInfo, key: String): String {
+    val raw = info.text(key) ?: return stringResource(R.string.mem_lmk_not_set_any)
+    val n = raw.toIntOrNull()
+    return when {
+        LmkdTuning.isSwitch(key) -> stringResource(if (raw == "true" || raw == "1") R.string.mem_lmk_on else R.string.mem_lmk_off)
+        key == LmkdTuning.KEY_LOW || key == LmkdTuning.KEY_MEDIUM -> stringResource(R.string.mem_lmk_mb, (n ?: 0) / 1024)
+        key == LmkdTuning.KEY_SWAP || key == LmkdTuning.KEY_SWAP_UTIL -> stringResource(R.string.mem_lmk_pct, n ?: 0)
+        key == LmkdTuning.KEY_PARTIAL || key == LmkdTuning.KEY_COMPLETE || key == LmkdTuning.KEY_KILL_TIMEOUT ->
+            stringResource(R.string.mem_lmk_ms, n ?: 0)
+        else -> raw
     }
 }
 

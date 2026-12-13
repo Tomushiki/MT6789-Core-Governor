@@ -25,46 +25,88 @@ data class TuneFlag(val ns: String, val key: String, val value: String) {
 }
 
 /**
- * v5.6.1: the three lmkd thresholds as one set. [partialMs] and [completeMs] are PSI stall times inside lmkd's
+ * v5.6.1: the lmkd thresholds as one set. [partialMs] and [completeMs] are PSI stall times inside lmkd's
  * one-second window; [swapLowPct] is the free-swap floor below which lmkd may kill for swap pressure.
+ * v5.7.1: every knob the Memory tab's LMK page shows lives here too: the swap-utilisation ceiling, the thrashing
+ * and downgrade limits, the kill timeout, the min-free levels and the kill-heaviest-task switch.
  */
 data class LmkSettings(
     val partialMs: Int = 70,
     val completeMs: Int = 700,
-    val swapLowPct: Int = 20
+    val swapLowPct: Int = 20,
+    val swapUtilMaxPct: Int = 98,
+    val thrashingLimit: Int = 200,
+    val downgradePressure: Int = 250,
+    val killTimeoutMs: Int = 30000,
+    val lowKb: Int = 5001,
+    val mediumKb: Int = 5000,
+    val killHeaviestTask: Boolean = false
 ) {
     /** Values lmkd accepts, with a complete stall never shorter than a partial one. */
     fun normalized(): LmkSettings {
         val p = partialMs.coerceIn(MIN_MS, MAX_MS)
         val c = completeMs.coerceIn(MIN_MS, MAX_MS).coerceAtLeast(p)
-        return LmkSettings(p, c, swapLowPct.coerceIn(0, 100))
+        return copy(
+            partialMs = p,
+            completeMs = c,
+            swapLowPct = swapLowPct.coerceIn(0, 100),
+            swapUtilMaxPct = swapUtilMaxPct.coerceIn(0, 100),
+            thrashingLimit = thrashingLimit.coerceIn(0, MAX_THRASHING),
+            downgradePressure = downgradePressure.coerceIn(0, MAX_DOWNGRADE),
+            killTimeoutMs = killTimeoutMs.coerceIn(0, MAX_KILL_TIMEOUT_MS),
+            lowKb = lowKb.coerceIn(0, MAX_MIN_FREE_KB),
+            mediumKb = mediumKb.coerceIn(0, MAX_MIN_FREE_KB)
+        )
     }
 
     companion object {
         const val MIN_MS = 10
-        const val MAX_MS = 1000
 
-        /** The phone's own values on stock Android. */
-        val STOCK = LmkSettings(70, 700, 20)
+        /**
+         * v5.7.1: raised from 1000. Tuned ROMs ship stall thresholds of several seconds (the phone this was
+         * developed on has 5000 ms in its properties), so the sliders span up to 10 s. lmkd ignores a value it
+         * cannot accept, and the card shows what actually took.
+         */
+        const val MAX_MS = 10000
+        const val MAX_THRASHING = 1000
+        const val MAX_DOWNGRADE = 1000
+        const val MAX_KILL_TIMEOUT_MS = 60000
+
+        /** Min-free levels are kilobytes; 256 MB is far above anything a phone needs, so nothing real is cut off. */
+        const val MAX_MIN_FREE_KB = 262144
+
+        /** The phone's own values on stock Android (the extra knobs use lmkd's usual defaults). */
+        val STOCK = LmkSettings()
 
         /** Wait for a much longer stall: fewer kills, but a longer freeze under real memory pressure. */
-        val RELAXED = LmkSettings(250, 900, 8)
+        val RELAXED = LmkSettings(partialMs = 250, completeMs = 900, swapLowPct = 8)
 
         /** Kill earlier and keep more swap free. */
-        val AGGRESSIVE = LmkSettings(35, 350, 45)
+        val AGGRESSIVE = LmkSettings(partialMs = 35, completeMs = 350, swapLowPct = 45)
     }
 }
 
 /** v5.6.1: saved lmkd choice. [active] means the values are kept applied; off means the phone's own values are back. */
 data class LmkPrefs(val settings: LmkSettings = LmkSettings.STOCK, val active: Boolean = false)
 
-/** lmkd thresholds set on the phone right now (null = not set, so lmkd uses its built-in default). */
+/**
+ * lmkd thresholds set on the phone right now (null = not set, so lmkd uses its built-in default).
+ * v5.7.1: every key the card can write is kept in [values]; the typed accessors stay for the common ones.
+ */
 data class LmkInfo(
     val available: Boolean = false,
-    val partialMs: Int? = null,
-    val completeMs: Int? = null,
-    val swapLowPct: Int? = null
-)
+    val values: Map<String, String?> = emptyMap()
+) {
+    fun text(key: String): String? = values[key]?.takeIf { it.isNotEmpty() && it != "null" }
+
+    fun int(key: String): Int? = text(key)?.toIntOrNull()
+
+    fun bool(key: String): Boolean? = text(key)?.let { it == "true" || it == "1" }
+
+    val partialMs: Int? get() = int(LmkdTuning.KEY_PARTIAL)
+    val completeMs: Int? get() = int(LmkdTuning.KEY_COMPLETE)
+    val swapLowPct: Int? get() = int(LmkdTuning.KEY_SWAP)
+}
 
 /**
  * Pure builders and parsers for lmkd tuning. lmkd reads its thresholds from the `lmkd_native` DeviceConfig namespace
@@ -76,26 +118,53 @@ object LmkdTuning {
     const val KEY_PARTIAL = "psi_partial_stall_ms"
     const val KEY_COMPLETE = "psi_complete_stall_ms"
     const val KEY_SWAP = "swap_free_low_percentage"
+    const val KEY_SWAP_UTIL = "swap_util_max"
+    const val KEY_THRASHING = "thrashing_limit"
+    const val KEY_DOWNGRADE = "downgrade_pressure"
+    const val KEY_KILL_TIMEOUT = "kill_timeout_ms"
+    const val KEY_LOW = "low"
+    const val KEY_MEDIUM = "medium"
+    const val KEY_KILL_HEAVIEST = "kill_heaviest_task"
 
-    /** Every threshold this app reads and writes, in display order. */
-    val KEYS = listOf(KEY_PARTIAL, KEY_COMPLETE, KEY_SWAP)
+    /**
+     * v5.7.1: every threshold this app reads and writes, in display order. The same names are used by lmkd's
+     * DeviceConfig namespace and by the `ro.lmk.*` properties, so one list serves both.
+     */
+    val KEYS = listOf(
+        KEY_PARTIAL, KEY_COMPLETE, KEY_SWAP, KEY_SWAP_UTIL, KEY_THRASHING,
+        KEY_DOWNGRADE, KEY_KILL_TIMEOUT, KEY_LOW, KEY_MEDIUM, KEY_KILL_HEAVIEST
+    )
+
+    /** True for a key that holds a yes/no flag instead of a number. */
+    fun isSwitch(key: String): Boolean = key == KEY_KILL_HEAVIEST
 
     private const val MARK = "__CG_FLAG__"
 
     /**
      * psi_partial_stall_ms: some tasks stalled on memory for this long inside lmkd's 1 s window (stock 70).
-     * psi_complete_stall_ms: all tasks stalled (stock 700; 1000 is the largest the kernel accepts, so stay under).
-     * swap_free_low_percentage: kill for low swap only below this much free swap (stock 20, or 10 on low-RAM).
+     * psi_complete_stall_ms: all tasks stalled (stock 700). swap_free_low_percentage: kill for low swap only
+     * below this much free swap (stock 20, or 10 on low-RAM). swap_util_max: the swap-use ceiling above which
+     * swap pressure is not blamed on apps. thrashing_limit: how much file re-faulting lmkd tolerates before it
+     * kills. downgrade_pressure: the pressure below which kill decisions step down a level. kill_timeout_ms:
+     * how long one kill may take before lmkd gives up on it. low / medium: min-free levels (KB) for the low and
+     * medium pressure states. kill_heaviest_task: pick the biggest task instead of the worst-scored one.
      */
     val RELAX: List<TuneFlag> = flagsFor(LmkSettings.RELAXED)
 
-    /** The three flags for [s], in [KEYS] order. */
+    /** The flags for [s], in [KEYS] order. */
     fun flagsFor(s: LmkSettings): List<TuneFlag> {
         val n = s.normalized()
         return listOf(
             TuneFlag(NS, KEY_PARTIAL, n.partialMs.toString()),
             TuneFlag(NS, KEY_COMPLETE, n.completeMs.toString()),
-            TuneFlag(NS, KEY_SWAP, n.swapLowPct.toString())
+            TuneFlag(NS, KEY_SWAP, n.swapLowPct.toString()),
+            TuneFlag(NS, KEY_SWAP_UTIL, n.swapUtilMaxPct.toString()),
+            TuneFlag(NS, KEY_THRASHING, n.thrashingLimit.toString()),
+            TuneFlag(NS, KEY_DOWNGRADE, n.downgradePressure.toString()),
+            TuneFlag(NS, KEY_KILL_TIMEOUT, n.killTimeoutMs.toString()),
+            TuneFlag(NS, KEY_LOW, n.lowKb.toString()),
+            TuneFlag(NS, KEY_MEDIUM, n.mediumKb.toString()),
+            TuneFlag(NS, KEY_KILL_HEAVIEST, if (n.killHeaviestTask) "true" else "false")
         )
     }
 
@@ -147,19 +216,14 @@ object LmkdTuning {
      */
     fun parseInfo(lines: List<String>): LmkInfo {
         if (lines.isEmpty()) return LmkInfo()
-        val values = HashMap<String, String>()
+        val values = LinkedHashMap<String, String?>()
         for (raw in lines) {
             val i = raw.indexOf('=')
             if (i <= 0) continue
-            values[raw.substring(0, i).trim()] = raw.substring(i + 1).trim()
+            val v = raw.substring(i + 1).trim()
+            values[raw.substring(0, i).trim()] = if (v.isEmpty() || v == "null") null else v
         }
-        fun value(key: String): Int? = values[key]?.takeIf { it.isNotEmpty() && it != "null" }?.toIntOrNull()
-        return LmkInfo(
-            available = true,
-            partialMs = value(KEY_PARTIAL),
-            completeMs = value(KEY_COMPLETE),
-            swapLowPct = value(KEY_SWAP)
-        )
+        return LmkInfo(available = true, values = values)
     }
 }
 
@@ -226,7 +290,10 @@ class LmkdTuner(
                 targets.isEmpty() -> "Low-memory killer values restored."
                 ok -> {
                     val n = settings.normalized()
-                    "Low-memory killer tuned: partial ${n.partialMs} ms, complete ${n.completeMs} ms, swap floor ${n.swapLowPct}%."
+                    "Low-memory killer tuned: partial ${n.partialMs} ms, complete ${n.completeMs} ms, " +
+                        "swap floor ${n.swapLowPct}%, swap max ${n.swapUtilMaxPct}%, thrashing ${n.thrashingLimit}, " +
+                        "downgrade ${n.downgradePressure}, kill timeout ${n.killTimeoutMs} ms, " +
+                        "low ${n.lowKb} KB, medium ${n.mediumKb} KB, heaviest ${n.killHeaviestTask}."
                 }
                 else -> "Could not set the low-memory killer values."
             }
