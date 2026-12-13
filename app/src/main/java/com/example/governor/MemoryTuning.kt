@@ -23,8 +23,64 @@ data class MemSetup(
     val vm: IntArray? = null, // swappiness, vfs, minFreeKb, dirty, dirtyBg
     val kswapdMask: Int? = null, // v5.4.0: CPU bit mask the memory daemons are pinned to (null = left alone)
     val pinKcompactd: Boolean = true,
+    val zswap: ZswapSetup? = null, // v5.6.0: saved zswap settings (null = left alone)
 ) {
-    val isEmpty: Boolean get() = zramMb == null && swapMb == null && vm == null && kswapdMask == null
+    val isEmpty: Boolean get() = zramMb == null && swapMb == null && vm == null && kswapdMask == null && zswap == null
+}
+
+/** v5.6.0: zswap settings the user chose (written to /sys/module/zswap/parameters). Blank compressor/zpool = leave as is. */
+data class ZswapSetup(
+    val enabled: Boolean = true,
+    val compressor: String = "",
+    val zpool: String = "",
+    val maxPoolPercent: Int = 20,
+    val acceptThresholdPercent: Int = 90,
+    /** null = the kernel has no such knob, so nothing is written. */
+    val sameFilled: Boolean? = null,
+    val nonSameFilled: Boolean? = null
+)
+
+/** v5.6.0: quick zswap setups. Fast = least CPU, Balanced = default-like, Dense = most RAM saved. */
+enum class ZswapPreset { FAST, BALANCED, DENSE }
+
+/**
+ * v5.6.0: zswap state read from /sys/module/zswap/parameters and, when debugfs is readable, /sys/kernel/debug/zswap.
+ * [present] is false on kernels without zswap.
+ */
+data class ZswapInfo(
+    val present: Boolean = false,
+    val kernel: String = "",
+    val enabled: Boolean = false,
+    val compressor: String = "",
+    val zpool: String = "",
+    val maxPoolPercent: Int = 20,
+    val acceptThresholdPercent: Int = 90,
+    val sameFilled: Boolean? = null,
+    val nonSameFilled: Boolean? = null,
+    val compressors: List<String> = emptyList(),
+    val zpools: List<String> = emptyList(),
+    val statsAvailable: Boolean = false,
+    val poolBytes: Long = 0,
+    val storedPages: Long = 0,
+    val writtenBackPages: Long = 0,
+    val sameFilledPages: Long = 0,
+    val poolLimitHit: Long = 0,
+    val rejectCompressPoor: Long = 0,
+    val rejectAllocFail: Long = 0,
+    val rejectReclaimFail: Long = 0,
+    val rejectKmemcacheFail: Long = 0,
+    val duplicateEntry: Long = 0
+) {
+    val storedBytes: Long get() = storedPages * PAGE_BYTES
+    val savedBytes: Long get() = (storedBytes - poolBytes).coerceAtLeast(0L)
+    /** Uncompressed : compressed, or null while nothing is stored in the pool. */
+    val ratio: Double? get() = if (poolBytes > 0L && storedPages > 0L) storedBytes.toDouble() / poolBytes.toDouble() else null
+    val rejects: Long get() = rejectCompressPoor + rejectAllocFail + rejectReclaimFail + rejectKmemcacheFail
+    fun poolLimitBytes(totalKb: Long): Long = totalKb * 1024L * maxPoolPercent.toLong() / 100L
+
+    companion object {
+        const val PAGE_BYTES = 4096L
+    }
 }
 
 /**
@@ -76,7 +132,8 @@ data class MemSnapshot(
     val zramSamePages: Long = 0,
     val zramCompactedPages: Long = 0,
     val memDaemons: List<MemDaemon> = emptyList(),
-    val cpus: List<CpuInfo> = emptyList()
+    val cpus: List<CpuInfo> = emptyList(),
+    val zswap: ZswapInfo = ZswapInfo()
 )
 
 enum class SwapPriorityMode(val zramPrio: Int, val filePrio: Int) {
@@ -91,6 +148,39 @@ object MemoryTuning {
     const val DEFAULT_SWAPFILE = "/data/cg_swapfile"
     const val MAX_ZRAM_MB = 16384
     const val MAX_SWAPFILE_MB = 16384
+
+    const val ZSWAP_SYS = "/sys/module/zswap/parameters"
+    const val ZSWAP_DBG = "/sys/kernel/debug/zswap"
+
+    /**
+     * v5.6.0: the zswap numbers that change (settings and debugfs counters). Small enough for a live view. debugfs is
+     * mounted on demand when the kernel has it but nothing mounted it.
+     */
+    val ZSWAP_READ_SCRIPT: String = """
+        echo '##ZSWAP'
+        for f in $ZSWAP_SYS/*; do
+          [ -f "${'$'}f" ] && echo "${'$'}{f##*/}=${'$'}(cat "${'$'}f" 2>/dev/null)"
+        done
+        echo '##ZSWAPSTAT'
+        [ -d $ZSWAP_DBG ] || { grep -q debugfs /proc/mounts 2>/dev/null || mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null; }
+        for f in $ZSWAP_DBG/*; do
+          [ -f "${'$'}f" ] && echo "${'$'}{f##*/}=${'$'}(cat "${'$'}f" 2>/dev/null)"
+        done
+    """.trimIndent()
+
+    /** v5.6.0: things that do not change while the phone runs: kernel release, compressors, zpool types. */
+    private val ZSWAP_STATIC_SCRIPT: String = """
+        echo '##ZKERNEL'; uname -r 2>/dev/null
+        echo '##ZCOMP'
+        { while read -r k c v; do
+            case "${'$'}k" in
+              name) n="${'$'}v" ;;
+              type) case "${'$'}v" in scomp|acomp|comp|compression) echo "${'$'}n" ;; esac ;;
+            esac
+          done < /proc/crypto; } 2>/dev/null | sort -u
+        echo '##ZPOOLS'
+        (zcat /proc/config.gz 2>/dev/null || gzip -dc /proc/config.gz 2>/dev/null) | grep -E '^CONFIG_(ZBUD|Z3FOLD|ZSMALLOC)=' 2>/dev/null
+    """.trimIndent()
 
     /** One root command printing every section we need. Each read tolerates a missing node. */
     val READ_SCRIPT: String = """
@@ -117,7 +207,7 @@ object MemoryTuning {
         for d in /sys/devices/system/cpu/cpu[0-9]*; do
           echo "${'$'}{d##*cpu} ${'$'}(cat ${'$'}d/cpufreq/cpuinfo_max_freq 2>/dev/null)"
         done
-    """.trimIndent()
+    """.trimIndent() + "\n" + ZSWAP_READ_SCRIPT + "\n" + ZSWAP_STATIC_SCRIPT
 
     private fun sections(text: String): Map<String, List<String>> {
         val out = LinkedHashMap<String, MutableList<String>>()
@@ -190,8 +280,137 @@ object MemoryTuning {
             zramSamePages = stat.getOrNull(5)?.toLongOrNull() ?: 0L,
             zramCompactedPages = stat.getOrNull(6)?.toLongOrNull() ?: 0L,
             memDaemons = daemons,
-            cpus = cpuList
+            cpus = cpuList,
+            zswap = zswapFrom(s, null)
         )
+    }
+
+    // ---- v5.6.0: zswap ----
+
+    private fun keyValues(lines: List<String>): Map<String, String> = lines.mapNotNull {
+        val i = it.indexOf('=')
+        if (i <= 0) null else it.substring(0, i).trim() to it.substring(i + 1).trim()
+    }.toMap()
+
+    private fun yesNo(v: String?): Boolean? = when (v?.trim()?.lowercase()) {
+        "y", "1" -> true
+        "n", "0" -> false
+        else -> null
+    }
+
+    private fun counter(m: Map<String, String>, key: String): Long = m[key]?.toLongOrNull() ?: 0L
+
+    /**
+     * Parses zswap sections. [prev] (the last full read) supplies the lists that only a full read prints (kernel
+     * release, compressors, zpool types) when a light read ([ZSWAP_READ_SCRIPT] alone) is parsed.
+     */
+    fun parseZswap(text: String, prev: ZswapInfo? = null): ZswapInfo = zswapFrom(sections(text), prev)
+
+    private fun zswapFrom(s: Map<String, List<String>>, prev: ZswapInfo?): ZswapInfo {
+        val kernel = s["ZKERNEL"].orEmpty().firstOrNull()?.trim() ?: prev?.kernel.orEmpty()
+        val p = keyValues(s["ZSWAP"].orEmpty())
+        if (p.isEmpty()) return ZswapInfo(kernel = kernel)
+        val st = keyValues(s["ZSWAPSTAT"].orEmpty())
+        val cur = p["compressor"].orEmpty()
+        val pool = p["zpool"].orEmpty()
+        val comps = if (s.containsKey("ZCOMP")) {
+            s["ZCOMP"].orEmpty().map { it.trim() }.filter { ALG_OK.matches(it) }
+        } else prev?.compressors.orEmpty()
+        val pools = if (s.containsKey("ZPOOLS")) {
+            s["ZPOOLS"].orEmpty().mapNotNull { Regex("^CONFIG_([A-Z0-9]+)=[ym]").find(it.trim())?.groupValues?.get(1)?.lowercase() }
+        } else prev?.zpools.orEmpty()
+        return ZswapInfo(
+            present = true,
+            kernel = kernel,
+            enabled = yesNo(p["enabled"]) ?: false,
+            compressor = cur,
+            zpool = pool,
+            maxPoolPercent = p["max_pool_percent"]?.toIntOrNull() ?: 20,
+            acceptThresholdPercent = p["accept_threshold_percent"]?.toIntOrNull() ?: 90,
+            sameFilled = yesNo(p["same_filled_pages_enabled"]),
+            nonSameFilled = yesNo(p["non_same_filled_pages_enabled"]),
+            compressors = (comps + cur).filter { it.isNotBlank() }.distinct(),
+            zpools = (pools + pool).filter { it.isNotBlank() }.distinct(),
+            statsAvailable = st.containsKey("pool_total_size") || st.containsKey("stored_pages"),
+            poolBytes = counter(st, "pool_total_size"),
+            storedPages = counter(st, "stored_pages"),
+            writtenBackPages = counter(st, "written_back_pages"),
+            sameFilledPages = counter(st, "same_filled_pages"),
+            poolLimitHit = counter(st, "pool_limit_hit"),
+            rejectCompressPoor = counter(st, "reject_compress_poor"),
+            rejectAllocFail = counter(st, "reject_alloc_fail"),
+            rejectReclaimFail = counter(st, "reject_reclaim_fail"),
+            rejectKmemcacheFail = counter(st, "reject_kmemcache_fail"),
+            duplicateEntry = counter(st, "duplicate_entry")
+        )
+    }
+
+    /** Exit codes of [zswapScript]: no zswap parameters on this kernel / at least one write was refused (names printed). */
+    const val ZSWAP_MISSING_EXIT = 51
+    const val ZSWAP_FAIL_EXIT = 52
+
+    /**
+     * Writes the zswap settings. Pool allocator and compressor first, the on/off switch last, so zswap never runs
+     * half-configured. A refused write (for example a compressor this kernel does not have) is named on stdout and
+     * makes the script end with [ZSWAP_FAIL_EXIT] after the other settings were still written.
+     */
+    fun zswapScript(z: ZswapSetup): String? {
+        if (z.compressor.isNotEmpty() && !ALG_OK.matches(z.compressor)) return null
+        if (z.zpool.isNotEmpty() && !ALG_OK.matches(z.zpool)) return null
+        val pool = z.maxPoolPercent.coerceIn(1, 90)
+        val accept = z.acceptThresholdPercent.coerceIn(1, 100)
+        val sb = StringBuilder()
+        sb.append("P=$ZSWAP_SYS\n")
+        sb.append("[ -d \$P ] || exit $ZSWAP_MISSING_EXIT\n")
+        sb.append("f=0\n")
+        fun put(name: String, value: String) {
+            sb.append("{ echo $value > \$P/$name; } 2>/dev/null || { echo \"$name\"; f=\$((f+1)); }\n")
+        }
+        if (z.zpool.isNotEmpty()) put("zpool", z.zpool)
+        if (z.compressor.isNotEmpty()) put("compressor", z.compressor)
+        put("max_pool_percent", pool.toString())
+        put("accept_threshold_percent", accept.toString())
+        z.sameFilled?.let { put("same_filled_pages_enabled", if (it) "Y" else "N") }
+        z.nonSameFilled?.let { put("non_same_filled_pages_enabled", if (it) "Y" else "N") }
+        put("enabled", if (z.enabled) "Y" else "N")
+        sb.append("[ \$f -eq 0 ] || exit $ZSWAP_FAIL_EXIT\n")
+        return sb.toString()
+    }
+
+    private fun firstAvailable(available: List<String>, prefer: List<String>, fallback: String): String =
+        prefer.firstOrNull { it in available } ?: fallback
+
+    /**
+     * Turns a preset into concrete settings using only what this kernel offers. Fast: lz4 (lightest on the CPU) and a
+     * small pool. Balanced: lzo-rle and the default-sized pool. Dense: zstd and the best pool allocator available
+     * (z3fold / zsmalloc beat zbud's 2:1 ceiling), the biggest pool. Anything missing falls back to the current value.
+     */
+    fun zswapPreset(p: ZswapPreset, info: ZswapInfo): ZswapSetup {
+        val comps = info.compressors
+        val pools = info.zpools
+        return when (p) {
+            ZswapPreset.FAST -> ZswapSetup(
+                enabled = true,
+                compressor = firstAvailable(comps, listOf("lz4", "lzo-rle", "lzo"), info.compressor),
+                zpool = firstAvailable(pools, listOf("zbud"), info.zpool),
+                maxPoolPercent = 12, acceptThresholdPercent = 95,
+                sameFilled = info.sameFilled?.let { true }, nonSameFilled = info.nonSameFilled?.let { true }
+            )
+            ZswapPreset.BALANCED -> ZswapSetup(
+                enabled = true,
+                compressor = firstAvailable(comps, listOf("lzo-rle", "lz4", "lzo"), info.compressor),
+                zpool = firstAvailable(pools, listOf("zbud"), info.zpool),
+                maxPoolPercent = 20, acceptThresholdPercent = 90,
+                sameFilled = info.sameFilled?.let { true }, nonSameFilled = info.nonSameFilled?.let { true }
+            )
+            ZswapPreset.DENSE -> ZswapSetup(
+                enabled = true,
+                compressor = firstAvailable(comps, listOf("zstd", "deflate", "lzo-rle", "lz4"), info.compressor),
+                zpool = firstAvailable(pools, listOf("z3fold", "zsmalloc", "zbud"), info.zpool),
+                maxPoolPercent = 30, acceptThresholdPercent = 85,
+                sameFilled = info.sameFilled?.let { true }, nonSameFilled = info.nonSameFilled?.let { true }
+            )
+        }
     }
 
     private val ALG_OK = Regex("^[a-z0-9_-]{1,16}$")
@@ -372,6 +591,8 @@ object MemoryTuning {
     /** Boot-time version: the swap file is only created when missing, then always re-initialised and enabled. */
     fun bootScript(setup: MemSetup): String? {
         val sb = StringBuilder()
+        // v5.6.0: zswap first and in its own subshell, so a refused write (exit 51/52) cannot stop the swap setup below.
+        setup.zswap?.let { z -> zswapScript(z)?.let { sb.append("(\n").append(it).append(")\n") } }
         setup.zramMb?.let { sb.append(zramScript(it, setup.zramAlg, setup.mode.zramPrio) ?: return null).append("\n") }
         val path = setup.swapPath
         val mb = setup.swapMb

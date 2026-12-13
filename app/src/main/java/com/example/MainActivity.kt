@@ -853,6 +853,7 @@ fun CoreGovernorRootScreen(
                 val bootApply by vm.bootApply.collectAsStateWithLifecycle()
                 val kswapdPrefs by vm.kswapdPrefs.collectAsStateWithLifecycle()
                 val artPrefs by vm.artPrefs.collectAsStateWithLifecycle()
+                val zswapSaved by vm.zswapSaved.collectAsStateWithLifecycle()
                 MemoryScreen(
                     snapshot = memSnap,
                     busy = memBusy,
@@ -872,6 +873,10 @@ fun CoreGovernorRootScreen(
                     artPrefs = artPrefs,
                     onApplyArt = vm::applyArt,
                     onResetArt = vm::resetArt,
+                    zswapSaved = zswapSaved,
+                    onApplyZswap = vm::applyZswap,
+                    onForgetZswap = vm::forgetZswap,
+                    onRefreshZswap = vm::refreshZswap,
                     modifier = Modifier
                 )
             }

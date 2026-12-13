@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +46,12 @@ import com.example.governor.KswapdPrefs
 import com.example.governor.MemSnapshot
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
+import com.example.governor.ZswapInfo
+import com.example.governor.ZswapPreset
+import com.example.governor.ZswapSetup
 import com.example.ui.components.EcuCard
 import com.example.ui.components.SettingSliderRow
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private fun snap256(v: Float): Int = (v / 256f).roundToInt() * 256
@@ -79,6 +84,10 @@ fun MemoryScreen(
     artPrefs: com.example.governor.ArtPrefs,
     onApplyArt: (mask: Int, keep: Boolean) -> Unit,
     onResetArt: () -> Unit,
+    zswapSaved: ZswapSetup?,
+    onApplyZswap: (ZswapSetup) -> Unit,
+    onForgetZswap: () -> Unit,
+    onRefreshZswap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val snap = snapshot ?: MemSnapshot()
@@ -102,6 +111,13 @@ fun MemoryScreen(
                         style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.mem_swap_line, fmtKb(snap.swapTotalKb - snap.swapFreeKb), fmtKb(snap.swapTotalKb)),
                         style = MaterialTheme.typography.bodySmall)
+                    val zs = snap.zswap
+                    if (zs.present && zs.enabled && zs.statsAvailable && zs.storedPages > 0L) {
+                        Text(
+                            stringResource(R.string.mem_zswap_line, fmtBytes(zs.savedBytes), zs.ratio?.let { String.format("%.2f : 1", it) } ?: "-"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     if (busy) {
                         Text(stringResource(R.string.mem_working), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
@@ -116,6 +132,12 @@ fun MemoryScreen(
         }
         item { ZramCard(snap, busy, onApplyZram) }
         item { SwapFileCard(snap, busy, onApplySwapFile) }
+        item {
+            ZswapCard(
+                snap, zswapSaved, busy, onApplyZswap, onForgetZswap, onRefreshZswap,
+                onZramOff = { onApplyZram(0, snap.zramAlg) }
+            )
+        }
         item { PriorityCard(swapMode, busy, onApplyPriority) }
         item { KswapdCard(snap, kswapdPrefs, busy, onApplyKswapd, onResetKswapd) }
         item { ArtCard(snap, artPrefs, busy, onApplyArt, onResetArt) }
@@ -185,6 +207,195 @@ private fun SwapFileCard(snap: MemSnapshot, busy: Boolean, onApply: (String, Int
             )
             Button(onClick = { onApply(path, snap256(sizeMb)) }, enabled = !busy, modifier = Modifier.testTag("mem_swapfile_apply")) {
                 Text(stringResource(R.string.mem_apply))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZswapCard(
+    snap: MemSnapshot,
+    saved: ZswapSetup?,
+    busy: Boolean,
+    onApply: (ZswapSetup) -> Unit,
+    onForget: () -> Unit,
+    onRefreshStats: () -> Unit,
+    onZramOff: () -> Unit
+) {
+    val z = snap.zswap
+    var live by remember { mutableStateOf(false) }
+    LaunchedEffect(live) {
+        if (live) {
+            while (true) {
+                onRefreshStats()
+                delay(2000L)
+            }
+        }
+    }
+    var enabled by remember(z.enabled) { mutableStateOf(z.enabled) }
+    var comp by remember(z.compressor) { mutableStateOf(z.compressor) }
+    var pool by remember(z.zpool) { mutableStateOf(z.zpool) }
+    var maxPct by remember(z.maxPoolPercent) { mutableFloatStateOf(z.maxPoolPercent.toFloat().coerceIn(5f, 60f)) }
+    var accPct by remember(z.acceptThresholdPercent) { mutableFloatStateOf(z.acceptThresholdPercent.toFloat().coerceIn(50f, 100f)) }
+    var same by remember(z.sameFilled) { mutableStateOf(z.sameFilled ?: true) }
+    var nonSame by remember(z.nonSameFilled) { mutableStateOf(z.nonSameFilled ?: true) }
+    EcuCard {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mem_title_zswap), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mem_zswap_exp), style = MaterialTheme.typography.bodySmall)
+            if (!z.present) {
+                Text(stringResource(R.string.mem_zswap_none), style = MaterialTheme.typography.bodySmall)
+            } else {
+                val limit = z.poolLimitBytes(snap.totalKb)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.mem_details), style = MaterialTheme.typography.labelLarge)
+                    if (z.kernel.isNotEmpty()) DetailLine(stringResource(R.string.mem_zx_kernel), z.kernel)
+                    DetailLine(
+                        stringResource(R.string.mem_zx_state),
+                        if (z.enabled) stringResource(R.string.mem_zx_on) else stringResource(R.string.mem_unit_off)
+                    )
+                    DetailLine(stringResource(R.string.mem_zx_method), "${z.compressor.ifEmpty { "?" }} · ${z.zpool.ifEmpty { "?" }}")
+                    if (z.statsAvailable) {
+                        LinearProgressIndicator(
+                            progress = { if (limit > 0L) (z.poolBytes.toFloat() / limit.toFloat()).coerceIn(0f, 1f) else 0f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        DetailLine(stringResource(R.string.mem_zx_pool), stringResource(R.string.mem_zx_pool_val, fmtBytes(z.poolBytes), fmtBytes(limit)))
+                        DetailLine(stringResource(R.string.mem_zx_stored), fmtBytes(z.storedBytes))
+                        DetailLine(stringResource(R.string.mem_zx_saved), fmtBytes(z.savedBytes))
+                        z.ratio?.let { DetailLine(stringResource(R.string.mem_zx_ratio), String.format("%.2f : 1", it)) }
+                        DetailLine(stringResource(R.string.mem_zx_same), "${z.sameFilledPages} pages")
+                        DetailLine(
+                            stringResource(R.string.mem_zx_written),
+                            stringResource(R.string.mem_zx_written_val, z.writtenBackPages, fmtBytes(z.writtenBackPages * ZswapInfo.PAGE_BYTES))
+                        )
+                        DetailLine(stringResource(R.string.mem_zx_limit_hit), "${z.poolLimitHit}")
+                        DetailLine(
+                            stringResource(R.string.mem_zx_rejects),
+                            stringResource(R.string.mem_zx_rejects_val, z.rejects, z.rejectCompressPoor, z.rejectAllocFail, z.rejectReclaimFail)
+                        )
+                    } else {
+                        Text(stringResource(R.string.mem_zx_nostats), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.mem_zx_live), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = live, onCheckedChange = { live = it }, modifier = Modifier.testTag("mem_zswap_live"))
+                }
+                Text(stringResource(R.string.mem_zx_live_exp), style = MaterialTheme.typography.bodySmall)
+
+                val zramActive = snap.zramDiskBytes > 0L
+                val swapFileActive = snap.swapFilePath != null
+                if (z.enabled && snap.swapTotalKb <= 0L) {
+                    Text(stringResource(R.string.mem_zx_warn_noswap), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                if (z.enabled && zramActive) {
+                    Text(
+                        stringResource(if (swapFileActive) R.string.mem_zx_warn_double else R.string.mem_zx_warn_double_nofile),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error
+                    )
+                    if (swapFileActive) {
+                        Button(onClick = onZramOff, enabled = !busy, modifier = Modifier.testTag("mem_zswap_zram_off")) {
+                            Text(stringResource(R.string.mem_zx_zram_off))
+                        }
+                    }
+                }
+                if (z.zpool == "zbud" && (z.compressor == "zstd" || z.compressor == "deflate")) {
+                    Text(stringResource(R.string.mem_zx_warn_zbud), style = MaterialTheme.typography.bodySmall)
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.mem_zx_enabled), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = !busy, modifier = Modifier.testTag("mem_zswap_enabled"))
+                }
+                Text(stringResource(R.string.mem_zx_presets), style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        ZswapPreset.FAST to R.string.mem_zx_fast,
+                        ZswapPreset.BALANCED to R.string.mem_zx_balanced,
+                        ZswapPreset.DENSE to R.string.mem_zx_dense
+                    ).forEach { (preset, res) ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val s = MemoryTuning.zswapPreset(preset, z)
+                                comp = s.compressor
+                                pool = s.zpool
+                                maxPct = s.maxPoolPercent.toFloat().coerceIn(5f, 60f)
+                                accPct = s.acceptThresholdPercent.toFloat().coerceIn(50f, 100f)
+                            },
+                            label = { Text(stringResource(res)) },
+                            enabled = !busy
+                        )
+                    }
+                }
+                if (z.compressors.isNotEmpty()) {
+                    Text(stringResource(R.string.mem_zx_comp), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.mem_zx_comp_exp), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        z.compressors.forEach { c ->
+                            FilterChip(selected = comp == c, onClick = { comp = c }, label = { Text(c) }, enabled = !busy)
+                        }
+                    }
+                }
+                if (z.zpools.isNotEmpty()) {
+                    Text(stringResource(R.string.mem_zx_pool_alg), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.mem_zx_pool_alg_exp), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        z.zpools.forEach { zp ->
+                            FilterChip(selected = pool == zp, onClick = { pool = zp }, label = { Text(zp) }, enabled = !busy)
+                        }
+                    }
+                }
+                val maxN = maxPct.roundToInt()
+                SettingSliderRow(
+                    title = stringResource(R.string.mem_zx_max),
+                    valueText = "$maxN% · ${fmtKb(snap.totalKb * maxN / 100L)}",
+                    explanation = stringResource(R.string.mem_zx_max_exp),
+                    value = maxPct, valueRange = 5f..60f,
+                    onValueChange = { maxPct = it }, enabled = !busy, testTag = "mem_zswap_max"
+                )
+                SettingSliderRow(
+                    title = stringResource(R.string.mem_zx_accept),
+                    valueText = "${accPct.roundToInt()}%",
+                    explanation = stringResource(R.string.mem_zx_accept_exp),
+                    value = accPct, valueRange = 50f..100f,
+                    onValueChange = { accPct = it }, enabled = !busy, testTag = "mem_zswap_accept"
+                )
+                if (z.sameFilled != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.mem_zx_same_sw), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(checked = same, onCheckedChange = { same = it }, enabled = !busy, modifier = Modifier.testTag("mem_zswap_same"))
+                    }
+                    Text(stringResource(R.string.mem_zx_same_exp), style = MaterialTheme.typography.bodySmall)
+                }
+                if (z.nonSameFilled != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.mem_zx_nonsame_sw), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(checked = nonSame, onCheckedChange = { nonSame = it }, enabled = !busy, modifier = Modifier.testTag("mem_zswap_nonsame"))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            onApply(
+                                ZswapSetup(
+                                    enabled = enabled, compressor = comp, zpool = pool,
+                                    maxPoolPercent = maxPct.roundToInt(), acceptThresholdPercent = accPct.roundToInt(),
+                                    sameFilled = if (z.sameFilled != null) same else null,
+                                    nonSameFilled = if (z.nonSameFilled != null) nonSame else null
+                                )
+                            )
+                        },
+                        enabled = !busy, modifier = Modifier.testTag("mem_zswap_apply")
+                    ) { Text(stringResource(R.string.mem_apply)) }
+                    OutlinedButton(onClick = onForget, enabled = !busy && saved != null, modifier = Modifier.testTag("mem_zswap_forget")) {
+                        Text(stringResource(R.string.mem_zx_forget))
+                    }
+                }
+                if (saved != null) {
+                    Text(stringResource(R.string.mem_zx_saved_note), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }

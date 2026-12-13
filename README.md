@@ -2,9 +2,7 @@
 
 **New here? Read the [User Guide](USER_GUIDE.md).**
 
-**Root-powered CPU and GPU governor for MediaTek Android devices, with adaptive frequency control, thermal and power protection, game profiles, metrics, and diagnostics.**
-
-**Current release: [v5.5.6](RELEASE_NOTES_5.5.6.md).**
+**Custom userspace CPU and GPU throttling governor for rooted MediaTek Helio G99 (`MT6789`) devices running Android 12+.**
 
 ---
 
@@ -35,7 +33,7 @@ No external rule engine, profile daemon, or competing writer runs inside the app
   - **Power-Draw Throttling**: Rolling-average wattage (`current × voltage`) with unit-scale and sign-polarity calibration, sustain timer, small step-down cuts, and slow recovery below budget.
   - Both caps stack (`min` cap wins) and never drop below your **Safety Floor %**.
 - **Performance Metrics**:
-  - A Monitor → Metrics page with live and saved-session graphs for power, temperature, FPS, FPS per watt and an estimated work-per-watt, with a shared drag-to-inspect cursor. Game sessions are saved automatically.
+  - A Metrics tab with live and saved-session graphs for power, temperature, FPS, FPS per watt and an estimated work-per-watt, with a shared drag-to-inspect cursor. Game sessions are saved automatically.
 - **Presets, JSON Backup & Diagnostics**:
   - Built-in and user-named presets with full **JSON export and import** via Storage Access Framework.
   - Dedicated **OPPs** screen showing every parsed GPU OPP entry and a copyable raw `/proc/gpufreqv2/gpufreq_status` debug readout.
@@ -64,15 +62,15 @@ No external rule engine, profile daemon, or competing writer runs inside the app
 
 ### Option 1: Install Prebuilt Release APK
 1. Download the signed release APK from the [GitHub Releases](../../releases) page.
-2. Install it on your device (`adb install CoreGovernor-v5.5.6-release.apk` or via your file manager).
+2. Install it on your device (`adb install CoreGovernor-v1.0.0-release.apk` or via your file manager).
 
 ### Option 2: Build from Source
 **Prerequisites:** JDK 17+, Android SDK (Compile SDK 36 / Platform 36), and Gradle 9.3.1 (or Android Studio).
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/Tomushiki/MT6789-Core-Governor.git
-cd MT6789-Core-Governor
+git clone https://github.com/<your-username>/CoreGovernor.git
+cd CoreGovernor
 
 # 2. Run unit tests
 gradle :app:testDebugUnitTest
@@ -121,42 +119,6 @@ CoreGovernor handles GPU scaling purely through real **OPP indexes**:
 - **Single-Controller Assumption**: Other kernel managers (e.g., Franco Kernel Manager, Scene, Konabess, or Magisk thermal modules) writing to `cpufreq` or `gpufreqv2` simultaneously will conflict with CoreGovernor—disable other tuners while CoreGovernor is active.
 
 ---
-
-## Feedback and Device Reports
-
-If CoreGovernor helps your device, please **star the repository** or leave a short report. Even a one-line result helps confirm compatibility and guides the next release.
-
-When reporting a device, please include:
-
-- Device model and Android version
-- SoC, ROM/kernel version, and root method (Magisk, KernelSU, or APatch)
-- CoreGovernor version
-- Whether CPU/GPU discovery, the overlay, and game mode worked
-- Any warnings, crashes, unusual temperatures, or incorrect power readings
-- A screenshot of the Monitor, Metrics, OPPs, or Log screen when useful
-
-You do not need to write a long report. A quick **worked / partly worked / did not work** result is valuable. Do not include private information, serial numbers, raw `ANDROID_ID` values, or complete log files containing sensitive data.
-
-### Quick issue template
-
-```text
-Device:
-Android / ROM / kernel:
-Root method:
-CoreGovernor version:
-Result: worked / partly worked / did not work
-What worked:
-What failed or looked unusual:
-Screenshot or relevant Log lines:
-```
-
-### Tested devices
-
-Compatibility reports are welcome. Add your device here through a pull request or issue:
-
-| Device | Android / ROM | Root method | CoreGovernor version | Result |
-|---|---|---|---|---|
-| Helio G99 / MT6789 test devices | Android 12–15 | Magisk, KernelSU, or APatch | v5.5.6 | Core CPU/GPU control target |
 
 ## Contributing
 

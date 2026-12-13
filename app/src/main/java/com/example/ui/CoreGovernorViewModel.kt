@@ -31,6 +31,7 @@ import com.example.governor.MemSnapshot
 import com.example.governor.ArtPrefs
 import com.example.governor.KswapdPrefs
 import com.example.governor.MemoryTuning
+import com.example.governor.ZswapSetup
 import com.example.governor.SwapPriorityMode
 import com.example.service.MemoryStore
 import com.example.root.ShellResult
@@ -1294,6 +1295,10 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     private val _artPrefs = MutableStateFlow(MemoryStore.art(application))
     val artPrefs: StateFlow<ArtPrefs> = _artPrefs.asStateFlow()
 
+    // v5.6.0: saved zswap setup (null = none saved)
+    private val _zswapSaved = MutableStateFlow(MemoryStore.zswap(application))
+    val zswapSaved: StateFlow<ZswapSetup?> = _zswapSaved.asStateFlow()
+
     fun dismissMemNote() { _memNote.value = null }
 
     fun refreshMemory() {
@@ -1391,6 +1396,34 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         applyMemory("VM tunables", MemoryTuning.vmScript(swappiness, vfs, minFreeKb, dirty, dirtyBg)) {
             MemoryStore.saveVm(getApplication(), intArrayOf(swappiness, vfs, minFreeKb, dirty, dirtyBg))
         }
+
+    /** v5.6.0: writes the zswap settings (pool and compressor first, on/off last) and saves them for boot. */
+    fun applyZswap(setup: ZswapSetup) =
+        applyMemory("Zswap", MemoryTuning.zswapScript(setup)) {
+            MemoryStore.saveZswap(getApplication(), setup)
+            _zswapSaved.value = setup
+        }
+
+    /** Forgets the saved zswap setup (the kernel keeps whatever is set right now). */
+    fun forgetZswap() {
+        MemoryStore.clearZswap(getApplication())
+        _zswapSaved.value = null
+    }
+
+    /** v5.6.0: light read of only the zswap settings and counters, for the live view. */
+    fun refreshZswap() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = _memSnapshot.value
+            if (cur == null) {
+                refreshMemory()
+                return@launch
+            }
+            val r = engine.rootShell.exec(MemoryTuning.ZSWAP_READ_SCRIPT)
+            if (r.stdout.isNotBlank()) {
+                _memSnapshot.value = cur.copy(zswap = MemoryTuning.parseZswap(r.stdout, cur.zswap))
+            }
+        }
+    }
 
     fun killApp(row: ProcRow) {
         if (!row.killable) return

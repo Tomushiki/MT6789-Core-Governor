@@ -1,6 +1,6 @@
 # CoreGovernor User Guide
 
-A plain-English guide to CoreGovernor v5.5.6. Exact steps and values vary by device, so treat the suggested setups as starting points and adjust them while watching the Monitor screen and the overlay.
+A plain-English guide to what each part of CoreGovernor does and how to start. Exact steps and values vary by device, so treat the suggested setups as starting points and adjust them while watching the Monitor screen and the overlay.
 
 ## 1. First start
 
@@ -11,15 +11,15 @@ A plain-English guide to CoreGovernor v5.5.6. Exact steps and values vary by dev
 
 ## 2. The screens
 
-- Monitor: live CPU and GPU frequencies, load, temperature and power. Its switch contains Live, Metrics, Presets and HUD pages; start and stop the service here and switch between Auto, Normal and Game.
+- Monitor: live CPU and GPU frequencies, load, temperature and power. Start and stop the service here and switch between Auto, Normal and Game.
+- Metrics: history graphs for power, temperature, FPS, FPS per watt and work per watt, plus saved game sessions (see section 7c).
 - Energy: on-device learned power curves, live estimated vs measured power, and the opt-in Efficiency governor (see section 7d).
-- Tuning: grouped settings for speed ranges, response and startup, heat limits, power, screen-off saving, overlay, game boosts, game threads, and presets/hardware.
-- Memory: kswapd/kcompactd core selection, ART compile-core monitoring, memory pressure tools, and related controls.
-- System: your overall device rating, score history, leaderboard and appearance settings (see section 7f).
-- Apps: choose which apps count as games. Its switch also contains Control for per-app background rules, wake-up limits, freezing and app priority, and Process monitor for CPU/memory sampling (see sections 7g and 7p).
+- Tuning: all the settings explained below.
+- OPPs: the list of GPU speed steps your device reports. Useful for troubleshooting. Turn on Always pause on open if you want this screen to start paused every time.
+- System: your overall device rating and the process monitor (see sections 7f and 7g).
+- Apps: choose which apps count as games.
+- Control: per-app background rules, wake-up limits, freezing and app priority (see section 7p).
 - Log: what the governor has been doing, with timestamps. Check it to see whether things are working.
-
-Metrics is a page inside Monitor rather than a separate bottom-navigation tab; Control and Process monitor are pages inside Apps.
 
 ## 3. Normal mode and Game mode
 
@@ -40,7 +40,7 @@ In Auto, the app switches to Game mode when a selected app is in the foreground.
 - Poll Interval: how often the governor checks the hardware. Keep the default unless you have a reason.
 - Adaptive polling (on by default): when the phone is idle and calm for a couple of seconds, the governor checks the hardware a little less often (up to about 350 ms) to use less battery and CPU. It returns to your Poll Interval instantly when you touch the screen, open or switch apps, start a game, load rises, or throttling starts, so performance is not affected. Turn it off if you want the governor to always check at the Poll Interval. Touch detection needs Smart app profiles or Adaptive refresh rate to be on; without them, calm is judged by load alone.
 - Normal Mode Launch Burst: a short boost when you open an app or when load suddenly spikes, so apps open quickly.
-  - Launch burst gates (available since v5.5.5): two independent switches right under the burst settings. "No burst on low battery" skips bursts at or below a battery % you choose (only while on battery). "No burst when hot" skips bursts at or above a temperature you choose (resumes about 2 C lower). Both are off by default.
+  - Launch burst gates (v5.5.5): two independent switches right under the burst settings. "No burst on low battery" skips bursts at or below a battery % you choose (only while on battery). "No burst when hot" skips bursts at or above a temperature you choose (resumes about 2 C lower). Both are off by default.
 
 ## 5. Protecting your phone
 
@@ -240,6 +240,29 @@ over the big cores. The "ART compile cores" card limits it to the cores you tick
 It is a process monitor only: while "Keep watching" is on, the app notices a compile process and moves it onto your
 cores while it runs. No system settings are changed and nothing is applied at boot. Compiles on little cores take
 longer. JIT compilation inside a running app cannot be moved. Reset forgets the choice and frees running compiles.
+
+## 7r2. Zswap (Memory tab, 5.6.0)
+
+Zswap is a compressed cache in front of your swap: pages the kernel wants to swap out are kept compressed in RAM first,
+and only the oldest ones are written to the swap device when the pool is full. It needs a kernel built with zswap
+(the card says so if yours has none) and an active swap device, normally your swap file.
+
+- **Status.** Shows whether zswap is on, the compressor and pool allocator, how much RAM the pool uses against its
+  maximum, how much RAM it saves, the compression ratio, same-filled pages, pages written back to swap, how often the
+  pool was full and how many pages were refused. The counters come from debugfs; the app mounts it if the kernel has it
+  but nothing mounted it. "Live counters" refreshes them every 2 seconds while the card is on screen (off by default).
+- **Settings.** Enable switch, compressor and pool allocator (only the ones this kernel has are listed), maximum pool
+  size (share of RAM), accept threshold, and the same-filled / compress-everything switches when the kernel has them.
+  Quick choices fill the fields: Fast (lz4, small pool), Balanced (lzo-rle, default-sized pool), Dense (zstd and the best
+  allocator available, bigger pool). Nothing is written until you tap Apply. The switch is written last, so zswap never
+  runs half configured. If the kernel refuses a value, the others are still written and the log names the refused one.
+- **zbud limit.** zbud keeps at most 2 compressed pages in one page, so compression is capped at 2:1 and a heavy
+  compressor like zstd gains little. z3fold or zsmalloc need to be built into the kernel to go beyond that.
+- **ZRAM and zswap together.** If both are active, pages zswap writes back to ZRAM are compressed twice. The card warns
+  and, when a swap file is active, offers "Turn ZRAM off (zswap + swap file)". Swapped pages are moved back to RAM
+  first, so do it when memory is not tight.
+- **Boot.** Applied settings are saved. With "Apply saved setup on boot" on they are written again about 15 seconds
+  after startup, before the swap setup. "Forget saved setup" removes them; the kernel keeps whatever is set now.
 
 ## 7s. Tab layout (5.4.5)
 

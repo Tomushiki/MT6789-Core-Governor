@@ -17,6 +17,7 @@ import com.example.governor.KswapdRelief
 import com.example.governor.MemSetup
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
+import com.example.governor.ZswapSetup
 
 /** Saved memory setup (ZRAM, swap file, priority, kernel tunables) and the apply-on-boot switch. */
 object MemoryStore {
@@ -82,6 +83,44 @@ object MemoryStore {
         e.apply()
     }
 
+    /** v5.6.0: saved zswap settings, or null when none were ever applied (or they were forgotten). */
+    fun zswap(c: Context): ZswapSetup? {
+        val sp = p(c)
+        if (!sp.contains("zs_enabled")) return null
+        fun tri(key: String): Boolean? = when (sp.getInt(key, -1)) {
+            1 -> true
+            0 -> false
+            else -> null
+        }
+        return ZswapSetup(
+            enabled = sp.getBoolean("zs_enabled", true),
+            compressor = sp.getString("zs_comp", "") ?: "",
+            zpool = sp.getString("zs_pool", "") ?: "",
+            maxPoolPercent = sp.getInt("zs_max", 20).coerceIn(1, 90),
+            acceptThresholdPercent = sp.getInt("zs_acc", 90).coerceIn(1, 100),
+            sameFilled = tri("zs_same"),
+            nonSameFilled = tri("zs_nonsame")
+        )
+    }
+
+    fun saveZswap(c: Context, v: ZswapSetup) {
+        fun enc(b: Boolean?): Int = if (b == null) -1 else if (b) 1 else 0
+        p(c).edit()
+            .putBoolean("zs_enabled", v.enabled)
+            .putString("zs_comp", v.compressor)
+            .putString("zs_pool", v.zpool)
+            .putInt("zs_max", v.maxPoolPercent)
+            .putInt("zs_acc", v.acceptThresholdPercent)
+            .putInt("zs_same", enc(v.sameFilled))
+            .putInt("zs_nonsame", enc(v.nonSameFilled))
+            .apply()
+    }
+
+    fun clearZswap(c: Context) {
+        p(c).edit().remove("zs_enabled").remove("zs_comp").remove("zs_pool").remove("zs_max")
+            .remove("zs_acc").remove("zs_same").remove("zs_nonsame").apply()
+    }
+
     fun load(c: Context): MemSetup {
         val sp = p(c)
         val vm = sp.getString("vm", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.toIntArray()?.takeIf { it.size == 5 }
@@ -94,7 +133,8 @@ object MemoryStore {
             mode = mode(c),
             vm = vm,
             kswapdMask = ks.mask,
-            pinKcompactd = ks.kcompactd
+            pinKcompactd = ks.kcompactd,
+            zswap = zswap(c)
         )
     }
 }
