@@ -232,6 +232,8 @@ fun CoreGovernorRootScreen(
     var monitorRequestedPage by rememberSaveable { mutableStateOf<Int?>(null) }
     var monitorRequestedNonce by rememberSaveable { mutableStateOf(0) }
     var monitorPage by rememberSaveable { mutableStateOf(0) }
+    // v5.7.0: the Memory tab's page lives here so it is kept while another tab is open.
+    var memoryPage by rememberSaveable { mutableStateOf(0) }
     var appsRequestedPage by rememberSaveable { mutableStateOf<Int?>(null) }
     var appsRequestedNonce by rememberSaveable { mutableStateOf(0) }
     var autoTunePkg by rememberSaveable { mutableStateOf<String?>(null) }
@@ -854,6 +856,8 @@ fun CoreGovernorRootScreen(
                 val kswapdPrefs by vm.kswapdPrefs.collectAsStateWithLifecycle()
                 val artPrefs by vm.artPrefs.collectAsStateWithLifecycle()
                 val zswapSaved by vm.zswapSaved.collectAsStateWithLifecycle()
+                val lmkPrefs by vm.lmkPrefs.collectAsStateWithLifecycle()
+                val acSettings by vm.appControlSettings.collectAsStateWithLifecycle()
                 MemoryScreen(
                     snapshot = memSnap,
                     busy = memBusy,
@@ -877,6 +881,12 @@ fun CoreGovernorRootScreen(
                     onApplyZswap = vm::applyZswap,
                     onForgetZswap = vm::forgetZswap,
                     onRefreshZswap = vm::refreshZswap,
+                    lmkPrefs = lmkPrefs,
+                    relaxInAppControl = acSettings.relaxLmkd,
+                    onApplyLmk = vm::applyLmk,
+                    onResetLmk = vm::resetLmk,
+                    page = memoryPage,
+                    onPage = { memoryPage = it },
                     modifier = Modifier
                 )
             }

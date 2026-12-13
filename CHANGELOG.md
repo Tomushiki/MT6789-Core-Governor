@@ -6,6 +6,20 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.7.0] - 2026-12-13
+
+### Changed
+- **Memory tab split into four pages.** The ten-card list is now Usage (RAM overview and the boot switch), Swap (ZRAM, swap file, zswap and swap priority), Kernel (VM values, kswapd cores and ART compile cores) and LMK (the low-memory killer card). The switch stays at the top, so the tab opens on one short list and each card group is one tap away. Nothing changed in what the cards do or save.
+- **The selected page is remembered** across tab switches and rotation, and every page keeps the same test tags as before (`mem_*`), with the new page switch tagged `mem_sub_*`.
+- Version 5.7.0 (versionCode 143).
+
+## [5.6.1] - 2026-12-13
+
+### Added
+- **Low-memory killer (lmkd) card in the Memory tab.** It shows the thresholds lmkd has right now (partial stall, complete stall, free-swap floor) and lets you set them: three sliders plus Stock / Relaxed / Aggressive presets. Applying writes the values into the `lmkd_native` device configuration, mirrors them to the `persist.device_config.*` properties, and asks lmkd to re-read them at once through the existing root helper. The values that were there before the first change are remembered, and "Restore phone values" puts them back.
+- **One owner for lmkd tuning.** The new card and the Apps › App control "Relax the low-memory killer" switch now share the same tuner: applying values in the Memory tab turns that switch off (so two sets of values cannot fight), and turning the switch off no longer throws away values set in the Memory tab.
+- Version 5.6.1 (versionCode 142).
+
 ## [5.5.4] - 2026-12-10
 
 ### Changed (CPU efficiency, no behaviour change; third batch)

@@ -30,6 +30,8 @@ import com.example.governor.CulpritTracker
 import com.example.governor.MemSnapshot
 import com.example.governor.ArtPrefs
 import com.example.governor.KswapdPrefs
+import com.example.governor.LmkPrefs
+import com.example.governor.LmkSettings
 import com.example.governor.MemoryTuning
 import com.example.governor.ZswapSetup
 import com.example.governor.SwapPriorityMode
@@ -1299,6 +1301,10 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     private val _zswapSaved = MutableStateFlow(MemoryStore.zswap(application))
     val zswapSaved: StateFlow<ZswapSetup?> = _zswapSaved.asStateFlow()
 
+    // v5.6.1: lmkd thresholds chosen in the Memory tab
+    private val _lmkPrefs = MutableStateFlow(MemoryStore.lmk(application))
+    val lmkPrefs: StateFlow<LmkPrefs> = _lmkPrefs.asStateFlow()
+
     fun dismissMemNote() { _memNote.value = null }
 
     fun refreshMemory() {
@@ -1334,10 +1340,15 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
                 lctx().getString(R.string.mem_note_failed, label, r.exitCode)
             }
             engine.log(if (ok) LogLevel.INFO else LogLevel.WARN, "Memory", "$label: exit ${r.exitCode} ${r.stdout.take(120)}")
-            val rr = engine.rootShell.exec(MemoryTuning.READ_SCRIPT)
-            if (rr.stdout.isNotBlank()) _memSnapshot.value = MemoryTuning.parse(rr.stdout)
+            reloadMemSnapshot()
             _memBusy.value = false
         }
+    }
+
+    /** Re-reads the memory snapshot after a change, so the cards show what the phone has now. */
+    private suspend fun reloadMemSnapshot() {
+        val rr = engine.rootShell.exec(MemoryTuning.READ_SCRIPT)
+        if (rr.stdout.isNotBlank()) _memSnapshot.value = MemoryTuning.parse(rr.stdout)
     }
 
     fun applyZram(sizeMb: Int, alg: String) =
@@ -1408,6 +1419,45 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     fun forgetZswap() {
         MemoryStore.clearZswap(getApplication())
         _zswapSaved.value = null
+    }
+
+    /** v5.6.1: applies lmkd thresholds from the Memory tab and asks lmkd to re-read them at once. */
+    fun applyLmk(settings: LmkSettings) {
+        if (_memBusy.value) return
+        val v = LmkPrefs(settings.normalized(), active = true)
+        _memBusy.value = true
+        // Saved before the App Control switch is touched, so its next pass keeps exactly these values.
+        MemoryStore.saveLmk(getApplication(), v)
+        _lmkPrefs.value = v
+        // One owner at a time: the Memory card takes over from the App Control relax switch.
+        engine.appControl.update { it.copy(relaxLmkd = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = engine.appControl.applyLmkTuning(v.settings)
+            _memNote.value = lctx().getString(if (ok) R.string.mem_lmk_note_applied else R.string.mem_lmk_note_failed)
+            engine.log(
+                if (ok) LogLevel.INFO else LogLevel.WARN, "Memory",
+                "lmkd tuning: ${if (ok) "applied" else "failed"} (${v.settings.partialMs}/${v.settings.completeMs}/${v.settings.swapLowPct})"
+            )
+            reloadMemSnapshot()
+            _memBusy.value = false
+        }
+    }
+
+    /** v5.6.1: puts the phone's own lmkd values back and forgets that the Memory tab holds any. */
+    fun resetLmk() {
+        if (_memBusy.value) return
+        val v = LmkPrefs(_lmkPrefs.value.settings, active = false)
+        _memBusy.value = true
+        MemoryStore.saveLmk(getApplication(), v)
+        _lmkPrefs.value = v
+        engine.appControl.update { it.copy(relaxLmkd = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            engine.appControl.applyLmkTuning(null)
+            _memNote.value = lctx().getString(R.string.mem_lmk_note_restored)
+            engine.log(LogLevel.INFO, "Memory", "lmkd tuning: phone values restored")
+            reloadMemSnapshot()
+            _memBusy.value = false
+        }
     }
 
     /** v5.6.0: light read of only the zswap settings and counters, for the live view. */

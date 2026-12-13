@@ -15,6 +15,7 @@
 
 package com.example
 
+import com.example.governor.LmkSettings
 import com.example.governor.LmkdTuning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,5 +90,64 @@ class LmkdTuningTest {
         // A stored value is quoted, so odd text cannot break out of the command.
         val odd = LmkdTuning.buildRestoreCommand(partial, "a'b")
         assertTrue(odd.contains("'a'\"'\"'b'"))
+    }
+
+    @Test
+    fun settingsBecomeOneFlagPerKeyInOrder() {
+        val flags = LmkdTuning.flagsFor(LmkSettings.STOCK)
+        assertEquals(LmkdTuning.KEYS, flags.map { it.key })
+        assertEquals(listOf("70", "700", "20"), flags.map { it.value })
+        assertEquals(LmkdTuning.KEYS.map { "lmkd_native/$it" }, flags.map { it.id })
+        assertTrue(flags.all { it.ns == LmkdTuning.NS })
+    }
+
+    @Test
+    fun settingsAreClampedAndCompleteNeverLeadsPartial() {
+        val n = LmkSettings(partialMs = 5000, completeMs = 100, swapLowPct = 250).normalized()
+        assertEquals(LmkSettings.MAX_MS, n.partialMs)
+        assertEquals(LmkSettings.MAX_MS, n.completeMs)
+        assertEquals(100, n.swapLowPct)
+        val low = LmkSettings(partialMs = 0, completeMs = 0, swapLowPct = -1).normalized()
+        assertEquals(LmkSettings.MIN_MS, low.partialMs)
+        assertEquals(LmkSettings.MIN_MS, low.completeMs)
+        assertEquals(0, low.swapLowPct)
+        // A complete stall shorter than the partial one is lifted to it.
+        assertEquals(400, LmkSettings(partialMs = 400, completeMs = 100).normalized().completeMs)
+    }
+
+    @Test
+    fun presetsStayInsideWhatLmkdAccepts() {
+        listOf(LmkSettings.STOCK, LmkSettings.RELAXED, LmkSettings.AGGRESSIVE).forEach { p ->
+            assertEquals(p, p.normalized())
+            assertTrue(p.partialMs in LmkSettings.MIN_MS..LmkSettings.MAX_MS)
+            assertTrue(p.completeMs >= p.partialMs)
+            assertTrue(p.swapLowPct in 0..100)
+        }
+        assertTrue(LmkSettings.RELAXED.partialMs > LmkSettings.STOCK.partialMs)
+        assertTrue(LmkSettings.AGGRESSIVE.completeMs < LmkSettings.STOCK.completeMs)
+    }
+
+    @Test
+    fun infoSectionParsesSetAndUnsetFlags() {
+        val info = LmkdTuning.parseInfo(
+            listOf(
+                "psi_partial_stall_ms=250",
+                "psi_complete_stall_ms=null",
+                "swap_free_low_percentage=8"
+            )
+        )
+        assertTrue(info.available)
+        assertEquals(250, info.partialMs)
+        assertNull(info.completeMs)
+        assertEquals(8, info.swapLowPct)
+    }
+
+    @Test
+    fun emptyInfoSectionMeansThisRomCannotTuneLmkd() {
+        val info = LmkdTuning.parseInfo(emptyList())
+        assertFalse(info.available)
+        assertNull(info.partialMs)
+        assertNull(info.completeMs)
+        assertNull(info.swapLowPct)
     }
 }

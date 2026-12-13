@@ -14,6 +14,8 @@ import android.content.Context
 import com.example.governor.ArtPrefs
 import com.example.governor.KswapdPrefs
 import com.example.governor.KswapdRelief
+import com.example.governor.LmkPrefs
+import com.example.governor.LmkSettings
 import com.example.governor.MemSetup
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
@@ -119,6 +121,26 @@ object MemoryStore {
     fun clearZswap(c: Context) {
         p(c).edit().remove("zs_enabled").remove("zs_comp").remove("zs_pool").remove("zs_max")
             .remove("zs_acc").remove("zs_same").remove("zs_nonsame").apply()
+    }
+
+    /** v5.6.1: lmkd thresholds chosen in the Memory tab, and whether they are kept applied. */
+    fun lmk(c: Context): LmkPrefs {
+        val sp = p(c)
+        val settings = LmkSettings(
+            sp.getInt("lmk_partial", LmkSettings.STOCK.partialMs),
+            sp.getInt("lmk_complete", LmkSettings.STOCK.completeMs),
+            sp.getInt("lmk_swap", LmkSettings.STOCK.swapLowPct)
+        ).normalized()
+        return LmkPrefs(settings, sp.getBoolean("lmk_active", false))
+    }
+
+    fun saveLmk(c: Context, v: LmkPrefs) {
+        p(c).edit()
+            .putInt("lmk_partial", v.settings.partialMs)
+            .putInt("lmk_complete", v.settings.completeMs)
+            .putInt("lmk_swap", v.settings.swapLowPct)
+            .putBoolean("lmk_active", v.active)
+            .apply()
     }
 
     fun load(c: Context): MemSetup {

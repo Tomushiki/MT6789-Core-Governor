@@ -56,6 +56,23 @@ class MemoryTuningTest {
         assertNull(s.swapFilePath)
     }
 
+    @Test fun parsesLmkSection() {
+        val s = MemoryTuning.parse(
+            "##MEMINFO\nMemTotal: 100 kB\n##LMK\n" +
+                "psi_partial_stall_ms=250\npsi_complete_stall_ms=null\nswap_free_low_percentage=8"
+        )
+        assertTrue(s.lmk.available)
+        assertEquals(250, s.lmk.partialMs)
+        assertNull(s.lmk.completeMs)
+        assertEquals(8, s.lmk.swapLowPct)
+    }
+
+    @Test fun lmkSectionMissingMeansNoDeviceConfig() {
+        val s = MemoryTuning.parse("##MEMINFO\nMemTotal: 100 kB")
+        assertFalse(s.lmk.available)
+        assertNull(s.lmk.partialMs)
+    }
+
     @Test fun zramScriptRebuildsInOrderAndRejectsBadAlg() {
         val sc = MemoryTuning.zramScript(2048, "zstd")!!
         assertTrue(sc.indexOf("swapoff") < sc.indexOf("reset"))

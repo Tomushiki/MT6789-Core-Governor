@@ -21,6 +21,7 @@ import android.content.pm.ApplicationInfo
 import com.example.model.LogLevel
 import com.example.root.RootOneShot
 import com.example.root.RootShell
+import com.example.service.MemoryStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -584,7 +585,13 @@ class AppControlManager(
 
     /** Keeps the relax-lmkd values in step with the switch, and asks lmkd to re-read them when they changed. */
     private suspend fun syncTuning(s: AppControlSettings) {
-        val r = tuner.sync(s.relaxLmkd)
+        // v5.6.1: the Memory tab's own lmkd tuning stays in place when it was applied there; the relax switch uses
+        // its preset, and turning it off gives the phone's values back only when nothing else holds one.
+        val saved = MemoryStore.lmk(ctx)
+        val r = tuner.sync(
+            s.relaxLmkd || saved.active,
+            if (s.relaxLmkd) LmkSettings.RELAXED else saved.settings
+        )
         tuneApplied = r.applied
         if (r.changed) pendingReload = true
     }
@@ -679,23 +686,43 @@ class AppControlManager(
 
     /** Puts everything back: lmkd values, the helper. Called with the mutex held and a working root session. */
     private suspend fun releaseRankAndTuningLocked() {
-        val r = tuner.sync(false)
-        if (r.changed) {
-            // Let lmkd read the restored values now instead of at the next reboot.
-            if (lmkd.isAlive || lmkd.start()) {
-                lmkd.requestReload()
-                var waited = 0L
-                while (lmkd.reloadResult.isEmpty() && waited < RELOAD_WAIT_MS) {
-                    delay(100L)
-                    waited += 100L
-                }
-            }
-        }
+        // v5.6.1: thresholds applied from the Memory tab stay; only what this tab holds is given back.
+        val saved = MemoryStore.lmk(ctx)
+        val r = tuner.sync(saved.active, saved.settings)
+        // Let lmkd read the new values now instead of at the next reboot.
+        if (r.changed) reloadLmkdPropsLocked()
         lmkd.stop()
         pendingReload = false
         rankMode = ""
         tuneApplied = false
         syncKeepAliveList(emptyMap())
+    }
+
+    /**
+     * v5.6.1: asks lmkd to re-read its properties. The root helper is started for this and stopped again afterwards,
+     * unless priority apps already keep it running.
+     */
+    private suspend fun reloadLmkdPropsLocked() {
+        val wasAlive = lmkd.isAlive
+        if (!lmkd.isAlive && !lmkd.start()) return
+        lmkd.requestReload()
+        var waited = 0L
+        while (lmkd.reloadResult.isEmpty() && waited < RELOAD_WAIT_MS) {
+            delay(100L)
+            waited += 100L
+        }
+        if (!wasAlive) lmkd.stop()
+    }
+
+    /**
+     * v5.6.1: applies lmkd thresholds chosen in the Memory tab, or puts the phone's own values back when [settings]
+     * is null. Returns true when the phone now matches the request.
+     */
+    suspend fun applyLmkTuning(settings: LmkSettings?): Boolean = mutex.withLock {
+        val saved = MemoryStore.lmk(ctx)
+        val r = tuner.sync(settings != null, settings ?: saved.settings)
+        if (r.changed) reloadLmkdPropsLocked()
+        settings == null || r.applied
     }
 
     /**

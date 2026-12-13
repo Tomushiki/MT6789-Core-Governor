@@ -124,4 +124,36 @@
     <string name="mem_zx_zram_off">Turn ZRAM off (zswap + swap file)</string>
     <string name="mem_zx_warn_noswap">No swap device is active, so zswap has nothing to cache for. Enable a swap file above.</string>
     <string name="mem_zx_warn_zbud">zbud caps compression at 2:1, so a stronger compressor gains little here. lz4 or lzo-rle is the better choice with zbud.</string>
+    <!-- v5.7.0: Memory tab pages -->
+    <string name="mem_tab_usage">Usage</string>
+    <string name="mem_tab_swap">Swap</string>
+    <string name="mem_tab_kernel">Kernel</string>
+    <string name="mem_tab_lmk">LMK</string>
+    <!-- v5.6.1: low-memory killer (lmkd) -->
+    <string name="mem_title_lmk">Low-memory killer (lmkd)</string>
+    <string name="mem_lmk_exp">lmkd is the system process that decides which app to close when RAM runs short. It waits for a memory stall to last long enough before it starts killing. Higher values mean fewer apps are closed, but the phone can freeze longer under real pressure; lower values close apps sooner. Changes are written into the lmkd_native device configuration and lmkd is asked to re-read them at once.</string>
+    <string name="mem_lmk_unavailable">This ROM does not expose lmkd tuning through device_config, so nothing can be changed here.</string>
+    <string name="mem_lmk_partial">Partial stall</string>
+    <string name="mem_lmk_complete">Complete stall</string>
+    <string name="mem_lmk_swap">Free swap floor</string>
+    <string name="mem_lmk_ms">%1$d ms</string>
+    <string name="mem_lmk_pct">%1$d%%</string>
+    <string name="mem_lmk_not_set">not set (stock %1$d ms)</string>
+    <string name="mem_lmk_not_set_pct">not set (stock %1$d%%)</string>
+    <string name="mem_lmk_state">Tuning</string>
+    <string name="mem_lmk_state_on">applied from here</string>
+    <string name="mem_lmk_state_off">off (phone values)</string>
+    <string name="mem_lmk_presets">Quick choice</string>
+    <string name="mem_lmk_stock">Stock</string>
+    <string name="mem_lmk_relaxed">Relaxed</string>
+    <string name="mem_lmk_aggressive">Aggressive</string>
+    <string name="mem_lmk_partial_exp">Some tasks stalled on memory for this long inside a one-second window before lmkd reacts. Stock is 70 ms; higher waits longer and kills less.</string>
+    <string name="mem_lmk_complete_exp">All tasks stalled for this long before lmkd kills. Stock is 700 ms; 1000 ms is the most the kernel accepts. Never set below the partial stall.</string>
+    <string name="mem_lmk_swap_exp">lmkd may kill for low swap only below this much free swap. Stock is 20%; lower protects apps that were pushed into ZRAM/swap, higher keeps more swap free for new pages.</string>
+    <string name="mem_lmk_restore">Restore phone values</string>
+    <string name="mem_lmk_saved_note">Your values are set on the phone now. lmkd reads them again after a reboot; “Restore phone values” puts back what was there before the first change.</string>
+    <string name="mem_lmk_ac_warn">The “Relax the low-memory killer” switch under Apps › App control is on. Applying here takes over and turns that switch off, so only one set of values is in charge.</string>
+    <string name="mem_lmk_note_applied">Low-memory killer values applied.</string>
+    <string name="mem_lmk_note_failed">Could not set the low-memory killer values. Root is needed for this.</string>
+    <string name="mem_lmk_note_restored">The phone\'s own low-memory killer values are back.</string>
 </resources>

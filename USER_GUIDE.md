@@ -15,6 +15,7 @@ A plain-English guide to what each part of CoreGovernor does and how to start. E
 - Metrics: history graphs for power, temperature, FPS, FPS per watt and work per watt, plus saved game sessions (see section 7c).
 - Energy: on-device learned power curves, live estimated vs measured power, and the opt-in Efficiency governor (see section 7d).
 - Tuning: all the settings explained below.
+- Memory: RAM and swap status, ZRAM, swap file, zswap, kernel memory tuning and the low-memory killer on four pages (see sections 7q to 7r3).
 - OPPs: the list of GPU speed steps your device reports. Useful for troubleshooting. Turn on Always pause on open if you want this screen to start paused every time.
 - System: your overall device rating and the process monitor (see sections 7f and 7g).
 - Apps: choose which apps count as games.
@@ -219,7 +220,7 @@ Turn on **Control background apps**, then tap an app to set its rules. Everythin
 - Favorites cannot be killed by lmkd, so keep the list short. A Favorite that grows without limit leaves less for everything else, and the system then closes the other apps.
 - Some phone makers add their own app cleaner that force-stops apps regardless of priority. If a favorite still gets killed, look for the maker's battery or "phone manager" settings and exempt the app there too.
 
-## 7q. kswapd core picker (Memory tab, 5.4.0)
+## 7q. kswapd core picker (Memory › Kernel, 5.4.0)
 
 The Memory tab has a "Memory daemon cores (kswapd)" card. kswapd is the kernel thread that frees RAM by pushing
 pages into ZRAM/swap. Tap the cores you want it to run on (or use All / Little / Big), then Apply. "Also move
@@ -233,7 +234,7 @@ the pinned cores, whatever causes the throttle (temperature, power limit, smooth
 clusters hold at 50% speed is held at 75%, so memory reclaim stays responsive. It only counts while the pin is kept, and
 the emergency thermal cutoff is never relieved.
 
-## 7r. ART compile cores (Memory tab, 5.4.3)
+## 7r. ART compile cores (Memory › Kernel, 5.4.3)
 
 ART's compiler (dex2oat) runs after installs and updates and in the nightly background optimisation, and it can spread
 over the big cores. The "ART compile cores" card limits it to the cores you tick (All / Little / Big or any combination).
@@ -241,7 +242,7 @@ It is a process monitor only: while "Keep watching" is on, the app notices a com
 cores while it runs. No system settings are changed and nothing is applied at boot. Compiles on little cores take
 longer. JIT compilation inside a running app cannot be moved. Reset forgets the choice and frees running compiles.
 
-## 7r2. Zswap (Memory tab, 5.6.0)
+## 7r2. Zswap (Memory › Swap, 5.6.0)
 
 Zswap is a compressed cache in front of your swap: pages the kernel wants to swap out are kept compressed in RAM first,
 and only the oldest ones are written to the swap device when the pool is full. It needs a kernel built with zswap
@@ -264,10 +265,29 @@ and only the oldest ones are written to the swap device when the pool is full. I
 - **Boot.** Applied settings are saved. With "Apply saved setup on boot" on they are written again about 15 seconds
   after startup, before the swap setup. "Forget saved setup" removes them; the kernel keeps whatever is set now.
 
-## 7s. Tab layout (5.4.5)
+## 7r3. Low-memory killer (Memory › LMK, 5.6.1)
+
+lmkd is the system process that decides which app to close when RAM runs short. The "Low-memory killer (lmkd)" card
+shows the thresholds it has right now and lets you set them:
+
+- **Partial stall / complete stall.** How long memory pressure must last, inside lmkd's one-second window, before it
+  reacts (some tasks stalled / all tasks stalled). Stock is 70 ms and 700 ms. Higher waits longer and closes fewer
+  apps, but the phone can freeze longer under real pressure. The complete stall is never set below the partial one,
+  and 1000 ms is the most lmkd accepts.
+- **Free swap floor.** lmkd may kill because of low swap only below this much free swap. Stock is 20%; lower protects
+  apps that were pushed into ZRAM/swap, higher keeps more swap free for new pages.
+- **Quick choices.** Stock, Relaxed (the values the App Control switch uses) and Aggressive fill the sliders; nothing
+  is written until you tap Apply. Apply writes the `lmkd_native` device configuration, mirrors the
+  `persist.device_config.*` properties and asks lmkd to re-read them at once through the same root helper the App
+  Control tab uses. "Restore phone values" puts back what was there before the first change.
+- **One owner.** Applying here turns off "Relax the low-memory killer" under Apps › App control; turning that switch
+  off later no longer discards values set here. If this ROM does not expose lmkd tuning, the card says so.
+
+## 7s. Tab layout (5.4.5, Memory pages 5.7.0)
 
 - **Monitor**: Live, Metrics, Presets and HUD pages behind one switch on top (Metrics used to be its own tab).
 - **Apps**: Apps and Control pages behind one switch (Control used to be its own tab).
+- **Memory**: Usage, Swap, Kernel and LMK pages behind one switch on top. Usage holds the RAM overview and the boot switch, Swap holds ZRAM, the swap file, zswap and swap priority, Kernel holds the VM values, kswapd and ART compile cores, and LMK holds the low-memory killer card. The app remembers the last page you were on.
 - **Tuning**: opens on a list of groups (Speed ranges, Response & startup, Heat limits, Power limit, Screen-off saving, Overlay, Game boosts & extras, Game threads, Presets & hardware). Tap one to open it; use the back arrow to return. Groups with an On/Off badge show whether the feature is active.
 
 ## 8. Suggested starting points

@@ -133,7 +133,9 @@ data class MemSnapshot(
     val zramCompactedPages: Long = 0,
     val memDaemons: List<MemDaemon> = emptyList(),
     val cpus: List<CpuInfo> = emptyList(),
-    val zswap: ZswapInfo = ZswapInfo()
+    val zswap: ZswapInfo = ZswapInfo(),
+    /** v5.6.1: lmkd thresholds currently set (numbers only change when the Memory tab applies them). */
+    val lmk: LmkInfo = LmkInfo()
 )
 
 enum class SwapPriorityMode(val zramPrio: Int, val filePrio: Int) {
@@ -207,6 +209,12 @@ object MemoryTuning {
         for d in /sys/devices/system/cpu/cpu[0-9]*; do
           echo "${'$'}{d##*cpu} ${'$'}(cat ${'$'}d/cpufreq/cpuinfo_max_freq 2>/dev/null)"
         done
+        echo '##LMK'
+        if command -v device_config >/dev/null 2>&1; then
+          for k in ${LmkdTuning.KEY_PARTIAL} ${LmkdTuning.KEY_COMPLETE} ${LmkdTuning.KEY_SWAP}; do
+            echo "${'$'}k=${'$'}(device_config get ${LmkdTuning.NS} ${'$'}k 2>/dev/null)"
+          done
+        fi
     """.trimIndent() + "\n" + ZSWAP_READ_SCRIPT + "\n" + ZSWAP_STATIC_SCRIPT
 
     private fun sections(text: String): Map<String, List<String>> {
@@ -281,7 +289,8 @@ object MemoryTuning {
             zramCompactedPages = stat.getOrNull(6)?.toLongOrNull() ?: 0L,
             memDaemons = daemons,
             cpus = cpuList,
-            zswap = zswapFrom(s, null)
+            zswap = zswapFrom(s, null),
+            lmk = LmkdTuning.parseInfo(s["LMK"].orEmpty())
         )
     }
 

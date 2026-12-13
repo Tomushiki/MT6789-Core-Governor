@@ -43,6 +43,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.governor.KswapdPrefs
+import com.example.governor.LmkPrefs
+import com.example.governor.LmkSettings
 import com.example.governor.MemSnapshot
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
@@ -88,14 +90,78 @@ fun MemoryScreen(
     onApplyZswap: (ZswapSetup) -> Unit,
     onForgetZswap: () -> Unit,
     onRefreshZswap: () -> Unit,
+    lmkPrefs: LmkPrefs,
+    relaxInAppControl: Boolean,
+    onApplyLmk: (LmkSettings) -> Unit,
+    onResetLmk: () -> Unit,
+    page: Int = 0,
+    onPage: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snap = snapshot ?: MemSnapshot()
+    // v5.7.0: four pages so the tab opens on one short list instead of ten cards. The page is held by the caller,
+    // so it survives switching to another tab and back.
+    Column(modifier.fillMaxWidth()) {
+        MemoryPageBar(page, onPage)
+        when (page) {
+            0 -> UsagePage(snap, busy, note, onRefresh, onDismissNote, bootApply, onBootApply)
+            1 -> SwapPage(
+                snap, busy, onApplyZram, onApplySwapFile,
+                zswapSaved, onApplyZswap, onForgetZswap, onRefreshZswap,
+                swapMode, onApplyPriority
+            )
+            2 -> KernelPage(snap, busy, onApplyVm, kswapdPrefs, onApplyKswapd, onResetKswapd, artPrefs, onApplyArt, onResetArt)
+            else -> LmkPage(snap, lmkPrefs, busy, relaxInAppControl, onApplyLmk, onResetLmk)
+        }
+    }
+}
+
+@Composable
+private fun MemoryPageBar(page: Int, onPage: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(
+            R.string.mem_tab_usage to "mem_sub_usage",
+            R.string.mem_tab_swap to "mem_sub_swap",
+            R.string.mem_tab_kernel to "mem_sub_kernel",
+            R.string.mem_tab_lmk to "mem_sub_lmk"
+        ).forEachIndexed { i, (res, tag) ->
+            FilterChip(
+                selected = page == i,
+                onClick = { onPage(i) },
+                label = { Text(stringResource(res), maxLines = 1) },
+                modifier = Modifier.weight(1f).testTag(tag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MemoryPage(
+    modifier: Modifier = Modifier,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
+) {
     LazyColumn(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun UsagePage(
+    snap: MemSnapshot,
+    busy: Boolean,
+    note: String?,
+    onRefresh: () -> Unit,
+    onDismissNote: () -> Unit,
+    bootApply: Boolean,
+    onBootApply: (Boolean) -> Unit
+) {
+    MemoryPage {
         item {
             EcuCard {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -130,6 +196,24 @@ fun MemoryScreen(
                 }
             }
         }
+        item { BootCard(bootApply, onBootApply) }
+    }
+}
+
+@Composable
+private fun SwapPage(
+    snap: MemSnapshot,
+    busy: Boolean,
+    onApplyZram: (sizeMb: Int, alg: String) -> Unit,
+    onApplySwapFile: (path: String, sizeMb: Int) -> Unit,
+    zswapSaved: ZswapSetup?,
+    onApplyZswap: (ZswapSetup) -> Unit,
+    onForgetZswap: () -> Unit,
+    onRefreshZswap: () -> Unit,
+    swapMode: SwapPriorityMode,
+    onApplyPriority: (SwapPriorityMode) -> Unit
+) {
+    MemoryPage {
         item { ZramCard(snap, busy, onApplyZram) }
         item { SwapFileCard(snap, busy, onApplySwapFile) }
         item {
@@ -139,10 +223,39 @@ fun MemoryScreen(
             )
         }
         item { PriorityCard(swapMode, busy, onApplyPriority) }
+    }
+}
+
+@Composable
+private fun KernelPage(
+    snap: MemSnapshot,
+    busy: Boolean,
+    onApplyVm: (swappiness: Int, vfs: Int, minFreeKb: Int, dirty: Int, dirtyBg: Int) -> Unit,
+    kswapdPrefs: KswapdPrefs,
+    onApplyKswapd: (mask: Int, kcompactd: Boolean, keep: Boolean, relief: Int) -> Unit,
+    onResetKswapd: () -> Unit,
+    artPrefs: com.example.governor.ArtPrefs,
+    onApplyArt: (mask: Int, keep: Boolean) -> Unit,
+    onResetArt: () -> Unit
+) {
+    MemoryPage {
+        item { VmCard(snap, busy, onApplyVm) }
         item { KswapdCard(snap, kswapdPrefs, busy, onApplyKswapd, onResetKswapd) }
         item { ArtCard(snap, artPrefs, busy, onApplyArt, onResetArt) }
-        item { VmCard(snap, busy, onApplyVm) }
-        item { BootCard(bootApply, onBootApply) }
+    }
+}
+
+@Composable
+private fun LmkPage(
+    snap: MemSnapshot,
+    prefs: LmkPrefs,
+    busy: Boolean,
+    relaxInAppControl: Boolean,
+    onApply: (LmkSettings) -> Unit,
+    onReset: () -> Unit
+) {
+    MemoryPage {
+        item { LmkCard(snap, prefs, busy, relaxInAppControl, onApply, onReset) }
     }
 }
 
@@ -595,6 +708,126 @@ private fun ArtCard(
                 OutlinedButton(onClick = onReset, enabled = !busy, modifier = Modifier.testTag("mem_art_reset")) {
                     Text(stringResource(R.string.mem_kswapd_reset))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LmkCard(
+    snap: MemSnapshot,
+    prefs: LmkPrefs,
+    busy: Boolean,
+    relaxInAppControl: Boolean,
+    onApply: (LmkSettings) -> Unit,
+    onReset: () -> Unit
+) {
+    val cur = prefs.settings
+    var partial by remember(cur) { mutableFloatStateOf(cur.partialMs.toFloat()) }
+    var complete by remember(cur) { mutableFloatStateOf(cur.completeMs.toFloat()) }
+    var swapPct by remember(cur) { mutableFloatStateOf(cur.swapLowPct.toFloat()) }
+    val partialMs = (partial / 5f).roundToInt() * 5
+    val completeMs = (complete / 5f).roundToInt() * 5
+    val swapLow = swapPct.roundToInt()
+    val draft = LmkSettings(partialMs, completeMs, swapLow).normalized()
+    EcuCard {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mem_title_lmk), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mem_lmk_exp), style = MaterialTheme.typography.bodySmall)
+
+            val live = snap.lmk
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.mem_details), style = MaterialTheme.typography.labelLarge)
+                if (!live.available) {
+                    Text(stringResource(R.string.mem_lmk_unavailable), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    DetailLine(
+                        stringResource(R.string.mem_lmk_partial),
+                        live.partialMs?.let { stringResource(R.string.mem_lmk_ms, it) }
+                            ?: stringResource(R.string.mem_lmk_not_set, LmkSettings.STOCK.partialMs)
+                    )
+                    DetailLine(
+                        stringResource(R.string.mem_lmk_complete),
+                        live.completeMs?.let { stringResource(R.string.mem_lmk_ms, it) }
+                            ?: stringResource(R.string.mem_lmk_not_set, LmkSettings.STOCK.completeMs)
+                    )
+                    DetailLine(
+                        stringResource(R.string.mem_lmk_swap),
+                        live.swapLowPct?.let { stringResource(R.string.mem_lmk_pct, it) }
+                            ?: stringResource(R.string.mem_lmk_not_set_pct, LmkSettings.STOCK.swapLowPct)
+                    )
+                }
+                DetailLine(
+                    stringResource(R.string.mem_lmk_state),
+                    stringResource(if (prefs.active) R.string.mem_lmk_state_on else R.string.mem_lmk_state_off)
+                )
+            }
+
+            if (relaxInAppControl) {
+                Text(
+                    stringResource(R.string.mem_lmk_ac_warn),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Text(stringResource(R.string.mem_lmk_presets), style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    LmkSettings.STOCK to R.string.mem_lmk_stock,
+                    LmkSettings.RELAXED to R.string.mem_lmk_relaxed,
+                    LmkSettings.AGGRESSIVE to R.string.mem_lmk_aggressive
+                ).forEach { (preset, res) ->
+                    FilterChip(
+                        selected = draft.partialMs == preset.partialMs && draft.completeMs == preset.completeMs &&
+                            draft.swapLowPct == preset.swapLowPct,
+                        onClick = {
+                            partial = preset.partialMs.toFloat()
+                            complete = preset.completeMs.toFloat()
+                            swapPct = preset.swapLowPct.toFloat()
+                        },
+                        label = { Text(stringResource(res)) },
+                        enabled = !busy
+                    )
+                }
+            }
+
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_partial),
+                valueText = stringResource(R.string.mem_lmk_ms, draft.partialMs),
+                explanation = stringResource(R.string.mem_lmk_partial_exp),
+                value = partial, valueRange = LmkSettings.MIN_MS.toFloat()..LmkSettings.MAX_MS.toFloat(),
+                onValueChange = { partial = it }, enabled = !busy, testTag = "mem_lmk_partial"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_complete),
+                valueText = stringResource(R.string.mem_lmk_ms, draft.completeMs),
+                explanation = stringResource(R.string.mem_lmk_complete_exp),
+                value = complete, valueRange = LmkSettings.MIN_MS.toFloat()..LmkSettings.MAX_MS.toFloat(),
+                onValueChange = { complete = it }, enabled = !busy, testTag = "mem_lmk_complete"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.mem_lmk_swap),
+                valueText = stringResource(R.string.mem_lmk_pct, draft.swapLowPct),
+                explanation = stringResource(R.string.mem_lmk_swap_exp),
+                value = swapPct, valueRange = 0f..100f,
+                onValueChange = { swapPct = it }, enabled = !busy, testTag = "mem_lmk_swap"
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onApply(draft) },
+                    enabled = !busy,
+                    modifier = Modifier.testTag("mem_lmk_apply")
+                ) { Text(stringResource(R.string.mem_apply)) }
+                OutlinedButton(
+                    onClick = onReset,
+                    enabled = !busy,
+                    modifier = Modifier.testTag("mem_lmk_restore")
+                ) { Text(stringResource(R.string.mem_lmk_restore)) }
+            }
+            if (prefs.active) {
+                Text(stringResource(R.string.mem_lmk_saved_note), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
