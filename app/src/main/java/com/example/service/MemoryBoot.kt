@@ -101,7 +101,8 @@ object MemoryStore {
             maxPoolPercent = sp.getInt("zs_max", 20).coerceIn(1, 90),
             acceptThresholdPercent = sp.getInt("zs_acc", 90).coerceIn(1, 100),
             sameFilled = tri("zs_same"),
-            nonSameFilled = tri("zs_nonsame")
+            nonSameFilled = tri("zs_nonsame"),
+            writeback = tri("zs_wb")
         )
     }
 
@@ -115,12 +116,13 @@ object MemoryStore {
             .putInt("zs_acc", v.acceptThresholdPercent)
             .putInt("zs_same", enc(v.sameFilled))
             .putInt("zs_nonsame", enc(v.nonSameFilled))
+            .putInt("zs_wb", enc(v.writeback))
             .apply()
     }
 
     fun clearZswap(c: Context) {
         p(c).edit().remove("zs_enabled").remove("zs_comp").remove("zs_pool").remove("zs_max")
-            .remove("zs_acc").remove("zs_same").remove("zs_nonsame").apply()
+            .remove("zs_acc").remove("zs_same").remove("zs_nonsame").remove("zs_wb").apply()
     }
 
     /** v5.6.1: lmkd thresholds chosen in the Memory tab, and whether they are kept applied. */

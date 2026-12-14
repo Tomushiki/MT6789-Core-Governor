@@ -37,7 +37,9 @@ data class ZswapSetup(
     val acceptThresholdPercent: Int = 90,
     /** null = the kernel has no such knob, so nothing is written. */
     val sameFilled: Boolean? = null,
-    val nonSameFilled: Boolean? = null
+    val nonSameFilled: Boolean? = null,
+    /** v5.7.2: write old pages to swap when the pool is full. Only kernels with the writeback patch have it. */
+    val writeback: Boolean? = null
 )
 
 /** v5.6.0: quick zswap setups. Fast = least CPU, Balanced = default-like, Dense = most RAM saved. */
@@ -57,6 +59,7 @@ data class ZswapInfo(
     val acceptThresholdPercent: Int = 90,
     val sameFilled: Boolean? = null,
     val nonSameFilled: Boolean? = null,
+    val writeback: Boolean? = null,
     val compressors: List<String> = emptyList(),
     val zpools: List<String> = emptyList(),
     val statsAvailable: Boolean = false,
@@ -164,10 +167,12 @@ object MemoryTuning {
           [ -f "${'$'}f" ] && echo "${'$'}{f##*/}=${'$'}(cat "${'$'}f" 2>/dev/null)"
         done
         echo '##ZSWAPSTAT'
-        [ -d $ZSWAP_DBG ] || { grep -q debugfs /proc/mounts 2>/dev/null || mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null; }
-        for f in $ZSWAP_DBG/*; do
-          [ -f "${'$'}f" ] && echo "${'$'}{f##*/}=${'$'}(cat "${'$'}f" 2>/dev/null)"
-        done
+        if [ ! -f $ZSWAP_SYS/stat_pool_bytes ]; then
+          [ -d $ZSWAP_DBG ] || { grep -q debugfs /proc/mounts 2>/dev/null || mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null; }
+          for f in $ZSWAP_DBG/*; do
+            [ -f "${'$'}f" ] && echo "${'$'}{f##*/}=${'$'}(cat "${'$'}f" 2>/dev/null)"
+          done
+        fi
     """.trimIndent()
 
     /** v5.6.0: things that do not change while the phone runs: kernel release, compressors, zpool types. */
@@ -321,7 +326,12 @@ object MemoryTuning {
         val kernel = s["ZKERNEL"].orEmpty().firstOrNull()?.trim() ?: prev?.kernel.orEmpty()
         val p = keyValues(s["ZSWAP"].orEmpty())
         if (p.isEmpty()) return ZswapInfo(kernel = kernel)
-        val st = keyValues(s["ZSWAPSTAT"].orEmpty())
+        // v5.7.2: patched kernels publish the counters as stat_* parameters; otherwise use debugfs.
+        val st = if ("stat_pool_bytes" in p) {
+            p.filterKeys { it.startsWith("stat_") }.mapKeys { (k, _) ->
+                if (k == "stat_pool_bytes") "pool_total_size" else k.removePrefix("stat_")
+            }
+        } else keyValues(s["ZSWAPSTAT"].orEmpty())
         val cur = p["compressor"].orEmpty()
         val pool = p["zpool"].orEmpty()
         val comps = if (s.containsKey("ZCOMP")) {
@@ -340,6 +350,7 @@ object MemoryTuning {
             acceptThresholdPercent = p["accept_threshold_percent"]?.toIntOrNull() ?: 90,
             sameFilled = yesNo(p["same_filled_pages_enabled"]),
             nonSameFilled = yesNo(p["non_same_filled_pages_enabled"]),
+            writeback = yesNo(p["writeback"]),
             compressors = (comps + cur).filter { it.isNotBlank() }.distinct(),
             zpools = (pools + pool).filter { it.isNotBlank() }.distinct(),
             statsAvailable = st.containsKey("pool_total_size") || st.containsKey("stored_pages"),
@@ -383,6 +394,12 @@ object MemoryTuning {
         put("accept_threshold_percent", accept.toString())
         z.sameFilled?.let { put("same_filled_pages_enabled", if (it) "Y" else "N") }
         z.nonSameFilled?.let { put("non_same_filled_pages_enabled", if (it) "Y" else "N") }
+        // Skipped quietly on a kernel without the patch, so a saved choice never fails the boot apply.
+        z.writeback?.let {
+            sb.append("if [ -f \$P/writeback ]; then\n")
+            put("writeback", if (it) "Y" else "N")
+            sb.append("fi\n")
+        }
         put("enabled", if (z.enabled) "Y" else "N")
         sb.append("[ \$f -eq 0 ] || exit $ZSWAP_FAIL_EXIT\n")
         return sb.toString()

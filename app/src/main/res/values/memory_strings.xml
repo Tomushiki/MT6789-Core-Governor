@@ -175,4 +175,6 @@
     <string name="mem_lmk_note_applied">Low-memory killer values applied.</string>
     <string name="mem_lmk_note_failed">Could not set the low-memory killer values. Root is needed for this.</string>
     <string name="mem_lmk_note_restored">The phone\'s own low-memory killer values are back.</string>
+    <string name="mem_zx_wb_sw">Write back to swap when the pool is full</string>
+    <string name="mem_zx_wb_exp">Off: a full pool turns new pages away, so they go straight to swap. Pooled pages stay in RAM.</string>
 </resources>

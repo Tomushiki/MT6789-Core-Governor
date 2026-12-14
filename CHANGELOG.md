@@ -6,6 +6,15 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.7.2] - 2026-12-14
+
+### Added
+- **Zswap writeback switch** (only on kernels with the writeback patch), saved and re-applied at boot.
+
+### Changed
+- **Zswap statistics** come from the kernel's `stat_*` parameters when present; debugfs is mounted only when they are missing.
+- Version 5.7.2 (versionCode 145).
+
 ## [5.7.1] - 2026-12-13
 
 ### Changed

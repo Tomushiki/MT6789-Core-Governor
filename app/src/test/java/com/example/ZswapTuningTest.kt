@@ -178,6 +178,20 @@ class ZswapTuningTest {
         assertEquals("z3fold", withZ3.zpool)
     }
 
+    @Test fun sysfsStatsAndWritebackAreRead() {
+        val z = MemoryTuning.parseZswap("##ZSWAP\nenabled=Y\nwriteback=N\nstat_pool_bytes=4096\nstat_stored_pages=3\n##ZSWAPSTAT")
+        assertEquals(false, z.writeback)
+        assertTrue(z.statsAvailable)
+        assertEquals(4096L, z.poolBytes)
+        assertEquals(3L, z.storedPages)
+    }
+
+    @Test fun writebackIsWrittenOnlyWhenChosen() {
+        assertFalse(MemoryTuning.zswapScript(ZswapSetup())!!.contains("writeback"))
+        val sc = MemoryTuning.zswapScript(ZswapSetup(writeback = false))!!
+        assertTrue(sc.contains("echo N > \$P/writeback"))
+    }
+
     @Test fun presetFallsBackToCurrentValues() {
         val info = ZswapInfo(present = true, compressor = "weird", zpool = "odd")
         val s = MemoryTuning.zswapPreset(ZswapPreset.FAST, info)

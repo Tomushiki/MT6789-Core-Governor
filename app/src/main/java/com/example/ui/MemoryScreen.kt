@@ -354,6 +354,7 @@ private fun ZswapCard(
     var accPct by remember(z.acceptThresholdPercent) { mutableFloatStateOf(z.acceptThresholdPercent.toFloat().coerceIn(50f, 100f)) }
     var same by remember(z.sameFilled) { mutableStateOf(z.sameFilled ?: true) }
     var nonSame by remember(z.nonSameFilled) { mutableStateOf(z.nonSameFilled ?: true) }
+    var writeback by remember(z.writeback) { mutableStateOf(z.writeback ?: true) }
     EcuCard {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_zswap), style = MaterialTheme.typography.titleMedium)
@@ -490,6 +491,13 @@ private fun ZswapCard(
                         Switch(checked = nonSame, onCheckedChange = { nonSame = it }, enabled = !busy, modifier = Modifier.testTag("mem_zswap_nonsame"))
                     }
                 }
+                if (z.writeback != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.mem_zx_wb_sw), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(checked = writeback, onCheckedChange = { writeback = it }, enabled = !busy, modifier = Modifier.testTag("mem_zswap_writeback"))
+                    }
+                    Text(stringResource(R.string.mem_zx_wb_exp), style = MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
@@ -498,7 +506,8 @@ private fun ZswapCard(
                                     enabled = enabled, compressor = comp, zpool = pool,
                                     maxPoolPercent = maxPct.roundToInt(), acceptThresholdPercent = accPct.roundToInt(),
                                     sameFilled = if (z.sameFilled != null) same else null,
-                                    nonSameFilled = if (z.nonSameFilled != null) nonSame else null
+                                    nonSameFilled = if (z.nonSameFilled != null) nonSame else null,
+                                    writeback = if (z.writeback != null) writeback else null
                                 )
                             )
                         },
