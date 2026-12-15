@@ -523,7 +523,12 @@
     <string name="tuning_poll_interval_val">%1$d ms</string>
     <string name="tuning_poll_interval_desc">How often the loop reads /proc/stat, GPU load, thermals, and updates clocks (100–250 ms recommended).</string>
     <string name="tuning_adaptive_poll">Adaptive polling</string>
-    <string name="tuning_adaptive_poll_desc">When the phone is idle and calm for a couple of seconds, the loop checks a little less often (up to about 350 ms) to save battery and CPU. It goes back to your Poll Interval the instant you touch the screen, open a game or app, load rises, or throttling starts. Turn off to always poll at the Poll Interval.</string>
+    <string name="tuning_adaptive_poll_desc">When the phone is calm for a couple of seconds, the loop checks a little less often to save battery and CPU. It starts at twice your Poll Interval, grows toward the Calm stretch limit below, and goes back to your Poll Interval the instant you touch the screen, open a game or app, load rises, or throttling starts. Turn off to always poll at the Poll Interval.</string>
+    <string name="tuning_poll_max">Calm stretch limit</string>
+    <string name="tuning_poll_max_val">%1$d ms</string>
+    <string name="tuning_poll_max_desc">The longest sleep adaptive polling may use after a long calm (200–1500 ms). It grows towards this over 3 seconds, and the stretch ends on the first touch, app change or real CPU load spike. Higher saves more battery while idle; lower reacts sooner.</string>
+    <string name="tuning_ui_feed">Screen update rate</string>
+    <string name="tuning_ui_feed_desc">How often the screens take a new sample (100–2000 ms; 500 is about twice a second). The governor, overlay and recording keep their own speed; a lower rate only makes the app redraw less, which saves CPU while it is open.</string>
     <string name="tuning_safety_floor">Safety Floor Cap</string>
     <string name="tuning_safety_floor_desc">Hard minimum ceiling percentage so thermal or power throttling can never stall the phone.</string>
     <string name="tuning_cpu_headroom">CPU Load Headroom (%1$s)</string>
@@ -836,6 +841,12 @@
     <string name="log_filter_errors">Warn/Err</string>
     <string name="log_clear_cd">Clear logs</string>
     <string name="log_empty">No log entries yet.</string>
+    <string name="log_profiler_title">App cost (self-profiler)</string>
+    <string name="log_profiler_waiting">Waiting for the first control tick…</string>
+    <string name="log_profiler_cpu">App CPU: %1$s%% of one core (%2$s%% of the device)</string>
+    <string name="log_profiler_tick">Tick: avg %1$s ms · last %2$s ms · peak %3$s ms · %4$s Hz</string>
+    <string name="log_profiler_reads">Reads: helper %1$d (%2$s ms avg) · shell %3$d (%4$s ms avg) · failures %5$d · bg scans skipped %6$d</string>
+    <string name="log_profiler_phases">Phases, µs (avg / last)</string>
 
     <!-- Additional Helper Strings -->
     <string name="energy_est_vs_meas_val">%1$s W  vs  %2$s</string>

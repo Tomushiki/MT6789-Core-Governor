@@ -49,6 +49,7 @@ import com.example.model.PowerUnitScale
 import com.example.model.PresetItem
 import com.example.model.TelemetrySample
 import com.example.model.TelemetryState
+import com.example.model.TickProfilerSnapshot
 import com.example.root.ControlLoopWriter
 import com.example.root.FastWriter
 import com.example.root.RootShell
@@ -73,6 +74,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -96,6 +98,25 @@ private const val LIVE_SAMPLER_PERIOD_MS = 120L
 
 /** v3.8.2: while the overlay's own reader has published this recently, the control tick leaves liveWatts alone. */
 private const val LIVE_SAMPLER_FRESH_MS = 600L
+
+/**
+ * v6.0.0: the governor / min / max limits stay the same for long stretches, so they are read at most every
+ * [STATIC_READ_PERIOD_MS], and only re-read early (after a write) once [STATIC_READ_MIN_GAP_MS] has passed.
+ */
+private const val STATIC_READ_PERIOD_MS = 1_500L
+private const val STATIC_READ_MIN_GAP_MS = 500L
+
+/**
+ * v6.0.0: the background process scan (every process in the background cpusets, through root) only runs while
+ * total CPU load is at least this. Below it there is no contention to find, so the scan is skipped.
+ */
+private const val BG_SCAN_MIN_CPU_PCT = 30f
+
+/** v6.0.0: after this many untrusted helper read replies, reads fall back to the shared shell for the session. */
+private const val MAX_HELPER_READ_FAILURES = 3
+
+/** v6.0.0: the stretched sleep probes /proc/stat directly at most this often to end the stretch on a spike. */
+private const val STRETCH_PROBE_MIN_GAP_MS = 120L
 
 /**
  * Single authoritative governor controller for CoreGovernor v2.
@@ -182,6 +203,43 @@ class GovernorEngine(context: Context) {
             onLog = { isErr, tag, msg -> log(if (isErr) LogLevel.ERROR else LogLevel.INFO, tag, msg) }
         )
     }
+
+    /**
+     * v6.0.0 Dedicated root helper for the control loop's reads. It reads all of one tick's files and answers in one
+     * compact line, with no shell command, no forked `cat` and no delimiter echoes; that is the single largest
+     * saving of a tick. It is a separate helper process from the writers, so its calls never wait behind a write,
+     * and every failure falls back to [RootShell.readFilesBatch] for that tick.
+     */
+    private val fastReader: FastWriter by lazy {
+        FastWriter(
+            apkPath = appContext.applicationInfo.sourceDir,
+            label = "Fast reader",
+            niceName = "cg-fastread"
+        ) { msg -> log(LogLevel.INFO, "FastRead", msg) }
+    }
+
+    /** v6.0.0 Self-profiler: the app's own CPU share and the real cost of each tick phase (shown in the Log tab). */
+    private val profiler = GovernorProfiler()
+    private val _profilerStatus = MutableStateFlow(TickProfilerSnapshot())
+    val profilerStatus: StateFlow<TickProfilerSnapshot> = _profilerStatus.asStateFlow()
+    private var profilerJob: Job? = null
+
+    /** v6.0.0: helper replies that did not match the request; after a few, reads stay on the shell for the session. */
+    private var helperReadFailures = 0
+    private var helperReadGivenUp = false
+    private var helperReadAnnounced = false
+
+    /** v6.0.0: last real values of the seldom-changing control files (governor / min / max), with their read time. */
+    private val staticFiles = HashMap<String, String>()
+    private var lastStaticReadAtMs = 0L
+    @Volatile private var staticReadDirty = true
+
+    /** v6.0.0: true while the background process scan is paused for lack of CPU load (logged on change only). */
+    private var bgScanPaused = false
+    private var lastBgSkipCountedMs = 0L
+
+    /** v6.0.0: the CPU ids of the running tick, reused by the stretched-sleep spike probe (no per-slice allocation). */
+    private var tickCpuIds: List<Int> = emptyList()
     private val discovery = HardwareDiscovery(rootShell)
     private val foregroundDetector = ForegroundDetector(appContext, rootShell)
 
@@ -583,6 +641,8 @@ class GovernorEngine(context: Context) {
         val gpu: String?,
         val slowBatt: Boolean,
         val ddr: Boolean,
+        /** v6.0.0: whether this list also contains the seldom-read governor/min/max files. */
+        val staticIncluded: Boolean,
         val paths: List<String>
     )
 
@@ -1205,6 +1265,8 @@ class GovernorEngine(context: Context) {
             screenOff.begin(isScreenInteractive)
             // v4.3: root helper that keeps the frequency/GPU files open for the fast switcher (falls back to the shell).
             fastShell.enableFastWriter(appContext.applicationInfo.sourceDir)
+            // v6.0.0: root helper that reads a whole tick's files in one compact reply (falls back to the shell).
+            fastReader.startAsync()
             // v4.3.1: isolated control-loop CPU and GPU helpers + bounded coalescing async writers.
             controlCpuWriter.start()
             controlGpuWriter.start()
@@ -1257,6 +1319,7 @@ class GovernorEngine(context: Context) {
             startFpsSampler()
             startLiveWattsSampler()
             startControlWatchdog()
+            startProfiler()
             startBatteryRefresher()
             sensorPinner.setScreenInteractive(isScreenInteractive)
             sensorPinner.setServiceRunning(true)
@@ -1264,6 +1327,7 @@ class GovernorEngine(context: Context) {
             try {
                 while (isActive) {
                     val cycleStart = System.currentTimeMillis()
+                    val cycleStartNs = System.nanoTime()
                     val waitSignal: CompletableDeferred<Unit>? = sleepMutex.withLock {
                         if (isSleepSaving) {
                             CompletableDeferred<Unit>().also { wakeSignal = it }
@@ -1273,7 +1337,9 @@ class GovernorEngine(context: Context) {
                             try {
                                 runControlTick(_hardwareSpec.value, cycleStart)
                             } finally {
+                                val tickUs = (System.nanoTime() - cycleStartNs) / 1_000L
                                 setTickPhase(TickPhase.IDLE)
+                                profiler.onTick(tickUs, cycleStart)
                                 tickStartedMs = 0L
                             }
                             null
@@ -1301,6 +1367,7 @@ class GovernorEngine(context: Context) {
                 fastJob = null
                 controlCpuWriter.stop()
                 controlGpuWriter.stop()
+                fastReader.stop()
                 stopFpsSampler()
                 stopLiveWattsSampler()
                 stopControlWatchdog()
@@ -1324,18 +1391,57 @@ class GovernorEngine(context: Context) {
     @Volatile private var tickPhase = "idle"
     @Volatile private var tickPhaseSinceMs = 0L
 
+    /** v6.0.0: the same instant in nanoseconds, for the profiler's microsecond phase costs (control loop only). */
+    private var tickPhaseSinceNs = 0L
+
     @Volatile private var lastSlowStepLogMs = 0L
 
     private fun setTickPhase(phase: String) {
         val now = System.currentTimeMillis()
+        val nowNs = System.nanoTime()
         val prev = tickPhase
         val tookMs = now - tickPhaseSinceMs
+        // v6.0.0: every phase change is measured for the self-profiler (finished steps only; the idle gap is not one).
+        if (tickPhaseSinceNs > 0L && prev != TickPhase.IDLE && prev != phase) {
+            profiler.onPhase(prev, (nowNs - tickPhaseSinceNs) / 1_000L)
+        }
         if (TickPhase.isSlowStep(prev, tookMs) && now - lastSlowStepLogMs >= 3_000L) {
             lastSlowStepLogMs = now
             log(LogLevel.WARN, "Tick", "Slow tick step '$prev' took ${tookMs}ms.")
         }
         tickPhase = phase
         tickPhaseSinceMs = now
+        tickPhaseSinceNs = nowNs
+    }
+
+    /**
+     * v6.0.0 Self-profiler job: once a second, sample this process' own CPU time (/proc/self/stat) and publish the
+     * profiler snapshot. The tick costs themselves are recorded by the control loop; this job only adds the app's
+     * CPU share, so it costs one small file read per second.
+     */
+    private fun startProfiler() {
+        if (profilerJob?.isActive == true) return
+        profilerJob = engineScope.launch(Dispatchers.Default) {
+            val clockTicksPerSec = try {
+                android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK)
+            } catch (_: Throwable) {
+                100L
+            }
+            while (isActive) {
+                val now = System.currentTimeMillis()
+                try {
+                    profiler.pollAppCpu(now, clockTicksPerSec)
+                    _profilerStatus.value = profiler.snapshot()
+                } catch (_: Throwable) {
+                }
+                delay(1_000L)
+            }
+        }
+    }
+
+    private fun stopProfiler() {
+        profilerJob?.cancel()
+        profilerJob = null
     }
 
     /**
@@ -1409,6 +1515,7 @@ class GovernorEngine(context: Context) {
         batteryRefresherJob = null
         gameThreadJob?.cancel()
         gameThreadJob = null
+        stopProfiler()
         tickStartedMs = 0L
     }
 
@@ -1419,11 +1526,22 @@ class GovernorEngine(context: Context) {
     /**
      * Stretched (adaptive) sleep. Sleeps in slices of the configured interval so a touch, a screen
      * change or a config change ends the stretch within one normal interval, as before.
+     *
+     * v6.0.0: the sleep can now be up to [GovernorConfig.adaptivePollMaxMs] (default 800 ms), so one more thing may end
+     * it: a real CPU spike. /proc/stat is read directly (no shell, no helper) a few times during the stretch, and the
+     * first load at or above [PollPolicy.STRETCH_WAKE_LOAD_PCT] ends it at once. The calm tracking then starts over, so
+     * the loop is back to its base interval on the very next tick.
      */
     private suspend fun sleepStretched(totalMs: Long, sliceMs: Long) {
         val touchAtStart = interaction.lastTouchMs
         val cfgAtStart = _config.value
+        val cpuIds = tickCpuIds
+        val probeBase = if (cpuIds.isNotEmpty()) readProcStatDirect() else null
+        // Each probe is compared with the previous one, so the load it reports is the last PROBE slice only; a spike
+        // is not diluted by the quiet milliseconds before it.
+        var probePrev = probeBase
         var remaining = totalMs
+        var lastProbeAt = android.os.SystemClock.elapsedRealtime()
         while (remaining > 0L) {
             val slice = minOf(remaining, sliceMs.coerceAtLeast(15L))
             delay(slice)
@@ -1436,9 +1554,36 @@ class GovernorEngine(context: Context) {
                 !cfgNow.adaptivePollingEnabled ||
                 cfgNow.modeOverride != cfgAtStart.modeOverride
             ) {
+                pollState = PollPolicy.State()
                 return
             }
+            if (probeBase != null && cpuIds.isNotEmpty()) {
+                val nowTick = android.os.SystemClock.elapsedRealtime()
+                if (nowTick - lastProbeAt >= STRETCH_PROBE_MIN_GAP_MS) {
+                    lastProbeAt = nowTick
+                    val curr = readProcStatDirect()
+                    if (curr != null) {
+                        val prevProbe = probePrev
+                        probePrev = curr
+                        if (prevProbe != null) {
+                            val load = SysfsParsers.computeTotalCpuLoadPct(cpuIds, prevProbe, curr)
+                            if (load >= PollPolicy.STRETCH_WAKE_LOAD_PCT) {
+                                pollState = PollPolicy.State()
+                                return
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    /** v6.0.0: /proc/stat read by the app itself (no shell, no root), for the stretched sleep's spike probe. */
+    private fun readProcStatDirect(): Map<Int, CpuTickSnapshot>? = try {
+        val parsed = SysfsParsers.parseProcStat(File("/proc/stat").readText())
+        if (parsed.isEmpty()) null else parsed
+    } catch (_: Throwable) {
+        null
     }
 
     /** Power button seen while the screen is off: leave sleep saving and boost clocks before the screen lights. */
@@ -1672,6 +1817,7 @@ class GovernorEngine(context: Context) {
         stopLiveWattsSampler()
         stopControlWatchdog()
         fastShell.releaseFastWriter()
+        fastReader.stop()
         controlCpuWriter.stop()
         controlGpuWriter.stop()
         sensorPinner.setServiceRunning(false)
@@ -1783,6 +1929,105 @@ class GovernorEngine(context: Context) {
         return SensorFreshness.ticksSpanned(sample.cadenceMs, tickDtMs)
     }
 
+    /** v6.0.0: the governor and the min/max limits of every policy: the files that rarely change. */
+    private fun buildStaticReadPaths(hw: HardwareSpec): List<String> {
+        val paths = ArrayList<String>(hw.cpuPolicies.size * 3)
+        for (p in hw.cpuPolicies) {
+            paths.add("${p.path}/scaling_governor")
+            paths.add("${p.path}/scaling_min_freq")
+            paths.add("${p.path}/scaling_max_freq")
+        }
+        return paths
+    }
+
+    /** v6.0.0: a helper reply is trusted only when it matches the request and its /proc/stat carries CPU lines. */
+    private fun helperReplyTrusted(paths: List<String>, values: List<String>): Boolean {
+        if (values.size != paths.size) return false
+        for (i in paths.indices) {
+            if (paths[i] != "/proc/stat") continue
+            val v = values[i]
+            if (v.isBlank() || !v.contains("cpu")) return false
+        }
+        return true
+    }
+
+    /**
+     * v6.0.0: the one-shot "does min stick under the performance governor" check needs limits read after the
+     * switch, so a static read is forced once its 140 ms wait is over.
+     */
+    private fun perfMinCheckDue(nowMs: Long): Boolean {
+        for (state in policyPinState.values) {
+            if (!state.maxOnly || state.minWorksInPerformance != null) continue
+            if (state.pendingPerfMinCheckTargetKhz == null) continue
+            if (nowMs - state.pendingPerfMinCheckAtMs >= 140L) return true
+        }
+        return false
+    }
+
+    /**
+     * v6.0.0: reads one tick's files. The root helper answers all of them in one compact line (no shell, no forked
+     * cat); when it is not ready, refuses, or sends a reply that does not match the request, this tick falls back to
+     * the shared shell exactly as before. The profiler counts both kinds, so the saving is visible in the Log tab.
+     */
+    private suspend fun readTickFiles(paths: List<String>): Map<String, String> {
+        if (paths.isEmpty()) return emptyMap()
+        if (!helperReadGivenUp) {
+            if (!fastReader.isReady) {
+                // Not started yet, starting, or waiting out a failure pause: retry here, use the shell meanwhile.
+                fastReader.startAsync()
+                if (fastReader.isDisabled) helperReadGivenUp = true
+            } else {
+                val t0 = System.nanoTime()
+                val values = fastReader.read(paths)
+                val tookUs = (System.nanoTime() - t0) / 1_000L
+                if (values != null && helperReplyTrusted(paths, values)) {
+                    profiler.onRead(viaHelper = true, tookUs = tookUs, ok = true)
+                    if (helperReadFailures > 0) helperReadFailures = 0
+                    if (!helperReadAnnounced) {
+                        helperReadAnnounced = true
+                        log(
+                            LogLevel.INFO,
+                            "FastRead",
+                            "Control reads now come from the root helper (${paths.size} files in ${tookUs / 1_000f} ms); the shell is only a fallback."
+                        )
+                    }
+                    val map = LinkedHashMap<String, String>(paths.size)
+                    for (i in paths.indices) map[paths[i]] = values[i].trim()
+                    return map
+                }
+                profiler.onRead(viaHelper = true, tookUs = tookUs, ok = false)
+                if (fastReader.isDisabled) {
+                    helperReadGivenUp = true
+                } else if (values != null) {
+                    // A reply came back but did not describe this request: do not use it.
+                    helperReadFailures++
+                    if (helperReadFailures >= MAX_HELPER_READ_FAILURES) {
+                        helperReadGivenUp = true
+                        log(
+                            LogLevel.WARN,
+                            "FastRead",
+                            "Helper replies did not match the request $helperReadFailures time(s); control reads stay on the shell for this session."
+                        )
+                    }
+                }
+            }
+        }
+        val t0 = System.nanoTime()
+        val batch = rootShell.readFilesBatch(paths)
+        profiler.onRead(viaHelper = false, tookUs = (System.nanoTime() - t0) / 1_000L, ok = batch.isNotEmpty())
+        return batch
+    }
+
+    /** v6.0.0: a successful write of a seldom-read file makes the next tick re-read it (after STATIC_READ_MIN_GAP_MS). */
+    private fun markStaticDirtyIfPolicy(path: String) {
+        if (path.endsWith("/scaling_governor") ||
+            path.endsWith("/scaling_min_freq") ||
+            path.endsWith("/scaling_max_freq")
+        ) {
+            staticReadDirty = true
+        }
+    }
+
     private suspend fun runControlTick(hw: HardwareSpec, nowMs: Long) {
         // v5.5.3: power-model predictions are memoized within one tick only (see PowerModel.predictPowerMw).
         powerModel.invalidatePredictionCache()
@@ -1807,8 +2052,19 @@ class GovernorEngine(context: Context) {
         }
         val readDdr = rawCfg.overlayEnabled && rawCfg.overlayDetailed
 
-        // v5.0.2: the path list only changes with the hardware, the picked sensors, the GED lock, the overlay
-        // detail switch and the 10-minute slow battery read, so it is built once and reused between ticks.
+        // v6.0.0: the tick's files are split by how often they can actually change. Frequencies, temperatures,
+        // battery, GPU status and /proc/stat are read every tick. The governor and the min/max limits stay the same
+        // for long stretches: they are read at most every STATIC_READ_PERIOD_MS, and only re-read shortly after one
+        // of them was written (with a STATIC_READ_MIN_GAP_MS floor, so a burst of writes - e.g. the fast switcher -
+        // cannot turn this back into a read every tick).
+        val staticDue = staticFiles.isEmpty() || lastStaticReadAtMs == 0L ||
+            perfMinCheckDue(nowMs) ||
+            (staticReadDirty && nowMs - lastStaticReadAtMs >= STATIC_READ_MIN_GAP_MS) ||
+            nowMs - lastStaticReadAtMs >= STATIC_READ_PERIOD_MS
+        val staticPaths = if (staticDue) buildStaticReadPaths(hw) else emptyList()
+
+        // v5.0.2: the dynamic path list only changes with the hardware, the picked sensors, the GED lock, the overlay
+        // detail switch, the 10-minute slow battery read and the static read schedule, so it is reused between ticks.
         val cached = readPathsCache
         val readPaths: List<String> = if (cached != null &&
             cached.hw === hw &&
@@ -1817,17 +2073,16 @@ class GovernorEngine(context: Context) {
             cached.cpu == cpuSensor?.path &&
             cached.gpu == gpuSensor?.path &&
             cached.slowBatt == readSlowBattSysfs &&
-            cached.ddr == readDdr
+            cached.ddr == readDdr &&
+            cached.staticIncluded == staticDue
         ) {
             cached.paths
         } else {
             val list = mutableListOf("/proc/stat")
             for (p in hw.cpuPolicies) {
                 list.add("${p.path}/scaling_cur_freq")
-                list.add("${p.path}/scaling_governor")
-                list.add("${p.path}/scaling_min_freq")
-                list.add("${p.path}/scaling_max_freq")
             }
+            if (staticDue) list.addAll(staticPaths)
             hw.gpu.gpufreqStatusPath?.let { list.add(it) }
             list.addAll(gedCandidatesToRead)
             tempSensor?.let { list.add(it.path) }
@@ -1846,14 +2101,23 @@ class GovernorEngine(context: Context) {
             val built = list.distinct()
             readPathsCache = ReadPathsCache(
                 hw, lockedGedLoadPath, tempSensor?.path, cpuSensor?.path, gpuSensor?.path,
-                readSlowBattSysfs, readDdr, built
+                readSlowBattSysfs, readDdr, staticDue, built
             )
             built
         }
 
         setTickPhase(TickPhase.ROOT_READ)
-        val batch = rootShell.readFilesBatch(readPaths)
+        // v6.0.0: one compact reply from the root helper when it is available, otherwise the shared shell as before.
+        val batch = readTickFiles(readPaths)
         if (batch.isEmpty()) return
+
+        if (staticDue) {
+            lastStaticReadAtMs = nowMs
+            staticReadDirty = false
+            for (path in staticPaths) {
+                batch[path]?.let { staticFiles[path] = it }
+            }
+        }
 
         // v5.2.7: the battery binder calls now run on their own job (startBatteryRefresher), never inside the tick.
         if (readSlowBattSysfs) {
@@ -1906,6 +2170,7 @@ class GovernorEngine(context: Context) {
             prevRawClusterLoad[p.policyId] = load
         }
         val allCpuIds = allCpuIdsFor(hw.cpuPolicies)
+        tickCpuIds = allCpuIds
         val rawTotalCpuLoad = SysfsParsers.computeTotalCpuLoadPct(allCpuIds, prevCpuTicks, currTicks)
         smoothedTotalCpuLoad = (smoothedTotalCpuLoad + (rawTotalCpuLoad - smoothedTotalCpuLoad) * 0.4f)
             .coerceIn(0f, 100f)
@@ -2621,7 +2886,40 @@ class GovernorEngine(context: Context) {
         val rawOrch = if (orchOn) {
             val procStat = batch["/proc/stat"].orEmpty()
             val bgOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
-            if (bgOn) backgroundIsolator.sample(nowMs, procStat, allCpuIds.size) else backgroundIsolator.resetSample()
+            if (bgOn) {
+                // v6.0.0: the scan walks every process of the background cpusets through root, which is expensive and
+                // pointless while the device is calm: below BG_SCAN_MIN_CPU_PCT there is no contention to find. The last
+                // measurement is kept (not reset) so the orchestrator's hold does not flap on every quiet tick.
+                if (smoothedTotalCpuLoad >= BG_SCAN_MIN_CPU_PCT) {
+                    if (bgScanPaused) {
+                        bgScanPaused = false
+                        log(
+                            LogLevel.INFO,
+                            "Orchestrator",
+                            "Background scan resumed: total CPU load ${smoothedTotalCpuLoad.roundToInt()}%."
+                        )
+                    }
+                    backgroundIsolator.sample(nowMs, procStat, allCpuIds.size)
+                } else {
+                    if (!bgScanPaused) {
+                        bgScanPaused = true
+                        log(
+                            LogLevel.INFO,
+                            "Orchestrator",
+                            "Background scan paused: total CPU load ${smoothedTotalCpuLoad.roundToInt()}% < ${
+                                BG_SCAN_MIN_CPU_PCT.roundToInt()
+                            }%, nothing to contend with."
+                        )
+                    }
+                    if (nowMs - lastBgSkipCountedMs >= 3_000L) {
+                        lastBgSkipCountedMs = nowMs
+                        profiler.onBackgroundScanSkipped()
+                    }
+                }
+            } else {
+                backgroundIsolator.resetSample()
+                bgScanPaused = false
+            }
             OrchestratorStatus.backgroundPct.value = backgroundIsolator.backgroundPct
             orchestrator.step(
                 OrchestratorInput(
@@ -2818,15 +3116,17 @@ class GovernorEngine(context: Context) {
                 stdTargetFreq
             }
 
-            val liveGov = batch["${p.path}/scaling_governor"]?.trim().orEmpty().ifBlank { "powersave" }
+            // v6.0.0: the governor and the limits are read rarely (see staticDue above); a value that was written during
+            // this tick is re-read within STATIC_READ_MIN_GAP_MS, so the checks below stay truthful without a read every tick.
+            val liveGov = staticFiles["${p.path}/scaling_governor"]?.trim().orEmpty().ifBlank { "powersave" }
             var effectiveGov = liveGov
             val prevWritten = lastWrittenCpuFreq[p.policyId]
-            val liveMin = batch["${p.path}/scaling_min_freq"]?.trim()?.toLongOrNull()
-            val liveMax = batch["${p.path}/scaling_max_freq"]?.trim()?.toLongOrNull()
+            val liveMin = staticFiles["${p.path}/scaling_min_freq"]?.trim()?.toLongOrNull()
+            val liveMax = staticFiles["${p.path}/scaling_max_freq"]?.trim()?.toLongOrNull()
             val pinState = policyPinState.getOrPut(p.policyId) { PolicyPinState() }
             var justSwitchedToPerf = false
 
-            if (pinState.maxOnly && pinState.minWorksInPerformance == null) {
+            if (pinState.maxOnly && pinState.minWorksInPerformance == null && staticDue) {
                 val checkTarget = pinState.pendingPerfMinCheckTargetKhz
                 if (checkTarget != null && nowMs - pinState.pendingPerfMinCheckAtMs >= 140L) {
                     pinState.pendingPerfMinCheckTargetKhz = null
@@ -2848,7 +3148,9 @@ class GovernorEngine(context: Context) {
                 }
             }
 
-            if (!pinState.maxOnly && !pinState.perfUnavailable && prevWritten != null) {
+            // v6.0.0: the limits below are cached; the revert detection must count real observations, so it only
+            // runs on ticks that actually re-read them (otherwise one stale value could count three times).
+            if (staticDue && !pinState.maxOnly && !pinState.perfUnavailable && prevWritten != null) {
                 if (liveMax == prevWritten && liveMin != null && liveMin != prevWritten) {
                     // v5.4.8: the kernel kept a higher min than we wrote. After a few consistent
                     // refusals this is a real floor, not a governor switch.
@@ -2935,7 +3237,9 @@ class GovernorEngine(context: Context) {
             val cpuPinKey = cpuPinQueueKey(p.path)
             val cpuWriteBusy = controlCpuWriter.isPendingOrInFlight(cpuPinKey)
             val writeMaxOnly = pinState.maxOnly && pinState.minWorksInPerformance == false
-            val drifted = !cpuWriteBusy && prevWritten != null && prevWritten == targetFreq &&
+            // v6.0.0: a drift can only be judged on a tick that actually re-read the limits; on the cached ticks the
+            // old values would trigger blind re-asserts (and reset the fail counters between real observations).
+            val drifted = staticDue && !cpuWriteBusy && prevWritten != null && prevWritten == targetFreq &&
                 if (writeMaxOnly) {
                     liveMax != null && liveMax != targetFreq
                 } else {
@@ -2962,7 +3266,7 @@ class GovernorEngine(context: Context) {
                             "policy${p.policyId}: pinned min=max stopped sticking; cleared saved performance flag and re-detecting."
                         )
                     }
-                } else if (!drifted) {
+                } else if (staticDue && !drifted) {
                     pinState.perfStickFailCount = 0
                 }
             }
@@ -2995,7 +3299,9 @@ class GovernorEngine(context: Context) {
                 // kernel overrode the fast switcher's last write (once per write, and only when our read is newer than it).
                 val fw = fastWrittenMirror[fastId]
                 val at = fastWrittenAtMs[fastId] ?: 0L
-                val mismatch = fw != null && liveMax != null && liveMax != fw && nowMs - at >= 250L
+                // v6.0.0: only a tick that re-read max_freq can call the kernel out of line; on other ticks the cached
+                // value may predate the fast switcher's last write and would look like a drift that never happened.
+                val mismatch = staticDue && fw != null && liveMax != null && liveMax != fw && nowMs - at >= 250L
                 if (mismatch && fastDriftStamp[fastId] != at) {
                     fastDriftStamp[fastId] = at
                     driftTotal[p.policyId] = (driftTotal[p.policyId] ?: 0) + 1
@@ -3071,6 +3377,8 @@ class GovernorEngine(context: Context) {
                     }
                     if (submitted != null) {
                         lastWrittenCpuFreq[policyId] = targetFreq
+                        // v6.0.0: the files just written will change; re-read them on the next due static read.
+                        staticReadDirty = true
                         if (maxOnlyCheck) {
                             pinState.pendingPerfMinCheckTargetKhz = targetFreq
                             pinState.pendingPerfMinCheckAtMs = nowMs
@@ -3581,7 +3889,9 @@ class GovernorEngine(context: Context) {
                 screenInteractive = isScreenInteractive,
                 foregroundChanged = fgPkg.isNotBlank() && prevFg.isNotBlank() && fgPkg != prevFg,
                 // v3.8.1: a visible overlay wants live watts, so the loop is never stretched while it is on.
-                overlayLive = cfg.overlayEnabled
+                overlayLive = cfg.overlayEnabled,
+                // v6.0.0: the calm sleep may grow up to this (user setting: 200-1500 ms).
+                maxStretchMs = cfg.adaptivePollMaxMs
             )
         )
         pollState = pollDecision.state
@@ -3593,7 +3903,7 @@ class GovernorEngine(context: Context) {
                 LogLevel.INFO,
                 "Poll",
                 if (pollDecision.stretched) {
-                    "Adaptive polling: calm, polling every ${pollDecision.intervalMs}ms (min ${pollBase}ms)."
+                    "Adaptive polling: calm, polling every ${pollDecision.intervalMs}ms (min ${pollBase}ms, calm limit ${cfg.adaptivePollMaxMs}ms)."
                 } else {
                     "Adaptive polling: activity, polling every ${pollBase}ms."
                 }
@@ -4147,6 +4457,7 @@ class GovernorEngine(context: Context) {
         val codes = if (!controlCpuFastWriter.isDisabled) controlCpuFastWriter.write(listOf(path to value)) else null
         if (codes != null && codes.isNotEmpty() && codes[0] == 0) {
             recordWriteLatency(path, (System.nanoTime() - t0) / 1_000_000f, WriteLane.CONTROL_CPU)
+            markStaticDirtyIfPolicy(path)
             return true
         }
         val res = rootShell.writeSysfs(path, value)
@@ -4156,6 +4467,7 @@ class GovernorEngine(context: Context) {
             log(LogLevel.ERROR, "SysfsWrite", "Write failed [$path <- $value]: ${res.error ?: res.stdout}")
             return false
         }
+        markStaticDirtyIfPolicy(path)
         return true
     }
 
@@ -4218,7 +4530,10 @@ class GovernorEngine(context: Context) {
                 failedWriteCooldownUntil[w.first] = now + if (w.first.contains("/cpufreq/")) 750L else 6_000L
                 log(LogLevel.ERROR, "SysfsWrite", "Write failed [${w.first} <- ${w.second}]: ${res.error ?: res.stdout}")
                 false
-            } else true
+            } else {
+                markStaticDirtyIfPolicy(w.first)
+                true
+            }
         }
     }
 
@@ -4234,6 +4549,7 @@ class GovernorEngine(context: Context) {
             log(LogLevel.ERROR, "SysfsWrite", "Write failed [$path <- $value]: ${res.error ?: res.stdout}")
             return false
         }
+        markStaticDirtyIfPolicy(path)
         return true
     }
 
@@ -4485,6 +4801,18 @@ class GovernorEngine(context: Context) {
         cachedResolvePkg = ""
         cachedEffectiveGameProfile = null
         lastAutoTunePrepPkg = ""
+        // v6.0.0: a (re)started control loop starts with fresh numbers and without stale read caches.
+        profiler.reset()
+        _profilerStatus.value = TickProfilerSnapshot()
+        staticFiles.clear()
+        lastStaticReadAtMs = 0L
+        staticReadDirty = true
+        bgScanPaused = false
+        lastBgSkipCountedMs = 0L
+        helperReadFailures = 0
+        helperReadGivenUp = false
+        helperReadAnnounced = false
+        readPathsCache = null
     }
 
     private fun installCrashRestoreHook() {

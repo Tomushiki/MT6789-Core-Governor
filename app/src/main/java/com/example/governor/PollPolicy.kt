@@ -21,10 +21,21 @@ package com.example.governor
  * The configured poll interval is always the minimum. The control loop only sleeps longer
  * when the device has been calm for a couple of seconds, and snaps back to the configured
  * interval the moment anything stops being calm.
+ *
+ * v6.0.0: the calm sleep now ramps up to an adjustable limit (default 800 ms, up to 1500 ms) instead of a
+ * fixed 350 ms. It starts at twice the base interval after the calm hold and reaches the limit after a few more
+ * seconds of calm, so a short quiet gap stays responsive while a long one really lets the CPU rest.
  */
 object PollPolicy {
-    /** Longest sleep used while calm. A configured interval above this is never shortened. */
-    const val MAX_STRETCH_MS = 350L
+    /** Default longest sleep used while calm. A configured interval above this is never shortened. */
+    const val MAX_STRETCH_MS = 800L
+
+    /** v6.0.0: how far the stretch limit may be set from the settings screen. */
+    const val MIN_STRETCH_MS = 200L
+    const val MAX_STRETCH_LIMIT_MS = 1_500L
+
+    /** v6.0.0: how long after the calm hold the sleep grows from 2x base to the limit. */
+    const val STRETCH_RAMP_MS = 3_000L
 
     /** Total CPU load (smoothed) at or below this counts as low. */
     const val CALM_CPU_LOAD_PCT = 20f
@@ -40,6 +51,9 @@ object PollPolicy {
 
     /** No touch for this long before the device can count as calm. */
     const val TOUCH_QUIET_MS = 1_500L
+
+    /** v6.0.0: total CPU load inside one stretched sleep slice that ends the stretch immediately. */
+    const val STRETCH_WAKE_LOAD_PCT = 40f
 
     /** Marker for "not currently calm". */
     private const val NOT_CALM = -1L
@@ -63,7 +77,9 @@ object PollPolicy {
         val screenInteractive: Boolean,
         val foregroundChanged: Boolean,
         /** v3.8.1: the overlay is showing, so live watts need the loop at its base rate (never stretched). */
-        val overlayLive: Boolean = false
+        val overlayLive: Boolean = false,
+        /** v6.0.0: the longest sleep allowed while calm (user setting, clamped by the settings screen). */
+        val maxStretchMs: Long = MAX_STRETCH_MS
     )
 
     /** Result for one tick: the sleep to use and the state to carry forward. */
@@ -86,18 +102,25 @@ object PollPolicy {
     }
 
     /**
-     * Decide the next sleep. The result is never below [Inputs.baseIntervalMs] and never above
-     * the larger of [Inputs.baseIntervalMs] and [MAX_STRETCH_MS].
+     * Decide the next sleep. The result is never below [Inputs.baseIntervalMs] and never above the larger of
+     * [Inputs.baseIntervalMs] and [Inputs.maxStretchMs].
      */
     fun decide(prev: State, i: Inputs): Decision {
         val base = i.baseIntervalMs
+        val limit = i.maxStretchMs.coerceIn(MIN_STRETCH_MS, MAX_STRETCH_LIMIT_MS)
         if (!isCalmNow(i)) {
             return Decision(base, false, State(NOT_CALM))
         }
         val since = if (prev.calmSinceMs == NOT_CALM || prev.calmSinceMs > i.nowMs) i.nowMs else prev.calmSinceMs
         val state = State(since)
-        val stretched = i.nowMs - since >= CALM_HOLD_MS && MAX_STRETCH_MS > base
-        val interval = if (stretched) MAX_STRETCH_MS else base
-        return Decision(interval, stretched, state)
+        val calmMs = i.nowMs - since
+        if (calmMs < CALM_HOLD_MS || limit <= base) {
+            return Decision(base, false, state)
+        }
+        // Start at twice the base interval, then grow towards the limit as the calm lasts.
+        val start = minOf(limit, base * 2L)
+        val ramp = ((calmMs - CALM_HOLD_MS).toFloat() / STRETCH_RAMP_MS).coerceIn(0f, 1f)
+        val interval = start + ((limit - start) * ramp).toLong()
+        return Decision(interval.coerceIn(base, limit), true, state)
     }
 }

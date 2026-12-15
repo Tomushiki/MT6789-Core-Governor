@@ -76,7 +76,7 @@ class FastWriter(
         if (apkPath.isBlank()) {
             if (state != State.DISABLED) {
                 state = State.DISABLED
-                onLog("$label off for this session (missing APK path); frequency writes use the normal shell")
+                onLog("$label off for this session (missing APK path); using the normal shell")
             }
             return
         }
@@ -126,7 +126,7 @@ class FastWriter(
                     if (ready) {
                         failures = 0
                         state = State.READY
-                        onLog("$label ready in ${android.os.SystemClock.elapsedRealtime() - t0} ms (frequency files held open as root)")
+                        onLog("$label ready in ${android.os.SystemClock.elapsedRealtime() - t0} ms (root helper running)")
                     } else {
                         fail("helper did not start")
                     }
@@ -185,6 +185,53 @@ class FastWriter(
         }
     }
 
+    /**
+     * v6.0.0 Reads [paths] through the same root helper, all of them in one compact reply line.
+     *
+     * Returns one value per path ("" when the helper could not read that node), or null when the helper cannot be
+     * used right now or its reply cannot be trusted. The caller then uses its normal shell read for this tick, so a
+     * helper problem never stops the control loop. Any reply that does not match the request exactly (count, code)
+     * is treated as a failure, and repeated failures switch the helper off for the session via [fail].
+     */
+    suspend fun read(paths: List<String>): List<String>? {
+        if (paths.isEmpty()) return emptyList()
+        if (closed || !FastWriteProtocol.canRead(paths)) return null
+        if (state != State.READY) {
+            startAsync()
+            return null
+        }
+        return mutex.withLock {
+            if (closed || state != State.READY) return@withLock null
+            withContext(dispatcher) { exchangeRead(paths) }
+        }
+    }
+
+    private fun exchangeRead(paths: List<String>): List<String>? {
+        val w = writer ?: return null
+        val r = reader ?: return null
+        val p = process ?: return null
+        val wd = watchdog(READ_TIMEOUT_MS, p)
+        return try {
+            w.write(FastWriteProtocol.encodeReadRequest(paths))
+            w.flush()
+            // One request, exactly one reply line. Anything else (or a reply with the wrong count) means the pipe
+            // is out of step, so fail fast and let the caller use the shell; the watchdog covers a silent helper.
+            val line = r.readLine() ?: throw java.io.EOFException("helper closed")
+            val reply = FastWriteProtocol.parseReadReply(line)
+                ?: throw IllegalStateException("unexpected helper line")
+            if (reply.code != 0) throw IllegalStateException("read refused (code ${reply.code})")
+            if (reply.values.size != paths.size) {
+                throw IllegalStateException("read reply has ${reply.values.size}/${paths.size} values")
+            }
+            reply.values
+        } catch (t: Throwable) {
+            fail("helper read failed: ${t.message}")
+            null
+        } finally {
+            wd.cancel()
+        }
+    }
+
     /** Kills the helper if a call takes longer than [ms]; that unblocks the pending read with an I/O error. */
     private fun watchdog(ms: Long, target: Process) = scope.launch {
         delay(ms)
@@ -196,7 +243,7 @@ class FastWriter(
         teardown()
         if (failures >= MAX_FAILURES) {
             state = State.DISABLED
-            onLog("$label off for this session ($reason); frequency writes use the normal shell")
+            onLog("$label off for this session ($reason); falling back to the normal shell")
         } else {
             retryAtMs = android.os.SystemClock.elapsedRealtime() + RETRY_PAUSE_MS * failures
             state = State.FAILED
@@ -248,6 +295,7 @@ class FastWriter(
     private companion object {
         const val START_TIMEOUT_MS = 6_000L
         const val CALL_TIMEOUT_MS = 2_000L
+        const val READ_TIMEOUT_MS = 1_500L
         const val RETRY_PAUSE_MS = 30_000L
         const val MAX_FAILURES = 3
     }

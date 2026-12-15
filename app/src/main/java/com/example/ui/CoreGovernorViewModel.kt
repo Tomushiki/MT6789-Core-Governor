@@ -84,7 +84,9 @@ import com.example.model.PerGameProfile
 import com.example.model.PowerPolarity
 import com.example.model.PowerUnitScale
 import com.example.model.PresetItem
+import com.example.model.TelemetryState
 import com.example.model.ThreadAffinityMapping
+import com.example.model.TickProfilerSnapshot
 import com.example.model.ThrottleCurveShape
 import com.example.model.withOverlayPosPm
 import com.example.model.withBoostStrengthFor
@@ -98,9 +100,11 @@ import com.example.model.withOverlayPositionsReset
 import com.example.model.withOverlayScalePct
 import com.example.service.GovernorService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -114,6 +118,19 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     val config = engine.config
     val presets = engine.presets
     val telemetry = engine.telemetry
+
+    /**
+     * v6.0.0: the screen feed. The engine still publishes every tick into [telemetry] (the service, overlay and
+     * recording use it), but the screens read this flow: it takes the newest sample at most every
+     * [GovernorConfig.uiFeedIntervalMs] (default 500 ms, about 2 Hz), so a 50 ms control loop does not redraw the
+     * whole UI twenty times a second. The interval comes from the settings screen and applies immediately.
+     */
+    private val uiFeedSamples = Channel<TelemetryState>(Channel.CONFLATED)
+    private val _uiTelemetry = MutableStateFlow(telemetry.value)
+    val uiTelemetry: StateFlow<TelemetryState> = _uiTelemetry.asStateFlow()
+
+    /** v6.0.0: what the app itself costs (CPU share, tick and phase times), shown in the Log tab. */
+    val profiler: StateFlow<TickProfilerSnapshot> = engine.profilerStatus
 
     // Low-rate views of telemetry so the top bar and similar do not recompose on every tick.
     val activeMode: StateFlow<GovernorMode> = telemetry
@@ -193,6 +210,16 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     init {
         viewModelScope.launch {
             engine.discoverHardware(forceRefresh = false)
+        }
+        // v6.0.0: conflate the engine's per-tick telemetry into a low-rate screen feed.
+        viewModelScope.launch {
+            telemetry.collect { sample -> uiFeedSamples.trySend(sample) }
+        }
+        viewModelScope.launch {
+            for (sample in uiFeedSamples) {
+                _uiTelemetry.value = sample
+                delay(config.value.uiFeedIntervalMs.coerceIn(100, 2000).toLong())
+            }
         }
         loadInstalledApps()
         if (UpdateChecker.autoCheckDue(application)) checkForUpdate()
@@ -288,6 +315,23 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     fun updateAdaptivePolling(enabled: Boolean) {
         engine.updateConfig { it.copy(adaptivePollingEnabled = enabled) }
+    }
+
+    /** v6.0.0: how long the calm stretch may sleep (200-1500 ms). */
+    fun updateAdaptivePollMax(ms: Long) {
+        engine.updateConfig {
+            it.copy(
+                adaptivePollMaxMs = ms.coerceIn(
+                    com.example.governor.PollPolicy.MIN_STRETCH_MS,
+                    com.example.governor.PollPolicy.MAX_STRETCH_LIMIT_MS
+                )
+            )
+        }
+    }
+
+    /** v6.0.0: how often the screens take a telemetry sample (100-2000 ms, default 500 = about 2 Hz). */
+    fun updateUiFeedInterval(ms: Int) {
+        engine.updateConfig { it.copy(uiFeedIntervalMs = ms.coerceIn(100, 2000)) }
     }
 
     fun updateSafetyFloor(pct: Float) {

@@ -36,6 +36,22 @@ object TickPhase {
     const val TELEMETRY = "telemetry"
     const val THREAD_CTL = "thread controller"
 
+    /** v6.0.0: every measured step in execution order (the profiler keeps one average per entry). */
+    val ORDER = listOf(
+        START,
+        ROOT_READ,
+        FOREGROUND,
+        COMPUTE,
+        POWER,
+        SMOOTH_GATE,
+        SMART_PROFILE,
+        CPU_WRITE,
+        GPU_WRITE,
+        RAM_PIN,
+        TELEMETRY,
+        THREAD_CTL
+    )
+
     /** Steps that wait on a root command or a root write, so killing the su sessions can free them. */
     private val rootSteps = setOf(ROOT_READ, FOREGROUND, CPU_WRITE, GPU_WRITE, RAM_PIN)
 

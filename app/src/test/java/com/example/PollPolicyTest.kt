@@ -75,9 +75,42 @@ class PollPolicyTest {
 
     @Test
     fun stretchesAfterCalmHold() {
-        val d = runCalm(10_000L, 10_000L + PollPolicy.CALM_HOLD_MS + 300L)
+        // v6.0.0: after the calm hold the stretch starts at twice the base interval, then grows over the ramp.
+        val first = PollPolicy.decide(PollPolicy.State(), inputs(10_000L))
+        val atHold = PollPolicy.decide(first.state, inputs(10_000L + PollPolicy.CALM_HOLD_MS))
+        assertTrue(atHold.stretched)
+        assertEquals(300L, atHold.intervalMs)
+        val middle = PollPolicy.decide(
+            first.state,
+            inputs(10_000L + PollPolicy.CALM_HOLD_MS + PollPolicy.STRETCH_RAMP_MS / 2)
+        )
+        assertTrue("middle ${middle.intervalMs} must be between the start and the limit", middle.intervalMs in 301L..799L)
+        val atEnd = PollPolicy.decide(
+            first.state,
+            inputs(10_000L + PollPolicy.CALM_HOLD_MS + PollPolicy.STRETCH_RAMP_MS)
+        )
+        assertEquals(PollPolicy.MAX_STRETCH_MS, atEnd.intervalMs)
+    }
+
+    @Test
+    fun configuredStretchLimitIsUsed() {
+        val first = PollPolicy.decide(PollPolicy.State(), inputs(0L).copy(maxStretchMs = 1_200L))
+        val d = PollPolicy.decide(
+            first.state,
+            inputs(PollPolicy.CALM_HOLD_MS + PollPolicy.STRETCH_RAMP_MS).copy(maxStretchMs = 1_200L)
+        )
         assertTrue(d.stretched)
-        assertEquals(PollPolicy.MAX_STRETCH_MS, d.intervalMs)
+        assertEquals(1_200L, d.intervalMs)
+    }
+
+    @Test
+    fun outOfRangeStretchLimitIsClamped() {
+        val lowFirst = PollPolicy.decide(PollPolicy.State(), inputs(0L).copy(maxStretchMs = 1L))
+        val low = PollPolicy.decide(lowFirst.state, inputs(10_000L).copy(maxStretchMs = 1L))
+        assertEquals(PollPolicy.MIN_STRETCH_MS, low.intervalMs)
+        val highFirst = PollPolicy.decide(PollPolicy.State(), inputs(0L).copy(maxStretchMs = 99_000L))
+        val high = PollPolicy.decide(highFirst.state, inputs(10_000L).copy(maxStretchMs = 99_000L))
+        assertEquals(PollPolicy.MAX_STRETCH_LIMIT_MS, high.intervalMs)
     }
 
     @Test
@@ -152,15 +185,16 @@ class PollPolicyTest {
 
     @Test
     fun neverBelowBaseOrAboveMaxForLargeBase() {
-        // A configured interval above the stretch limit is never shortened.
+        // A configured interval at or above the stretch limit is never shortened.
+        val base = PollPolicy.MAX_STRETCH_MS + 100L
         var state = PollPolicy.State()
-        var d = PollPolicy.decide(state, inputs(0L, base = 400L))
+        var d = PollPolicy.decide(state, inputs(0L, base = base))
         for (i in 1..40) {
             state = d.state
-            d = PollPolicy.decide(state, inputs(i * 400L, base = 400L))
-            assertTrue(d.intervalMs >= 400L)
+            d = PollPolicy.decide(state, inputs(i * base, base = base))
+            assertTrue(d.intervalMs >= base)
         }
-        assertEquals(400L, d.intervalMs)
+        assertEquals(base, d.intervalMs)
         assertFalse(d.stretched)
     }
 

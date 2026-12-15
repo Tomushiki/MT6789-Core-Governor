@@ -24,6 +24,11 @@ import java.nio.channels.FileChannel
  * v4.3 Wire format between the app and the root helper (one request line in, one reply line out).
  * Request: `W<TAB>path<TAB>value`. Reply: `CGW:<code>` (0 = written). The helper also prints `CGW:READY` once.
  * Any other line (su banners, app_process warnings) is ignored by the reader.
+ *
+ * v6.0.0: the same helper also reads. Request: `R<TAB>count<TAB>path<TAB>path...`.
+ * Reply: `CGR:<code><TAB>value<TAB>value...` on one line, so a whole control tick's files cost one pipe round trip
+ * instead of a shell command with delimiters. Inside a value a line break becomes [READ_NEWLINE] and a tab becomes
+ * [READ_TAB], which keeps the reply on one line without any escaping overhead worth mentioning.
  */
 /** Transport contract implemented by [FastWriter] so control-loop channels can isolate and test transports cleanly. */
 interface FastWriteTransport {
@@ -38,7 +43,84 @@ object FastWriteProtocol {
     const val PREFIX = "CGW:"
     const val READY = "CGW:READY"
 
+    /** v6.0.0 read replies start with this, then the code, then tab-separated values. */
+    const val READ_PREFIX = "CGR:"
+    const val READ_NEWLINE = '\u0001'
+    const val READ_TAB = '\u0002'
+
+    /** A request line longer than this is not worth sending (paths are short; this is only a sanity limit). */
+    const val MAX_READ_PATHS = 64
+
     fun encodeRequest(path: String, value: String): String = "W\t$path\t$value\n"
+
+    fun encodeReadRequest(paths: List<String>): String {
+        val sb = StringBuilder(32 + paths.size * 48)
+        sb.append("R\t").append(paths.size)
+        for (p in paths) sb.append('\t').append(p)
+        sb.append('\n')
+        return sb.toString()
+    }
+
+    /** One reply line for [values]. Never contains a raw line break. */
+    fun encodeReadReply(code: Int, values: List<String>): String {
+        val sb = StringBuilder(32 + values.size * 64)
+        sb.append(READ_PREFIX).append(code)
+        for (v in values) sb.append('\t').append(encodeValue(v))
+        return sb.toString()
+    }
+
+    /**
+     * Parsed reply, or null when [line] is not a read reply (noise, READY, a write code).
+     * The values list can be shorter than requested when the helper refused the whole request (code != 0).
+     */
+    class ReadReply(val code: Int, val values: List<String>)
+
+    fun parseReadReply(line: String): ReadReply? {
+        val t = line.trim('\r', '\n')
+        if (!t.startsWith(READ_PREFIX)) return null
+        val firstTab = t.indexOf('\t')
+        val codeText = if (firstTab < 0) t.substring(READ_PREFIX.length) else t.substring(READ_PREFIX.length, firstTab)
+        val code = codeText.toIntOrNull() ?: return null
+        val values = ArrayList<String>(4)
+        if (firstTab >= 0) {
+            // Walk the tabs by hand: a value may be empty, including the last one, and it must still be counted.
+            var pos = firstTab + 1
+            while (true) {
+                val next = t.indexOf('\t', pos)
+                values.add(decodeValue(if (next < 0) t.substring(pos) else t.substring(pos, next)))
+                if (next < 0) break
+                pos = next + 1
+            }
+        }
+        return ReadReply(code, values)
+    }
+
+    private fun encodeValue(raw: String): String {
+        if (raw.indexOf('\n') < 0 && raw.indexOf('\r') < 0 && raw.indexOf('\t') < 0) return raw
+        val sb = StringBuilder(raw.length + 8)
+        for (c in raw) {
+            when (c) {
+                '\n' -> sb.append(READ_NEWLINE)
+                '\t' -> sb.append(READ_TAB)
+                '\r' -> Unit
+                else -> sb.append(c)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun decodeValue(encoded: String): String {
+        if (encoded.indexOf(READ_NEWLINE) < 0 && encoded.indexOf(READ_TAB) < 0) return encoded
+        val sb = StringBuilder(encoded.length)
+        for (c in encoded) {
+            when (c) {
+                READ_NEWLINE -> sb.append('\n')
+                READ_TAB -> sb.append('\t')
+                else -> sb.append(c)
+            }
+        }
+        return sb.toString()
+    }
 
     /** Parsed reply code, or null when [line] is not a reply line (noise, READY). */
     fun parseReply(line: String): Int? {
@@ -50,6 +132,11 @@ object FastWriteProtocol {
     /** Safe to send? Tabs/newlines in a path or value would break the line format. */
     fun isEncodable(path: String, value: String): Boolean =
         path.none { it == '\t' || it == '\n' || it == '\r' } && value.none { it == '\t' || it == '\n' || it == '\r' }
+
+    /** Safe to ask for in one read request? */
+    fun canRead(paths: List<String>): Boolean =
+        paths.isNotEmpty() && paths.size <= MAX_READ_PATHS &&
+            paths.all { p -> p.isNotEmpty() && p.none { it == '\t' || it == '\n' || it == '\r' } }
 }
 
 /**
@@ -126,6 +213,40 @@ class FastWriteCore {
 }
 
 /**
+ * v6.0.0 The helper's read logic (no Android classes). Runs as root in the helper process, so it can read the
+ * kernels nodes the app itself cannot, and every file is read with a plain open/read/close: no shell, no fork,
+ * no delimiter echo. A node that cannot be read comes back as an empty string, which the app treats as "unknown".
+ *
+ * `/proc/stat` is the one special case: only the `cpu*` lines are used by the governor, so reading stops at the
+ * first other line (`intr`) exactly like the shell's built-in read mode does. That keeps the reply small.
+ */
+class FastReadCore {
+    fun read(paths: List<String>): List<String> = paths.map { readOne(it) }
+
+    fun readOne(path: String): String = try {
+        if (path == PROC_STAT_PATH) readProcStatCpuLines(path) else File(path).readText()
+    } catch (_: Throwable) {
+        ""
+    }
+
+    private fun readProcStatCpuLines(path: String): String {
+        val sb = StringBuilder(512)
+        java.io.BufferedReader(java.io.FileReader(path)).use { r ->
+            while (true) {
+                val line = r.readLine() ?: break
+                if (!line.startsWith("cpu")) break
+                sb.append(line).append('\n')
+            }
+        }
+        return sb.toString()
+    }
+
+    companion object {
+        const val PROC_STAT_PATH = "/proc/stat"
+    }
+}
+
+/**
  * v4.3 Entry point of the root helper. Started by [FastWriter] as
  * `CLASSPATH=<apk> app_process /system/bin com.example.root.FastWriterMain` inside a `su` shell, so it runs as root
  * with the app's own code. It exits when its stdin closes (app died or the governor stopped).
@@ -134,6 +255,7 @@ object FastWriterMain {
     @JvmStatic
     fun main(args: Array<String>) {
         val core = FastWriteCore()
+        val reader = FastReadCore()
         val out = System.out
         out.println(FastWriteProtocol.READY)
         out.flush()
@@ -142,6 +264,22 @@ object FastWriterMain {
             while (true) {
                 val line = input.readLine() ?: break
                 if (line == "Q") break
+                if (line.startsWith("R\t")) {
+                    val parts = line.split('\t')
+                    val count = parts.getOrNull(1)?.toIntOrNull() ?: -1
+                    val paths = if (count in 1..FastWriteProtocol.MAX_READ_PATHS && parts.size == count + 2) {
+                        parts.drop(2)
+                    } else {
+                        emptyList()
+                    }
+                    if (paths.isEmpty()) {
+                        out.println("${FastWriteProtocol.READ_PREFIX}2")
+                    } else {
+                        out.println(FastWriteProtocol.encodeReadReply(0, reader.read(paths)))
+                    }
+                    out.flush()
+                    continue
+                }
                 val parts = line.split('\t', limit = 3)
                 val code = if (parts.size == 3 && parts[0] == "W") core.write(parts[1], parts[2]) else 2
                 out.println("${FastWriteProtocol.PREFIX}$code")

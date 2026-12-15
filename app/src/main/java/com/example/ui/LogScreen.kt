@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.LogEntry
 import com.example.model.LogLevel
+import com.example.model.TickProfilerSnapshot
 import com.example.ui.components.EcuCard
 import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.MonoMetricStyle
@@ -70,6 +71,7 @@ import java.util.Locale
 fun LogScreen(
     logs: List<LogEntry>,
     onClearLogs: () -> Unit,
+    profiler: TickProfilerSnapshot,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -157,6 +159,8 @@ fun LogScreen(
                 contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                // v6.0.0: what the app itself costs, above the log so it is always in view.
+                item(key = "app_cost") { ProfilerCard(profiler) }
                 items(visibleLogs, key = { it.id }) { entry ->
                     val levelColor = when (entry.level) {
                         LogLevel.ERROR -> ext.throttle
@@ -194,11 +198,90 @@ fun LogScreen(
     }
 }
 
+/**
+ * v6.0.0 Self-profiler card: the app's own CPU share, the measured control tick, the cost of each tick phase, and
+ * where the control reads go (root helper vs the shared shell). This is the number that shows whether the v6.0.0
+ * changes actually saved anything.
+ */
+@Composable
+private fun ProfilerCard(snapshot: TickProfilerSnapshot) {
+    val ext = LocalExtendedColors.current
+    EcuCard {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = stringResource(R.string.log_profiler_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            if (snapshot.phases.isEmpty() && snapshot.tickAvgUs == 0L) {
+                Text(
+                    text = stringResource(R.string.log_profiler_waiting),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = stringResource(
+                        R.string.log_profiler_cpu,
+                        fmt1(snapshot.appCpuPct),
+                        fmt1(snapshot.appCpuTotalPct)
+                    ),
+                    style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(
+                        R.string.log_profiler_tick,
+                        fmt1(snapshot.tickAvgUs / 1000f),
+                        fmt1(snapshot.tickLastUs / 1000f),
+                        fmt1(snapshot.tickPeakUs / 1000f),
+                        fmt1(snapshot.loopHz)
+                    ),
+                    style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(
+                        R.string.log_profiler_reads,
+                        snapshot.helperReads,
+                        fmt1(snapshot.helperReadAvgUs / 1000f),
+                        snapshot.shellReads,
+                        fmt1(snapshot.shellReadAvgUs / 1000f),
+                        snapshot.helperReadFailures,
+                        snapshot.backgroundScanSkipped
+                    ),
+                    style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
+                    color = if (snapshot.helperReadFailures > 0L) ext.warning else MaterialTheme.colorScheme.onSurface
+                )
+                if (snapshot.phases.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.log_profiler_phases),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    for (phase in snapshot.phases) {
+                        Text(
+                            text = "${phase.phase}: ${phase.avgUs} / ${phase.lastUs} µs",
+                            style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun fmt1(v: Float): String = String.format(Locale.US, "%.1f", v)
+
 /** Log + OPPs fused into one tab: a two-way switch on top, only the chosen page fills the screen. */
 @Composable
 fun LogOpsScreen(
     logs: List<LogEntry>,
     onClearLogs: () -> Unit,
+    profiler: TickProfilerSnapshot,
     oppsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -222,7 +305,7 @@ fun LogOpsScreen(
             )
         }
         Box(modifier = Modifier.fillMaxSize()) {
-            if (showOpps) oppsContent() else LogScreen(logs = logs, onClearLogs = onClearLogs)
+            if (showOpps) oppsContent() else LogScreen(logs = logs, onClearLogs = onClearLogs, profiler = profiler)
         }
     }
 }

@@ -6,6 +6,23 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.0.0] - 2026-12-15
+
+### Added
+- **Self-profiler** in the Log tab. It shows what the app itself costs: its own CPU share (of one core and of the whole device, from `/proc/self/stat`), the real control tick (average, last, peak, measured tick rate) and the average and last time of every tick phase in microseconds, measured with `System.nanoTime`. It also counts where the reads went (root helper vs the shared shell, with average times, helper failures and skipped background scans), so every later change can be measured before and after.
+- **Calm stretch limit** setting (200-1500 ms, default 800 ms). Adaptive polling now sleeps twice the poll interval after the calm hold and grows towards this limit over 3 seconds, instead of stopping at about 350 ms.
+- **Screen update rate** setting (100-2000 ms, default 500 ms = about 2 Hz). The governor, overlay and recording keep their own speed; only the screens read a conflated, low-rate feed.
+
+### Changed
+- **Reads go through the root helper.** The control loop's tick files are read by the existing root helper process in one compact request: a path list goes in, every value comes back in one line (tab and newline escaped), with no shell command, no forked `cat` and no delimiter echoes. It is a separate helper from the writers, so its calls never wait behind a write. Any refusal, timeout or reply that does not match the request falls back to the shared shell for that tick, and after three untrusted replies the helper stays off for the session.
+- **Seldom-changing files are read rarely.** The governor and the min/max limits are read at most every 1.5 seconds, and only earlier (at least 0.5 seconds apart) shortly after one of them was written. Frequencies and every other live file are still read every tick.
+- **The background process scan is gated.** It only runs while total CPU load is at least 30%; below that there is no contention to find, and the last measurement is kept so the orchestrator's hold does not flap. The scan resumes with a log line as soon as load rises.
+- **A stretched sleep ends on the first spike.** While the loop sleeps longer than its poll interval it probes `/proc/stat` directly a few times, and load at or above 40% wakes it at once (touch, screen and config changes still do too).
+- Version 6.0.0 (versionCode 147).
+
+### Notes
+- Not tested on a phone at the time of writing. The Log tab's self-profiler is the place to check the effect of these changes on a real device.
+
 ## [5.8.0] - 2026-12-15
 
 ### Added

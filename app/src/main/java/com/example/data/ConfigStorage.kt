@@ -18,6 +18,7 @@ package com.example.data
 import android.content.Context
 import android.net.Uri
 import com.example.governor.GameThreadLogic
+import com.example.governor.PollPolicy
 import com.example.model.AfterburnConfig
 import com.example.model.AutoTuneCandidateSpec
 import com.example.model.AutoTuneMode
@@ -445,6 +446,8 @@ class ConfigStorage(private val context: Context) {
         return JSONObject().apply {
             put("pollIntervalMs", c.pollIntervalMs)
             put("adaptivePollingEnabled", c.adaptivePollingEnabled)
+            put("adaptivePollMaxMs", c.adaptivePollMaxMs)
+            put("uiFeedIntervalMs", c.uiFeedIntervalMs)
             put("startOnBoot", c.startOnBoot)
             put("protectFromKillEnabled", c.protectFromKillEnabled)
             put("cpuLoadUsesBusiestCore", c.cpuLoadUsesBusiestCore)
@@ -854,6 +857,9 @@ class ConfigStorage(private val context: Context) {
         return GovernorConfig(
             pollIntervalMs = obj.optLong("pollIntervalMs", default.pollIntervalMs).coerceIn(50L, 1000L),
             adaptivePollingEnabled = obj.optBoolean("adaptivePollingEnabled", default.adaptivePollingEnabled),
+            adaptivePollMaxMs = obj.optLong("adaptivePollMaxMs", default.adaptivePollMaxMs)
+                .coerceIn(PollPolicy.MIN_STRETCH_MS, PollPolicy.MAX_STRETCH_LIMIT_MS),
+            uiFeedIntervalMs = obj.optInt("uiFeedIntervalMs", default.uiFeedIntervalMs).coerceIn(100, 2000),
             startOnBoot = obj.optBoolean("startOnBoot", default.startOnBoot),
             protectFromKillEnabled = obj.optBoolean("protectFromKillEnabled", default.protectFromKillEnabled),
             cpuLoadUsesBusiestCore = obj.optBoolean("cpuLoadUsesBusiestCore", default.cpuLoadUsesBusiestCore),

@@ -144,6 +144,7 @@ import com.example.ui.components.SettingSwitchRow
 import com.example.ui.theme.MonoMetricStyle
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -220,6 +221,8 @@ fun TuningScreen(
     presets: List<PresetItem>,
     onUpdatePollInterval: (Long) -> Unit,
     onUpdateAdaptivePolling: (Boolean) -> Unit,
+    onUpdateAdaptivePollMax: (Long) -> Unit,
+    onUpdateUiFeedInterval: (Int) -> Unit,
     onUpdateSafetyFloor: (Float) -> Unit,
     onUpdateStartOnBoot: (Boolean) -> Unit,
     onUpdateCpuLoadUsesBusiestCore: (Boolean) -> Unit,
@@ -639,6 +642,32 @@ fun TuningScreen(
                             checked = config.adaptivePollingEnabled,
                             onCheckedChange = onUpdateAdaptivePolling,
                             testTag = "adaptive_polling_switch"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // v6.0.0: how far the calm stretch may grow, and how often the screen itself refreshes.
+                        SettingSliderRow(
+                            title = stringResource(R.string.tuning_poll_max),
+                            valueText = stringResource(R.string.tuning_poll_max_val, config.adaptivePollMaxMs.toInt()),
+                            explanation = stringResource(R.string.tuning_poll_max_desc),
+                            value = config.adaptivePollMaxMs.toFloat(),
+                            valueRange = 200f..1500f,
+                            onValueChange = { onUpdateAdaptivePollMax(it.roundToLong()) },
+                            enabled = config.adaptivePollingEnabled,
+                            testTag = "poll_max_slider"
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        SettingSliderRow(
+                            title = stringResource(R.string.tuning_ui_feed),
+                            valueText = stringResource(R.string.tuning_poll_max_val, config.uiFeedIntervalMs),
+                            explanation = stringResource(R.string.tuning_ui_feed_desc),
+                            value = config.uiFeedIntervalMs.toFloat(),
+                            valueRange = 100f..2000f,
+                            onValueChange = { onUpdateUiFeedInterval(it.roundToInt()) },
+                            testTag = "ui_feed_slider"
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))

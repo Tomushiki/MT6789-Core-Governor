@@ -469,6 +469,10 @@ data class EffectiveGameConfig(
 data class GovernorConfig(
     val pollIntervalMs: Long = 150L,
     val adaptivePollingEnabled: Boolean = true,
+    /** v6.0.0: how far the calm sleep may stretch (ms), user adjustable. */
+    val adaptivePollMaxMs: Long = 800L,
+    /** v6.0.0: how often the open app receives fresh telemetry (ms). ~2 Hz by default. */
+    val uiFeedIntervalMs: Int = 500,
     val startOnBoot: Boolean = false,
     val protectFromKillEnabled: Boolean = true,
     val cpuLoadUsesBusiestCore: Boolean = true,
@@ -841,6 +845,38 @@ data class LogEntry(
     val level: LogLevel,
     val tag: String,
     val message: String
+)
+
+/**
+ * v6.0.0 Measured cost of one control tick step, for the self-profiler card in the Log tab.
+ * Times are real microseconds from System.nanoTime, averaged over the recent ticks.
+ */
+data class TickPhaseCost(
+    val phase: String,
+    val avgUs: Long,
+    val lastUs: Long
+)
+
+/** v6.0.0 What the app costs itself right now: its own CPU share, the tick, each phase, and where reads go. */
+data class TickProfilerSnapshot(
+    /** Percent of one CPU core used by this whole process (all its threads). */
+    val appCpuPct: Float = 0f,
+    /** The same share of the device's whole CPU capacity. */
+    val appCpuTotalPct: Float = 0f,
+    val tickAvgUs: Long = 0L,
+    val tickLastUs: Long = 0L,
+    val tickPeakUs: Long = 0L,
+    /** Measured control-loop rate, ticks per second. */
+    val loopHz: Float = 0f,
+    /** Phases in cost order (most expensive first). */
+    val phases: List<TickPhaseCost> = emptyList(),
+    val helperReads: Long = 0L,
+    val helperReadFailures: Long = 0L,
+    val shellReads: Long = 0L,
+    val helperReadAvgUs: Long = 0L,
+    val shellReadAvgUs: Long = 0L,
+    /** v6.0.0: ticks where the background process scan was skipped for lack of CPU load. */
+    val backgroundScanSkipped: Long = 0L
 )
 
 data class InstalledAppInfo(

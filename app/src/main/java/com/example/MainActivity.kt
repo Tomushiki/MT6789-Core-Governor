@@ -599,7 +599,7 @@ fun CoreGovernorRootScreen(
                 // inside the Live lambda, so the switch itself does not recompose on every tick.
                 MonitorHomeScreen(
                     liveContent = {
-                        val telemetry by vm.telemetry.collectAsStateWithLifecycle()
+                        val telemetry by vm.uiTelemetry.collectAsStateWithLifecycle()
                         MonitorScreen(
                             telemetry = telemetry,
                             hardwareSpec = hardwareSpec,
@@ -746,7 +746,7 @@ fun CoreGovernorRootScreen(
                     onUpdateBatterySettings = vm::updateBatterySettings,
                     onResetBatteryEstimate = vm::resetBatteryEstimate,
                     modifier = Modifier,
-                    telemetryFlow = vm.telemetry,
+                    telemetryFlow = vm.uiTelemetry,
                     batteryHistory = batteryHistory,
                     onClearBatteryHistory = vm::clearBatteryHistory,
                     batteryWearBuckets = batteryWearBuckets,
@@ -784,10 +784,12 @@ fun CoreGovernorRootScreen(
             NavTab.TUNING -> TuningScreen(
                 config = config,
                 hardwareSpec = hardwareSpec,
-                telemetryFlow = vm.telemetry,
+                telemetryFlow = vm.uiTelemetry,
                 presets = presets,
                 onUpdatePollInterval = vm::updatePollInterval,
                 onUpdateAdaptivePolling = vm::updateAdaptivePolling,
+                onUpdateAdaptivePollMax = vm::updateAdaptivePollMax,
+                onUpdateUiFeedInterval = vm::updateUiFeedInterval,
                 onUpdateSafetyFloor = vm::updateSafetyFloor,
                 onUpdateStartOnBoot = vm::updateStartOnBoot,
                 onUpdateCpuLoadUsesBusiestCore = vm::updateCpuLoadUsesBusiestCore,
@@ -1006,19 +1008,24 @@ fun CoreGovernorRootScreen(
                     modifier = Modifier
                 )
             }
-            NavTab.LOG -> LogOpsScreen(
-                logs = logs,
-                onClearLogs = vm::clearLogs,
-                oppsContent = {
-                    OppTableScreen(
-                        hardwareSpec = hardwareSpec,
-                        telemetryFlow = vm.telemetry,
-                        onRefreshTable = vm::refreshGpuOppTable,
-                        modifier = Modifier
-                    )
-                },
-                modifier = Modifier
-            )
+            NavTab.LOG -> {
+                // v6.0.0: the self-profiler updates about once a second, independent of the screen feed.
+                val profiler by vm.profiler.collectAsStateWithLifecycle()
+                LogOpsScreen(
+                    logs = logs,
+                    onClearLogs = vm::clearLogs,
+                    profiler = profiler,
+                    oppsContent = {
+                        OppTableScreen(
+                            hardwareSpec = hardwareSpec,
+                            telemetryFlow = vm.uiTelemetry,
+                            onRefreshTable = vm::refreshGpuOppTable,
+                            modifier = Modifier
+                        )
+                    },
+                    modifier = Modifier
+                )
+            }
         }
         }
         }
