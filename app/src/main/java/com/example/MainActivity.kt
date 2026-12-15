@@ -742,6 +742,7 @@ fun CoreGovernorRootScreen(
                     onUpdateBackground = vm::updateBackgroundDetection,
                     onUpdatePinning = vm::updateHogPinning,
                     onUpdateForegroundPriority = vm::updateForegroundPriority,
+                    onUpdateHwcPriority = vm::updateHwcPriority,
                     onResetModel = vm::resetPowerModel,
                     onExportJson = vm::exportPowerModelJson,
                     onUpdateBatterySettings = vm::updateBatterySettings,

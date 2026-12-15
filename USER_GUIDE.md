@@ -313,6 +313,16 @@ Energy › Efficiency controls now has a **Foreground priority** switch (off by 
 - **Never touched:** `surfaceflinger`, `system_server`, `audioserver`, `init`, `lmkd`, `zygote`/`zygote64`, CoreGovernor itself, App Control priority apps and your configured games. The launcher is also excluded from the `+10` hog renice, heavy-process pinning and background cpuset-narrowing measurements.
 - **Safe restore:** original nice values are saved to shared preferences before anything changes, so a killed app can still restore them on the next start. Turning the switch off, turning the screen off (or entering sleep saving) and stopping the service restore every value. Log lines appear under `ForegroundPriority` only when something actually changes.
 
+## 7s3. Hardware Composer priority (Energy tab, 6.1.2)
+
+Energy › Efficiency controls also has a **Hardware Composer priority** switch. It is independent of Foreground priority and off by default; it only changes Linux nice values (no uclamp, no affinity, no cpuset changes).
+
+- **What it does:** Android Hardware Composer (the display composition HAL) is found by its real process names, not by assuming a process called "composer": `android.hardware.graphics.composer...`, `android.hardware.graphics.composer3-service`, vendor services such as `vendor.qti.hardware.display.composer-service` or `vendor.mediatek.hardware.display.composer-service`, and similar vendor composer services. All threads of the process get the chosen nice value (default `-10`, adjustable `-15..-1`; `-20` is never used).
+- **Always independent of the foreground app:** HWC keeps its priority whichever app is in front, and it is never lowered as a background hog. The tiers are: protected system processes first, then Hardware Composer, then the default launcher / foreground app, then background hogs.
+- **Restart-safe:** if HWC restarts with a new pid, it is looked up and re-prioritized. Values are only re-written when a thread actually differs, and every lookup backs off (2 s doubling up to 3 min) while HWC is not running, so there is no busy polling.
+- **Never touched:** SurfaceFlinger (if HWC shares its process, that process is left alone), `system_server`, `audioserver`, `init`, `lmkd`, `zygote`/`zygote64`, CoreGovernor itself, App Control priority apps and configured games.
+- **Safe restore:** original values are persisted before any change. Turning the switch off, turning the screen off (or sleep saving), stopping the service, or HWC disappearing restores them, and a reused pid is never reniced back because its process name is checked first.
+
 ## 8. Suggested starting points
 
 Daily use: start from the Balanced preset. Leave temperature and power throttling on. Keep Normal mode maximums below the top step if the phone gets warm.

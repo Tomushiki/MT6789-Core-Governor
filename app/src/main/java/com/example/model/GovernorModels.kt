@@ -582,6 +582,10 @@ data class GovernorConfig(
     val fgPriorityNice: Int = -6,
     /** nice value for heavy background processes; +10 by default. */
     val fgHogNice: Int = 10,
+    /** v6.1.2: independent Hardware Composer dedicated priority (off by default). */
+    val hwcPriorityEnabled: Boolean = false,
+    /** nice value for Hardware Composer threads; -10 by default, -15..-1, never -20. */
+    val hwcPriorityNice: Int = -10,
     val minConfidencePct: Int = 60,
     /** v4.0.6: average model confidence the smooth power limit needs before it switches between two steps. */
     val smoothMinConfidencePct: Int = 40,

@@ -6,6 +6,18 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.1.2] - 2026-12-15
+
+### Added
+- **Hardware Composer priority** in Energy › Efficiency controls (own switch, off by default, independent of Foreground priority). It gives the Android Composer HAL a dedicated elevated nice value so display composition is not scheduled behind ordinary work.
+  - HWC processes are identified by anchored names from `/proc/<pid>/cmdline` (never a bare `composer` substring): `android.hardware.graphics.composer@2.x-service`, `android.hardware.graphics.composer3-service`, vendor services such as `vendor.qti.hardware.display.composer-service` or `vendor.mediatek.hardware.display.composer-service`, plus exact `hwc`/`hwcomposer`/`composer-service` binaries. A shell pre-filter keeps the scan cheap and the strict check runs in Kotlin.
+  - Default nice `-10`, adjustable `-15..-1`, never `-20`. Every thread under `/proc/<pid>/task/*` is set with the existing batched `renice` root-shell path, and only when its nice differs.
+  - Explicit precedence: protected system processes, then HWC, then launcher / foreground, then background hogs. HWC is excluded from the hog set and from the `+10` hog renice, so a background cpuset or a foreground change can never restore it.
+  - Restart-safe: a vanished HWC pid triggers an immediate fresh lookup and re-apply; failed lookups back off from 2 s up to 3 min instead of polling forever. Original nice values are persisted before any change and restored on toggle off, screen off / sleep saving and service stop, with process-name validation so reused pids/tids are never reniced back.
+  - Never touches SurfaceFlinger (an in-process HWC is skipped as protected), core system processes, App Control priority apps or configured games. No uclamp, affinity or cpuset changes.
+- New unit tests cover HWC name detection (positive vendor samples and negative near-misses), nice clamping, tier precedence, hog exclusion, lookup parsing, restore planning and reused-pid validation.
+- Version 6.1.2 (versionCode 150).
+
 ## [6.1.1] - 2026-12-15
 
 ### Changed

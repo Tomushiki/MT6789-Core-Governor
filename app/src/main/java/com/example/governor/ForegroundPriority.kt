@@ -37,6 +37,12 @@ object ForegroundPriorityLogic {
     const val MAX_FG_NICE = -1
     const val MIN_HOG_NICE = 1
     const val MAX_HOG_NICE = 19
+    /** v6.1.2: Hardware Composer gets its own tier above foreground/launcher/hogs, never -20. */
+    const val DEFAULT_HWC_NICE = -10
+    const val MIN_HWC_NICE = -15
+    const val MAX_HWC_NICE = -1
+    /** Cap for the Hardware Composer lookup retry backoff (2 s doubling up to 3 min). */
+    const val HWC_RETRY_MAX_MS = 180_000L
 
     /** How often the applied values are checked and re-applied if Android changed them (5-10 s). */
     const val REAPPLY_MS = 6_000L
@@ -56,7 +62,7 @@ object ForegroundPriorityLogic {
 
     private val TOKEN_RE = Regex("^[A-Za-z0-9_][A-Za-z0-9_.:]*$")
 
-    enum class Role { FOREGROUND, LAUNCHER, HOG }
+    enum class Role { FOREGROUND, LAUNCHER, HOG, HWC }
 
     data class LauncherTarget(val packageName: String, val processName: String)
 
@@ -76,6 +82,8 @@ object ForegroundPriorityLogic {
     fun clampFgNice(value: Int): Int = value.coerceIn(MIN_FG_NICE, MAX_FG_NICE)
 
     fun clampHogNice(value: Int): Int = value.coerceIn(MIN_HOG_NICE, MAX_HOG_NICE)
+
+    fun clampHwcNice(value: Int): Int = value.coerceIn(MIN_HWC_NICE, MAX_HWC_NICE)
 
     fun isValidToken(value: String): Boolean = TOKEN_RE.matches(value)
 
@@ -107,6 +115,39 @@ object ForegroundPriorityLogic {
 
     fun isProtectedName(comm: String): Boolean = PROTECTED.any { it == comm }
 
+    /**
+     * Strong, exact Hardware Composer names. "composer" alone is only accepted as the whole
+     * executable name, never as a substring, so unrelated processes are not pulled in.
+     */
+    private val HWC_EXACT_NAMES = setOf(
+        "hwc", "hwcomposer", "hwc-service", "composer", "composer-service", "composer3-service"
+    )
+    private val HWC_PREFIXES = listOf("android.hardware.graphics.composer")
+    private val HWC_SUFFIXES = listOf(
+        ".display.composer-service",
+        ".display.composer3-service",
+        ".graphics.composer-service",
+        ".graphics.composer3-service"
+    )
+
+    /**
+     * True for the Android Composer HAL and vendor display composer services, e.g.
+     * `android.hardware.graphics.composer@2.4-service`, `android.hardware.graphics.composer3-service`,
+     * `vendor.qti.hardware.display.composer-service`, `vendor.mediatek.hardware.display.composer-service`.
+     * Takes a /proc cmdline first token (a path is allowed) or a bare comm.
+     */
+    fun isHwcProcessName(rawName: String): Boolean {
+        val name = rawName.substringBefore('\u0000').substringAfterLast('/').trim()
+        if (name.isEmpty() || name.length > 128) return false
+        if (name in HWC_EXACT_NAMES) return true
+        if (HWC_PREFIXES.any { name.startsWith(it) }) return true
+        if (HWC_SUFFIXES.any { name.endsWith(it) }) return true
+        if (!name.endsWith("-service")) return false
+        // Vendor-specific composer services keep "composer" plus a display/graphics/hwc hint.
+        return name.contains("composer") &&
+            (name.contains(".display.") || name.contains(".graphics.") || name.contains("hwc"))
+    }
+
     fun processNameFromStat(stat: String): String? {
         val l = stat.indexOf('(')
         val r = stat.lastIndexOf(')')
@@ -135,16 +176,25 @@ object ForegroundPriorityLogic {
         launcherPids: Set<Int>,
         hogPids: Set<Int>,
         fgNice: Int,
-        hogNice: Int
+        hogNice: Int,
+        hwcPids: Set<Int> = emptySet(),
+        hwcNice: Int = DEFAULT_HWC_NICE
     ): Map<Int, DesiredTarget> {
         val f = clampFgNice(fgNice)
         val h = clampHogNice(hogNice)
+        val x = clampHwcNice(hwcNice)
         val out = LinkedHashMap<Int, DesiredTarget>()
         for (pid in hogPids) if (pid > 0) out[pid] = DesiredTarget(pid, Role.HOG, h)
         for (pid in fgPids) if (pid > 0) out[pid] = DesiredTarget(pid, Role.FOREGROUND, f)
         for (pid in launcherPids) if (pid > 0) out[pid] = DesiredTarget(pid, Role.LAUNCHER, f)
+        // Hardware Composer is applied last so it wins over foreground, launcher and hog roles.
+        for (pid in hwcPids) if (pid > 0) out[pid] = DesiredTarget(pid, Role.HWC, x)
         return out
     }
+
+    /** Pids whose saved nice values must be restored because they are no longer desired. */
+    fun pidsToRestore(trackedPids: Set<Int>, desired: Map<Int, DesiredTarget>): Set<Int> =
+        trackedPids - desired.keys
 
     fun encodeSaved(value: SavedNice): String =
         "${value.pid}$ENTRY_SEP${value.tid}$ENTRY_SEP${value.original}$ENTRY_SEP${value.comm}"
@@ -183,31 +233,51 @@ object ForegroundPriorityLogic {
 
     /**
      * One shell exchange that finds all processes of the foreground package (package itself and
-     * package:xxx) and the resolved default launcher process.
+     * package:xxx), the resolved default launcher process and, when [includeHwc] is set, Hardware
+     * Composer candidates. HWC candidates are printed as `C|pid|cmdline` and filtered in Kotlin by
+     * [isHwcProcessName], so the shell only pre-filters on plausible comm prefixes.
      */
-    fun buildPidLookupScript(fgPkg: String?, launcherProcess: String?): String? {
+    fun buildPidLookupScript(
+        fgPkg: String?,
+        launcherProcess: String?,
+        includeHwc: Boolean = false
+    ): String? {
         val fg = fgPkg?.trim().orEmpty().takeIf { isValidToken(it) }
         val lp = launcherProcess?.trim().orEmpty().takeIf { isValidToken(it) }
-        if (fg == null && lp == null) return null
-        val patterns = LinkedHashSet<String>()
-        if (fg != null) patterns.add(fg.take(15) + "*")
-        if (lp != null) patterns.add(lp.take(15) + "*")
-        val sb = StringBuilder(384)
-        sb.append("for p in /proc/[0-9]*; do ")
-            .append("pid=${'$'}{p##*/}; ")
-            .append("c=''; IFS= read -r c 2>/dev/null < \"${'$'}p/comm\" || continue; ")
-            .append("case \"${'$'}c\" in ").append(patterns.joinToString("|")).append(") ;; *) continue ;; esac; ")
-            .append("name=${'$'}(tr '\\0' '\\n' < \"${'$'}p/cmdline\" 2>/dev/null | head -n 1); ")
-            .append("[ -n \"${'$'}name\" ] || name=\"${'$'}c\"; ")
-        if (fg != null) {
-            sb.append("case \"${'$'}name\" in ").append(fg).append('|').append(fg).append(":*) ")
-                .append("printf 'FG|%s\\n' \"${'$'}pid\";; esac; ")
+        if (fg == null && lp == null && !includeHwc) return null
+        val sb = StringBuilder(512)
+        if (fg != null || lp != null) {
+            val patterns = LinkedHashSet<String>()
+            if (fg != null) patterns.add(fg.take(15) + "*")
+            if (lp != null) patterns.add(lp.take(15) + "*")
+            sb.append("for p in /proc/[0-9]*; do ")
+                .append("pid=${'$'}{p##*/}; ")
+                .append("c=''; IFS= read -r c 2>/dev/null < \"${'$'}p/comm\" || continue; ")
+                .append("case \"${'$'}c\" in ").append(patterns.joinToString("|")).append(") ;; *) continue ;; esac; ")
+                .append("name=${'$'}(tr '\\0' '\\n' < \"${'$'}p/cmdline\" 2>/dev/null | head -n 1); ")
+                .append("[ -n \"${'$'}name\" ] || name=\"${'$'}c\"; ")
+            if (fg != null) {
+                sb.append("case \"${'$'}name\" in ").append(fg).append('|').append(fg).append(":*) ")
+                    .append("printf 'FG|%s\\n' \"${'$'}pid\";; esac; ")
+            }
+            if (lp != null) {
+                sb.append("case \"${'$'}name\" in ").append(lp).append(") ")
+                    .append("printf 'L|%s\\n' \"${'$'}pid\";; esac; ")
+            }
+            sb.append("done")
         }
-        if (lp != null) {
-            sb.append("case \"${'$'}name\" in ").append(lp).append(") ")
-                .append("printf 'L|%s\\n' \"${'$'}pid\";; esac; ")
+        if (includeHwc) {
+            if (sb.isNotEmpty()) sb.append("; ")
+            sb.append("for p in /proc/[0-9]*; do ")
+                .append("pid=${'$'}{p##*/}; ")
+                .append("c=''; IFS= read -r c 2>/dev/null < \"${'$'}p/comm\" || continue; ")
+                .append("case \"${'$'}c\" in android.hardware*|composer*|hwc*|vendor.*) ;; *) continue ;; esac; ")
+                .append("name=${'$'}(tr '\\0' '\\n' < \"${'$'}p/cmdline\" 2>/dev/null | head -n 1); ")
+                .append("[ -n \"${'$'}name\" ] || name=\"${'$'}c\"; ")
+                .append("case \"${'$'}name\" in *composer*|*hwc*|*HWC*) ")
+                .append("printf 'C|%s|%s\\n' \"${'$'}pid\" \"${'$'}name\";; esac; ")
+                .append("done")
         }
-        sb.append("done")
         return sb.toString()
     }
 
@@ -223,6 +293,21 @@ object ForegroundPriorityLogic {
             }
         }
         return fg to launcher
+    }
+
+    /** Reads the `C|pid|cmdline` lines and keeps only strict Hardware Composer matches. */
+    fun parseHwcLookup(stdout: String): Set<Int> {
+        val out = HashSet<Int>()
+        for (line in stdout.lineSequence()) {
+            val l = line.trim()
+            if (!l.startsWith("C|")) continue
+            val parts = l.split('|', limit = 3)
+            if (parts.size < 3) continue
+            val pid = parts[1].toIntOrNull() ?: continue
+            if (pid <= 0) continue
+            if (isHwcProcessName(parts[2])) out.add(pid)
+        }
+        return out
     }
 
     /** One shell exchange that prints every thread's /proc stat and nice for the given pids. */
@@ -301,6 +386,10 @@ class ForegroundPriorityController(
     private var lastFgPkg = ""
     private var fgPids: Set<Int> = emptySet()
     private var launcherPids: Set<Int> = emptySet()
+    private var hwcPids: Set<Int> = emptySet()
+    private var forceHwcLookup = true
+    private var lastHwcLookupMs = 0L
+    private var hwcLookupFailures = 0
     @Volatile
     private var launcherTarget: ForegroundPriorityLogic.LauncherTarget? = null
     private var lastLauncherResolveMs = 0L
@@ -345,6 +434,9 @@ class ForegroundPriorityController(
         lastScanMs = 0L
         lastTargetsSignature = ""
         forceLookup = true
+        forceHwcLookup = true
+        lastHwcLookupMs = 0L
+        hwcLookupFailures = 0
         inactiveRestored = false
     }
 
@@ -453,6 +545,7 @@ class ForegroundPriorityController(
                     ForegroundPriorityLogic.Role.LAUNCHER -> "Launcher priority"
                     ForegroundPriorityLogic.Role.FOREGROUND -> "Foreground priority"
                     ForegroundPriorityLogic.Role.HOG -> "Background hog"
+                    ForegroundPriorityLogic.Role.HWC -> "Hardware Composer priority"
                     null -> "Priority"
                 }
                 "$prefix: ${a.comm} (pid $pid, $count thread(s), nice $niceText)"
@@ -575,6 +668,7 @@ class ForegroundPriorityController(
         hogs = emptySet()
         fgPids = emptySet()
         launcherPids = emptySet()
+        hwcPids = emptySet()
         lastFgPkg = ""
         lastScanMs = 0L
         lastTargetsSignature = ""
@@ -582,6 +676,9 @@ class ForegroundPriorityController(
         lastLauncherResolveMs = 0L
         lastLauncherResolveFg = ""
         forceLookup = true
+        forceHwcLookup = true
+        lastHwcLookupMs = 0L
+        hwcLookupFailures = 0
         inactiveRestored = true
     }
 
@@ -611,12 +708,14 @@ class ForegroundPriorityController(
 
     suspend fun tick(
         nowMs: Long,
-        enabled: Boolean,
+        fgEnabled: Boolean,
+        hwcEnabled: Boolean,
         screenInteractive: Boolean,
         sleepSaving: Boolean,
         fgPkg: String,
         fgNice: Int,
         hogNice: Int,
+        hwcNice: Int,
         hogPct: Float,
         usage: Map<Int, Float>,
         names: Map<Int, String>,
@@ -626,33 +725,58 @@ class ForegroundPriorityController(
         gamePackages: Set<String>
     ) = mutex.withLock {
         loadLocked()
-        if (!enabled || !screenInteractive || sleepSaving) {
+        if ((!fgEnabled && !hwcEnabled) || !screenInteractive || sleepSaving) {
             if (!inactiveRestored) restoreAllLocked()
             return@withLock
         }
         inactiveRestored = false
-        refreshLauncherLocked(nowMs, fgPkg)
+
+        if (fgEnabled) {
+            refreshLauncherLocked(nowMs, fgPkg)
+        } else {
+            // The foreground/launcher/hog side is off: let the restore path put its pids back.
+            fgPids = emptySet()
+            launcherPids = emptySet()
+            hogs = emptySet()
+            tracker.reset()
+        }
+        if (!hwcEnabled) {
+            hwcPids = emptySet()
+            forceHwcLookup = false
+            hwcLookupFailures = 0
+        }
 
         val fgTarget = ForegroundPriorityLogic.clampFgNice(fgNice)
         val hogTarget = ForegroundPriorityLogic.clampHogNice(hogNice)
+        val hwcTarget = ForegroundPriorityLogic.clampHwcNice(hwcNice)
 
-        if (fgPkg.isNotBlank() && fgPkg != lastFgPkg) {
+        if (fgEnabled && fgPkg.isNotBlank() && fgPkg != lastFgPkg) {
             lastFgPkg = fgPkg
             fgPids = emptySet()
             forceLookup = true
             lastScanMs = 0L
         }
 
-        val missingFg = fgPkg.isNotBlank() && fgPids.isEmpty()
-        val missingLauncher = launcherTarget != null && launcherPids.isEmpty()
+        val missingFg = fgEnabled && fgPkg.isNotBlank() && fgPids.isEmpty()
+        val missingLauncher = fgEnabled && launcherTarget != null && launcherPids.isEmpty()
         val retryDue = nowMs - lastLookupMs >= ForegroundPriorityLogic.LOOKUP_RETRY_MS
-        if (forceLookup || ((missingFg || missingLauncher) && retryDue)) {
+        // A missing HWC process backs off (2 s doubling, capped at 3 min) instead of probing forever.
+        val hwcRetryDelayMs = minOf(
+            ForegroundPriorityLogic.LOOKUP_RETRY_MS shl hwcLookupFailures.coerceAtMost(7),
+            ForegroundPriorityLogic.HWC_RETRY_MAX_MS
+        )
+        val hwcDue = hwcEnabled &&
+            (forceHwcLookup || (hwcPids.isEmpty() && nowMs - lastHwcLookupMs >= hwcRetryDelayMs))
+        val fgLookupDue = fgEnabled && (forceLookup || ((missingFg || missingLauncher) && retryDue))
+        if (fgLookupDue || hwcDue) {
             val script = ForegroundPriorityLogic.buildPidLookupScript(
-                fgPkg.takeIf { it.isNotBlank() },
-                launcherTarget?.processName
+                fgPkg.takeIf { fgEnabled && it.isNotBlank() },
+                launcherTarget?.processName?.takeIf { fgEnabled },
+                includeHwc = hwcDue
             )
             if (script == null) {
                 forceLookup = false
+                forceHwcLookup = false
             } else {
                 val res = try {
                     shell.exec(script)
@@ -662,10 +786,30 @@ class ForegroundPriorityController(
                 lastLookupMs = nowMs
                 forceLookup = false
                 if (res != null && (res.isSuccess || res.stdout.isNotBlank())) {
-                    val (fgFound, launcherFound) = ForegroundPriorityLogic.parsePidLookup(res.stdout)
-                    fgPids = fgFound
-                    launcherPids = launcherFound
-                    lastScanMs = 0L
+                    if (fgLookupDue) {
+                        val (fgFound, launcherFound) = ForegroundPriorityLogic.parsePidLookup(res.stdout)
+                        fgPids = fgFound
+                        launcherPids = launcherFound
+                        lastScanMs = 0L
+                    }
+                    if (hwcDue) {
+                        lastHwcLookupMs = nowMs
+                        forceHwcLookup = false
+                        val found = ForegroundPriorityLogic.parseHwcLookup(res.stdout)
+                        if (found.isEmpty()) {
+                            hwcLookupFailures++
+                        } else {
+                            hwcLookupFailures = 0
+                            if (found != hwcPids) {
+                                hwcPids = found
+                                lastScanMs = 0L
+                            }
+                        }
+                    }
+                } else if (hwcDue) {
+                    lastHwcLookupMs = nowMs
+                    forceHwcLookup = false
+                    hwcLookupFailures++
                 }
             }
         }
@@ -678,20 +822,22 @@ class ForegroundPriorityController(
             lastHogSeq = sampleSeq
             val currentLauncher = launcherTarget
             val filtered = usage.filterKeys { pid ->
-                pid != ownPid && pid !in fgPids && pid !in launcherPids &&
+                pid != ownPid && pid !in fgPids && pid !in launcherPids && pid !in hwcPids &&
                     !hogExcludedName(names[pid], currentLauncher, priorityPackages, gamePackages)
             }
             hogs = tracker.step(filtered, hogPct)
         }
 
         val signature = buildString {
-            append(fgTarget).append('|').append(hogTarget).append('|')
+            append(fgEnabled).append('|').append(hwcEnabled).append('|')
+            append(fgTarget).append('|').append(hogTarget).append('|').append(hwcTarget).append('|')
             append(fgPids.sorted().joinToString(",")).append('|')
             append(launcherPids.sorted().joinToString(",")).append('|')
+            append(hwcPids.sorted().joinToString(",")).append('|')
             append(hogs.sorted().joinToString(","))
         }
         val trackedPids = originals.keys.map { pidOfKey(it) }.toSet()
-        val desiredPids = fgPids + launcherPids + hogs
+        val desiredPids = fgPids + launcherPids + hogs + hwcPids
         val scanPids = desiredPids + trackedPids
         val due = lastScanMs == 0L || nowMs - lastScanMs >= ForegroundPriorityLogic.REAPPLY_MS ||
             signature != lastTargetsSignature
@@ -723,10 +869,25 @@ class ForegroundPriorityController(
                 launcherPids = launcherPids - gonePids
                 forceLookup = true
             }
+            if (hwcPids.any { it in gonePids }) {
+                // Hardware Composer restarted (or died): look its new pid up right away.
+                hwcPids = hwcPids - gonePids
+                forceHwcLookup = true
+                lastHwcLookupMs = 0L
+                hwcLookupFailures = 0
+            }
             if (hogs.any { it in gonePids }) hogs = hogs - gonePids
         }
 
-        val desired = ForegroundPriorityLogic.planTargets(fgPids, launcherPids, hogs, fgTarget, hogTarget)
+        val desired = ForegroundPriorityLogic.planTargets(
+            fgPids = fgPids,
+            launcherPids = launcherPids,
+            hogPids = hogs,
+            fgNice = fgTarget,
+            hogNice = hogTarget,
+            hwcPids = hwcPids,
+            hwcNice = hwcTarget
+        )
         val validDesired = HashMap<Int, ForegroundPriorityLogic.DesiredTarget>()
         val currentLauncher = launcherTarget
         for ((pid, target) in desired) {
@@ -797,7 +958,7 @@ class ForegroundPriorityController(
         }
 
         val trackedNow = originals.keys.map { pidOfKey(it) }.toSet()
-        val restorePids = trackedNow - validDesired.keys
+        val restorePids = ForegroundPriorityLogic.pidsToRestore(trackedNow, validDesired)
         val restoreActions = ArrayList<ReniceAction>()
         val restoreKeys = HashMap<Int, Long>()
         for (pid in restorePids) {

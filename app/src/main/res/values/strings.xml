@@ -1653,4 +1653,8 @@
     <string name="energy_fgprio_fg_nice_desc">nice value for the foreground app and the default launcher (-10 to -1, default -6; never -20). Re-applied if Android resets it.</string>
     <string name="energy_fgprio_hog_nice">Background hog nice</string>
     <string name="energy_fgprio_hog_nice_desc">nice value for heavy background processes (+1 to +19, default +10). Released when they calm down or leave.</string>
+    <string name="energy_hwcprio_title">Hardware Composer priority</string>
+    <string name="energy_hwcprio_desc">Gives Android Hardware Composer (the display composition HAL) its own elevated nice priority, independent of the foreground app. It outranks the foreground and background-hog tiers, never touches SurfaceFlinger, core system processes, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
+    <string name="energy_hwcprio_nice">Hardware Composer nice</string>
+    <string name="energy_hwcprio_nice_desc">nice value for Hardware Composer threads (-15 to -1, default -10; never -20). Re-applied only when Android resets it or the process restarts.</string>
 </resources>

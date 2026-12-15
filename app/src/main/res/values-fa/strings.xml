@@ -1168,4 +1168,8 @@
     <string name="energy_fgprio_fg_nice_desc">nice value for the foreground app and the default launcher (-10 to -1, default -6; never -20). Re-applied if Android resets it.</string>
     <string name="energy_fgprio_hog_nice">Background hog nice</string>
     <string name="energy_fgprio_hog_nice_desc">nice value for heavy background processes (+1 to +19, default +10). Released when they calm down or leave.</string>
+    <string name="energy_hwcprio_title">اولویت Hardware Composer</string>
+    <string name="energy_hwcprio_desc">به Hardware Composer اندروید (هال ترکیب تصویر نمایشگر) اولویت nice اختصاصی و بالاتر می‌دهد، مستقل از برنامه پیش‌زمینه. این اولویت از رده پیش‌زمینه و پردازش‌های سنگین پس‌زمینه بالاتر است، هرگز به SurfaceFlinger، سرویس‌های اصلی سیستم، برنامه‌های اولویت‌دار یا بازی‌های تنظیم‌شده دست نمی‌زند و با خاموش کردن، خاموشی صفحه یا توقف سرویس همه مقادیر اصلی را برمی‌گرداند.</string>
+    <string name="energy_hwcprio_nice">مقدار nice برای Hardware Composer</string>
+    <string name="energy_hwcprio_nice_desc">مقدار nice رشته‌های Hardware Composer (از -15 تا -1، پیش‌فرض -10؛ هرگز -20). فقط وقتی اندروید آن را بازنشانی کند یا فرایند دوباره راه‌اندازی شود اعمال می‌شود.</string>
 </resources>

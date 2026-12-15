@@ -1082,6 +1082,15 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun updateHwcPriority(enabled: Boolean, nice: Int) {
+        engine.updateConfig {
+            it.copy(
+                hwcPriorityEnabled = enabled,
+                hwcPriorityNice = nice.coerceIn(-15, -1)
+            )
+        }
+    }
+
     fun resetPowerModel() {
         viewModelScope.launch(Dispatchers.IO) {
             engine.powerModel.reset()

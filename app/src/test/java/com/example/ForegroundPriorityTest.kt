@@ -148,4 +148,130 @@ class ForegroundPriorityTest {
         assertNotNull(scanScript)
         assertTrue(scanScript!!.contains("for p in 123 456"))
     }
+
+    @Test
+    fun hardwareComposerNiceIsClampedAndNeverUsesTheBottomValue() {
+        assertEquals(-10, ForegroundPriorityLogic.DEFAULT_HWC_NICE)
+        assertEquals(-15, ForegroundPriorityLogic.MIN_HWC_NICE)
+        assertEquals(-1, ForegroundPriorityLogic.MAX_HWC_NICE)
+        assertEquals(-15, ForegroundPriorityLogic.clampHwcNice(-20))
+        assertEquals(-15, ForegroundPriorityLogic.clampHwcNice(-15))
+        assertEquals(-10, ForegroundPriorityLogic.clampHwcNice(-10))
+        assertEquals(-1, ForegroundPriorityLogic.clampHwcNice(0))
+    }
+
+    @Test
+    fun hardwareComposerDetectionIsAnchoredAndVendorAware() {
+        val hwc = listOf(
+            "android.hardware.graphics.composer@2.1-service",
+            "android.hardware.graphics.composer@2.4-service",
+            "android.hardware.graphics.composer3-service",
+            "/vendor/bin/hw/android.hardware.graphics.composer@2.4-service",
+            "vendor.qti.hardware.display.composer-service",
+            "vendor.mediatek.hardware.display.composer-service",
+            "vendor.display.composer-service",
+            "composer-service",
+            "hwc",
+            "hwcomposer"
+        )
+        for (name in hwc) {
+            assertTrue("$name should be HWC", ForegroundPriorityLogic.isHwcProcessName(name))
+        }
+        val notHwc = listOf(
+            "surfaceflinger",
+            "android.hardware.audio.service",
+            "android.hardware.sensors-service.multihal",
+            "vendor.qti.hardware.display.allocator-service",
+            "com.example.composer",
+            "mycomposerapp",
+            "composer.notes.app",
+            ""
+        )
+        for (name in notHwc) {
+            assertFalse("$name must not be HWC", ForegroundPriorityLogic.isHwcProcessName(name))
+        }
+    }
+
+    @Test
+    fun hardwareComposerOutranksForegroundLauncherAndHogButStaysOutOfHogs() {
+        val plan = ForegroundPriorityLogic.planTargets(
+            fgPids = setOf(100),
+            launcherPids = setOf(100, 150),
+            hogPids = setOf(100, 200),
+            fgNice = -6,
+            hogNice = 10,
+            hwcPids = setOf(100, 300),
+            hwcNice = -12
+        )
+        assertEquals(ForegroundPriorityLogic.Role.HWC, plan[100]!!.role)
+        assertEquals(-12, plan[100]!!.nice)
+        assertEquals(ForegroundPriorityLogic.Role.HWC, plan[300]!!.role)
+        assertEquals(-12, plan[300]!!.nice)
+        assertEquals(ForegroundPriorityLogic.Role.LAUNCHER, plan[150]!!.role)
+        assertEquals(ForegroundPriorityLogic.Role.HOG, plan[200]!!.role)
+
+        // The same pid listed as a hog and as HWC is only ever planned once, as HWC.
+        assertEquals(1, plan.keys.count { it == 100 })
+        assertTrue(plan[100]!!.nice < plan[200]!!.nice)
+    }
+
+    @Test
+    fun hwcLookupScriptPrintsCandidatesAndParserKeepsOnlyStrictMatches() {
+        assertNull(ForegroundPriorityLogic.buildPidLookupScript(null, null))
+        val script = ForegroundPriorityLogic.buildPidLookupScript(null, null, includeHwc = true)
+        assertNotNull(script)
+        assertTrue(script!!.contains("/proc/[0-9]*"))
+        assertTrue(script.contains("printf 'C|%s|%s"))
+
+        val parsed = ForegroundPriorityLogic.parseHwcLookup(
+            "C|100|android.hardware.graphics.composer@2.4-service\n" +
+                "C|200|android.hardware.audio.service\n" +
+                "C|300|vendor.qti.hardware.display.composer-service\n" +
+                "C|bad|hwc\nnoise\n"
+        )
+        assertEquals(setOf(100, 300), parsed)
+    }
+
+    @Test
+    fun hwcPidsAreRestoredOnlyWhenTheTierIsOffOrTheProcessIsGone() {
+        val active = ForegroundPriorityLogic.planTargets(
+            fgPids = emptySet(),
+            launcherPids = emptySet(),
+            hogPids = emptySet(),
+            fgNice = -6,
+            hogNice = 10,
+            hwcPids = setOf(300),
+            hwcNice = -10
+        )
+        assertEquals(emptySet<Int>(), ForegroundPriorityLogic.pidsToRestore(setOf(300), active))
+        assertEquals(setOf(300), ForegroundPriorityLogic.pidsToRestore(setOf(300), emptyMap()))
+
+        val mixed = ForegroundPriorityLogic.planTargets(
+            fgPids = setOf(100),
+            launcherPids = emptySet(),
+            hogPids = emptySet(),
+            fgNice = -6,
+            hogNice = 10,
+            hwcPids = setOf(300)
+        )
+        assertEquals(setOf(200), ForegroundPriorityLogic.pidsToRestore(setOf(100, 200, 300), mixed))
+    }
+
+    @Test
+    fun hwcSavedNiceIsRevalidatedBeforeRestoringAReusedPid() {
+        val saved = ForegroundPriorityLogic.SavedNice(300, 300, 0, "android.hardwar")
+        assertEquals(saved, ForegroundPriorityLogic.decodeSaved(ForegroundPriorityLogic.encodeSaved(saved)))
+        // Same process identity (15-byte comm or the full cmdline name): safe to restore.
+        assertTrue(ForegroundPriorityLogic.commMatches("android.hardwar", saved.comm))
+        // A 15-byte comm still matches the full Composer service name.
+        assertTrue(
+            ForegroundPriorityLogic.commMatches(
+                "android.hardwar",
+                "android.hardware.graphics.composer@2.4-service"
+            )
+        )
+        // The pid was reused by an unrelated process: never renice it back.
+        assertFalse(ForegroundPriorityLogic.commMatches("com.other.app", saved.comm))
+        assertFalse(ForegroundPriorityLogic.commMatches("surfaceflinger", saved.comm))
+    }
 }

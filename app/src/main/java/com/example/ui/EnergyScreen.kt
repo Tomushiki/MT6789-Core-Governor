@@ -112,6 +112,7 @@ fun EnergyScreen(
     onUpdateBackground: (Int, Int) -> Unit = { _, _ -> },
     onUpdatePinning: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onUpdateForegroundPriority: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
+    onUpdateHwcPriority: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateSettings: (
         learningEnabled: Boolean?,
         efficiencyEnabled: Boolean?,
@@ -625,6 +626,32 @@ fun EnergyScreen(
                             )
                         },
                         testTag = "slider_hog_nice"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingSwitchRow(
+                    title = stringResource(R.string.energy_hwcprio_title),
+                    explanation = stringResource(R.string.energy_hwcprio_desc),
+                    checked = config.hwcPriorityEnabled,
+                    onCheckedChange = {
+                        onUpdateHwcPriority(it, config.hwcPriorityNice)
+                    },
+                    testTag = "switch_hwc_priority"
+                )
+                if (config.hwcPriorityEnabled) {
+                    SettingSliderRow(
+                        title = stringResource(R.string.energy_hwcprio_nice),
+                        valueText = "${config.hwcPriorityNice}",
+                        explanation = stringResource(R.string.energy_hwcprio_nice_desc),
+                        value = config.hwcPriorityNice.toFloat(),
+                        valueRange = -15f..-1f,
+                        steps = 13,
+                        onValueChange = {
+                            onUpdateHwcPriority(true, it.roundToInt().coerceIn(-15, -1))
+                        },
+                        testTag = "slider_hwc_priority_nice"
                     )
                 }
 

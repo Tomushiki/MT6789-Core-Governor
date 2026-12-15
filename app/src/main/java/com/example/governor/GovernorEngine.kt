@@ -496,7 +496,9 @@ class GovernorEngine(context: Context) {
             prev.efficiencyMode != next.efficiencyMode ||
             prev.fgPriorityEnabled != next.fgPriorityEnabled ||
             prev.fgPriorityNice != next.fgPriorityNice ||
-            prev.fgHogNice != next.fgHogNice
+            prev.fgHogNice != next.fgHogNice ||
+            prev.hwcPriorityEnabled != next.hwcPriorityEnabled ||
+            prev.hwcPriorityNice != next.hwcPriorityNice
     }
 
     /** v3.6.7/3.6.8 Game Thread Controller: thread-level taskset CPU affinity in Game mode & thread history. */
@@ -2899,6 +2901,8 @@ class GovernorEngine(context: Context) {
         // v6.1.0: Foreground priority is independent of this block and works in Normal mode too.
         val orchOn = cfg.efficiencyLearningEnabled && isScreenInteractive && !isSleepSaving
         val fgPriorityOn = cfg.fgPriorityEnabled && isScreenInteractive && !isSleepSaving
+        // v6.1.2: Hardware Composer has its own independent toggle and outranks foreground/hog tiers.
+        val hwcPriorityOn = cfg.hwcPriorityEnabled && isScreenInteractive && !isSleepSaving
         val fgPriorityLauncherNames = if (fgPriorityOn) foregroundPriority.launcherExclusionNames() else emptySet<String>()
         val orchBgScopeOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
         val orchBgOn = orchOn && orchBgScopeOn
@@ -3015,18 +3019,24 @@ class GovernorEngine(context: Context) {
         // 5d. v6.1.0 Foreground app, default launcher and background hog nice priority (no uclamp).
         foregroundPriority.tick(
             nowMs = nowMs,
-            enabled = fgPriorityOn,
+            fgEnabled = fgPriorityOn,
+            hwcEnabled = hwcPriorityOn,
             screenInteractive = isScreenInteractive,
             sleepSaving = isSleepSaving,
             fgPkg = fgPkg,
             fgNice = cfg.fgPriorityNice,
             hogNice = cfg.fgHogNice,
+            hwcNice = cfg.hwcPriorityNice,
             hogPct = cfg.orchHogPct.toFloat(),
             usage = backgroundIsolator.usage,
             names = backgroundIsolator.names,
             sampleSeq = backgroundIsolator.sequence,
             ownPid = android.os.Process.myPid(),
-            priorityPackages = if (fgPriorityOn) AppControlStore.priorityPackages(appContext) else emptySet(),
+            priorityPackages = if (fgPriorityOn || hwcPriorityOn) {
+                AppControlStore.priorityPackages(appContext)
+            } else {
+                emptySet()
+            },
             gamePackages = cfg.gamePackages
         )
 
@@ -4633,9 +4643,14 @@ class GovernorEngine(context: Context) {
             gameThreadRuntime.reset()
         }
 
-        if (prev.fgPriorityEnabled && !next.fgPriorityEnabled) {
+        val priorityWasOn = prev.fgPriorityEnabled || prev.hwcPriorityEnabled
+        val priorityNowOn = next.fgPriorityEnabled || next.hwcPriorityEnabled
+        if (priorityWasOn && !priorityNowOn) {
             engineScope.launch { foregroundPriority.restoreAll() }
-        } else if (!prev.fgPriorityEnabled && next.fgPriorityEnabled) {
+        } else if (priorityNowOn &&
+            (prev.fgPriorityEnabled != next.fgPriorityEnabled ||
+                prev.hwcPriorityEnabled != next.hwcPriorityEnabled)
+        ) {
             engineScope.launch { foregroundPriority.onEnabled() }
         }
 

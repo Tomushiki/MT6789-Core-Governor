@@ -551,6 +551,8 @@ class ConfigStorage(private val context: Context) {
             put("fgPriorityEnabled", c.fgPriorityEnabled)
             put("fgPriorityNice", c.fgPriorityNice)
             put("fgHogNice", c.fgHogNice)
+            put("hwcPriorityEnabled", c.hwcPriorityEnabled)
+            put("hwcPriorityNice", c.hwcPriorityNice)
             put("minConfidencePct", c.minConfidencePct)
             put("smoothMinConfidencePct", c.smoothMinConfidencePct)
             put("smoothSliceMs", c.smoothSliceMs)
@@ -980,6 +982,8 @@ class ConfigStorage(private val context: Context) {
             fgPriorityEnabled = obj.optBoolean("fgPriorityEnabled", default.fgPriorityEnabled),
             fgPriorityNice = obj.optInt("fgPriorityNice", default.fgPriorityNice).coerceIn(-10, -1),
             fgHogNice = obj.optInt("fgHogNice", default.fgHogNice).coerceIn(1, 19),
+            hwcPriorityEnabled = obj.optBoolean("hwcPriorityEnabled", default.hwcPriorityEnabled),
+            hwcPriorityNice = obj.optInt("hwcPriorityNice", default.hwcPriorityNice).coerceIn(-15, -1),
             minConfidencePct = obj.optInt("minConfidencePct", default.minConfidencePct).coerceIn(20, 95),
             smoothMinConfidencePct = obj.optInt("smoothMinConfidencePct", default.smoothMinConfidencePct).coerceIn(10, 95),
             smoothSliceMs = obj.optInt("smoothSliceMs", default.smoothSliceMs).coerceIn(30, 400),
