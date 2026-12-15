@@ -1643,4 +1643,10 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="energy_fgprio_title">Foreground priority</string>
+    <string name="energy_fgprio_desc">Raises the foreground app and default launcher with nice for snappier response, and lowers heavy background processes while they stay busy. Works in Normal and Game mode, never touches core system processes, this app, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
+    <string name="energy_fgprio_fg_nice">Foreground priority nice</string>
+    <string name="energy_fgprio_fg_nice_desc">nice value for the foreground app and the default launcher (-10 to -1, default -6; never -20). Re-applied if Android resets it.</string>
+    <string name="energy_fgprio_hog_nice">Background hog nice</string>
+    <string name="energy_fgprio_hog_nice_desc">nice value for heavy background processes (+1 to +19, default +10). Released when they calm down or leave.</string>
 </resources>

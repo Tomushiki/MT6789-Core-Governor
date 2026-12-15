@@ -321,6 +321,11 @@ class GovernorEngine(context: Context) {
     private val hogPinner by lazy { HogPinner(appContext, rootShell) }
     private var lastPinSequence = 0L
     private val backgroundIsolator by lazy { BackgroundIsolator(appContext, rootShell) }
+    private val foregroundPriority by lazy {
+        ForegroundPriorityController(appContext, rootShell) { msg ->
+            log(LogLevel.INFO, "ForegroundPriority", msg)
+        }
+    }
 
     /** On-device learned power model & opt-in efficiency governor helper. */
     val powerModel = PowerModel(java.io.File(appContext.filesDir, "power_model.json")) { level, tag, msg ->
@@ -488,7 +493,10 @@ class GovernorEngine(context: Context) {
             prev.perGameProfiles != next.perGameProfiles ||
             prev.safetyFloorPct != next.safetyFloorPct ||
             prev.efficiencyLearningEnabled != next.efficiencyLearningEnabled ||
-            prev.efficiencyMode != next.efficiencyMode
+            prev.efficiencyMode != next.efficiencyMode ||
+            prev.fgPriorityEnabled != next.fgPriorityEnabled ||
+            prev.fgPriorityNice != next.fgPriorityNice ||
+            prev.fgHogNice != next.fgHogNice
     }
 
     /** v3.6.7/3.6.8 Game Thread Controller: thread-level taskset CPU affinity in Game mode & thread history. */
@@ -1601,6 +1609,7 @@ class GovernorEngine(context: Context) {
         appDemand.flush()
         isScreenInteractive = false
         sensorPinner.setScreenInteractive(false)
+        engineScope.launch { foregroundPriority.restoreAll() }
         if (controlJob?.isActive == true && _config.value.screenOffSavingEnabled) {
             scheduleScreenOffWatcher()
         }
@@ -1739,6 +1748,7 @@ class GovernorEngine(context: Context) {
 
             controlCpuWriter.clearPending()
             controlGpuWriter.clearPending()
+            foregroundPriority.restoreAll()
             isSleepSaving = true
             val hw = _hardwareSpec.value
             for (p in hw.cpuPolicies) {
@@ -1844,6 +1854,7 @@ class GovernorEngine(context: Context) {
             failedWriteCooldownUntil.clear()
             backgroundIsolator.restore()
             hogPinner.releaseAll()
+            foregroundPriority.restoreAll()
             orchestrator.reset()
             OrchestratorStatus.verdict.value = null
             val backup = storage.loadOriginalHardwareBackup()
@@ -2130,6 +2141,9 @@ class GovernorEngine(context: Context) {
         // 1. Foreground app & Mode decision
         setTickPhase(TickPhase.FOREGROUND)
         val fgPkg = foregroundDetector.detectForegroundPackage(nowMs)
+        if (_config.value.fgPriorityEnabled && isScreenInteractive && !isSleepSaving) {
+            foregroundPriority.refreshLauncherIfDue(nowMs, fgPkg)
+        }
         setTickPhase(TickPhase.COMPUTE)
         val prevFg = lastForegroundPkg
         val appChanged = fgPkg.isNotBlank() && prevFg.isNotBlank() && fgPkg != prevFg && fgPkg != appContext.packageName
@@ -2882,45 +2896,56 @@ class GovernorEngine(context: Context) {
         val smartApply = smartOn && !isGameMode && appDemand.outputsActive
 
         // 5c. v5.8.0 Adaptive Resource Orchestration (part of the opt-in efficiency governor).
+        // v6.1.0: Foreground priority is independent of this block and works in Normal mode too.
         val orchOn = cfg.efficiencyLearningEnabled && isScreenInteractive && !isSleepSaving
-        val rawOrch = if (orchOn) {
-            val procStat = batch["/proc/stat"].orEmpty()
-            val bgOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
-            if (bgOn) {
+        val fgPriorityOn = cfg.fgPriorityEnabled && isScreenInteractive && !isSleepSaving
+        val fgPriorityLauncherNames = if (fgPriorityOn) foregroundPriority.launcherExclusionNames() else emptySet<String>()
+        val orchBgScopeOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
+        val orchBgOn = orchOn && orchBgScopeOn
+        val needBgSample = orchBgOn || fgPriorityOn
+        if (needBgSample) {
+            if (fgPriorityOn || smoothedTotalCpuLoad >= BG_SCAN_MIN_CPU_PCT) {
+                if (bgScanPaused) {
+                    bgScanPaused = false
+                    log(
+                        LogLevel.INFO,
+                        "Orchestrator",
+                        "Background scan resumed: total CPU load ${smoothedTotalCpuLoad.roundToInt()}%."
+                    )
+                }
+                backgroundIsolator.sample(
+                    nowMs,
+                    batch["/proc/stat"].orEmpty(),
+                    allCpuIds.size,
+                    fgPriorityLauncherNames
+                )
+            } else {
                 // v6.0.0: the scan walks every process of the background cpusets through root, which is expensive and
                 // pointless while the device is calm: below BG_SCAN_MIN_CPU_PCT there is no contention to find. The last
                 // measurement is kept (not reset) so the orchestrator's hold does not flap on every quiet tick.
-                if (smoothedTotalCpuLoad >= BG_SCAN_MIN_CPU_PCT) {
-                    if (bgScanPaused) {
-                        bgScanPaused = false
-                        log(
-                            LogLevel.INFO,
-                            "Orchestrator",
-                            "Background scan resumed: total CPU load ${smoothedTotalCpuLoad.roundToInt()}%."
-                        )
-                    }
-                    backgroundIsolator.sample(nowMs, procStat, allCpuIds.size)
-                } else {
-                    if (!bgScanPaused) {
-                        bgScanPaused = true
-                        log(
-                            LogLevel.INFO,
-                            "Orchestrator",
-                            "Background scan paused: total CPU load ${smoothedTotalCpuLoad.roundToInt()}% < ${
-                                BG_SCAN_MIN_CPU_PCT.roundToInt()
-                            }%, nothing to contend with."
-                        )
-                    }
-                    if (nowMs - lastBgSkipCountedMs >= 3_000L) {
-                        lastBgSkipCountedMs = nowMs
-                        profiler.onBackgroundScanSkipped()
-                    }
+                if (!bgScanPaused) {
+                    bgScanPaused = true
+                    log(
+                        LogLevel.INFO,
+                        "Orchestrator",
+                        "Background scan paused: total CPU load ${smoothedTotalCpuLoad.roundToInt()}% < ${
+                            BG_SCAN_MIN_CPU_PCT.roundToInt()
+                        }%, nothing to contend with."
+                    )
                 }
-            } else {
-                backgroundIsolator.resetSample()
-                bgScanPaused = false
+                if (nowMs - lastBgSkipCountedMs >= 3_000L) {
+                    lastBgSkipCountedMs = nowMs
+                    profiler.onBackgroundScanSkipped()
+                }
             }
-            OrchestratorStatus.backgroundPct.value = backgroundIsolator.backgroundPct
+        } else {
+            backgroundIsolator.resetSample()
+            bgScanPaused = false
+        }
+        val rawOrch = if (orchOn) {
+            val orchBgPct = if (orchBgScopeOn) backgroundIsolator.backgroundPct else -1f
+            val orchFgPct = if (orchBgScopeOn) backgroundIsolator.foregroundPct else 0f
+            OrchestratorStatus.backgroundPct.value = orchBgPct
             orchestrator.step(
                 OrchestratorInput(
                     nowMs = nowMs,
@@ -2933,8 +2958,8 @@ class GovernorEngine(context: Context) {
                     throttleStartC = effTempThrottle.startTempC,
                     thermalEnabled = effTempThrottle.enabled,
                     powerLimitActive = powerThrottleActive,
-                    backgroundPct = backgroundIsolator.backgroundPct,
-                    foregroundPct = backgroundIsolator.foregroundPct,
+                    backgroundPct = orchBgPct,
+                    foregroundPct = orchFgPct,
                     backgroundThresholdPct = cfg.orchBgThresholdPct.toFloat()
                 ),
                 cfg.efficiencyMode
@@ -2967,8 +2992,9 @@ class GovernorEngine(context: Context) {
                     allCpus = allCpuIds.toList(),
                     ownPid = android.os.Process.myPid(),
                     owned = { name ->
-                        // ART compile cores card and Game Thread Controller keep the last word on their processes.
-                        (artPinned && (name.startsWith("dex2oat") || name.startsWith("odrefresh"))) ||
+                        // ART compile cores card, Game Thread Controller and the default launcher keep the last word.
+                        fgPriorityLauncherNames.any { ForegroundPriorityLogic.commMatches(name, it) } ||
+                            (artPinned && (name.startsWith("dex2oat") || name.startsWith("odrefresh"))) ||
                             cfg.gamePackages.any { it.takeLast(15) == name || it.take(15) == name }
                     }
                 ).forEach { log(LogLevel.INFO, "Orchestrator", it) }
@@ -2985,6 +3011,24 @@ class GovernorEngine(context: Context) {
             OrchestratorStatus.verdict.value = newVerdict
             if (newVerdict != null) log(LogLevel.INFO, "Orchestrator", "${newVerdict.title}: ${newVerdict.action}")
         }
+
+        // 5d. v6.1.0 Foreground app, default launcher and background hog nice priority (no uclamp).
+        foregroundPriority.tick(
+            nowMs = nowMs,
+            enabled = fgPriorityOn,
+            screenInteractive = isScreenInteractive,
+            sleepSaving = isSleepSaving,
+            fgPkg = fgPkg,
+            fgNice = cfg.fgPriorityNice,
+            hogNice = cfg.fgHogNice,
+            hogPct = cfg.orchHogPct.toFloat(),
+            usage = backgroundIsolator.usage,
+            names = backgroundIsolator.names,
+            sampleSeq = backgroundIsolator.sequence,
+            ownPid = android.os.Process.myPid(),
+            priorityPackages = if (fgPriorityOn) AppControlStore.priorityPackages(appContext) else emptySet(),
+            gamePackages = cfg.gamePackages
+        )
 
         setTickPhase(TickPhase.CPU_WRITE)
         // 6. CPU cluster target selection & write-on-change (min = max)
@@ -4587,6 +4631,12 @@ class GovernorEngine(context: Context) {
 
         if (prev.gameThreadController.enabled && !next.gameThreadController.enabled) {
             gameThreadRuntime.reset()
+        }
+
+        if (prev.fgPriorityEnabled && !next.fgPriorityEnabled) {
+            engineScope.launch { foregroundPriority.restoreAll() }
+        } else if (!prev.fgPriorityEnabled && next.fgPriorityEnabled) {
+            engineScope.launch { foregroundPriority.onEnabled() }
         }
 
         if (controlJob?.isActive == true) {

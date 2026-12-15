@@ -298,6 +298,17 @@ shows the thresholds it has right now and lets you set them:
 - **Memory**: Usage, Swap, Kernel and LMK pages behind one switch on top. Usage holds the RAM overview and the boot switch, Swap holds ZRAM, the swap file, zswap and swap priority, Kernel holds the VM values, kswapd and ART compile cores, and LMK holds the low-memory killer card. The app remembers the last page you were on.
 - **Tuning**: opens on a list of groups (Speed ranges, Response & startup, Heat limits, Power limit, Screen-off saving, Overlay, Game boosts & extras, Game threads, Presets & hardware). Tap one to open it; use the back arrow to return. Groups with an On/Off badge show whether the feature is active.
 
+## 7s2. Foreground priority (Energy tab, 6.1.0)
+
+Energy › Efficiency controls now has a **Foreground priority** switch (off by default). It works in both Normal and Game mode and does not depend on the Efficiency governor or uclamp; it only changes Linux nice values.
+
+- **Foreground app:** when the foreground package changes, every thread under `/proc/<pid>/task/*` of that app is reniced to the chosen value (default `-6`, adjustable from `-10` to `-1`; `-20` is never used). The previous app's threads go back to the nice value they had before.
+- **Keeps it applied:** Android resets priorities when an app changes process state, so while the app stays in front the values are checked every 6 seconds and re-applied only when a thread differs.
+- **Default launcher:** the current default HOME app is resolved from Android's package manager, re-checked every 3 minutes and whenever the foreground app changes. All launcher threads get the same priority as the foreground app whether the launcher is in front or in the background, and again if its process restarts with a new pid. If you change the default launcher, the old one is restored and the new one gets priority. If the launcher is also the foreground app, it is handled once.
+- **Background hogs:** uses the same background CPU measurement and heavy-process tracking as the orchestrator's pin feature. A heavy background process is lowered to a positive nice value (default `+10`, adjustable `+1..+19`) and restored when it calms down or leaves the background.
+- **Never touched:** `surfaceflinger`, `system_server`, `audioserver`, `init`, `lmkd`, `zygote`/`zygote64`, CoreGovernor itself, App Control priority apps and your configured games. The launcher is also excluded from the `+10` hog renice, heavy-process pinning and background cpuset-narrowing measurements.
+- **Safe restore:** original nice values are saved to shared preferences before anything changes, so a killed app can still restore them on the next start. Turning the switch off, turning the screen off (or entering sleep saving) and stopping the service restore every value. Log lines appear under `ForegroundPriority` only when something actually changes.
+
 ## 8. Suggested starting points
 
 Daily use: start from the Balanced preset. Leave temperature and power throttling on. Keep Normal mode maximums below the top step if the phone gets warm.

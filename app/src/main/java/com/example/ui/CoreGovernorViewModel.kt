@@ -1072,6 +1072,16 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { it.copy(orchPinHogs = enabled, orchPinPolicy = policyId, orchHogPct = hogPct.coerceIn(20, 100)) }
     }
 
+    fun updateForegroundPriority(enabled: Boolean, fgNice: Int, hogNice: Int) {
+        engine.updateConfig {
+            it.copy(
+                fgPriorityEnabled = enabled,
+                fgPriorityNice = fgNice.coerceIn(-10, -1),
+                fgHogNice = hogNice.coerceIn(1, 19)
+            )
+        }
+    }
+
     fun resetPowerModel() {
         viewModelScope.launch(Dispatchers.IO) {
             engine.powerModel.reset()

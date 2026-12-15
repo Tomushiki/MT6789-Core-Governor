@@ -31,39 +31,65 @@ class BackgroundIsolator(context: Context, private val shell: RootShell) {
 
     fun resetSample() {
         usage = emptyMap()
+        names = emptyMap()
         lastProcs = emptyMap()
         lastTotal = 0L
         backgroundPct = -1f
         foregroundPct = 0f
     }
 
-    /** Reads the CPU time of every process in the background cpusets, whatever app is in front. */
-    suspend fun sample(nowMs: Long, procStat: String, cpuCount: Int) {
+    /**
+     * Reads the CPU time of every process in the background cpusets, whatever app is in front.
+     * [excludedNames] (v6.1.0: the default launcher package/process) are left out of the background
+     * measurement so they are never counted as background contention or cpuset-narrowing pressure.
+     */
+    suspend fun sample(
+        nowMs: Long,
+        procStat: String,
+        cpuCount: Int,
+        excludedNames: Set<String> = emptySet()
+    ) {
         if (nowMs - lastSampleMs < 3000L) return
         if (nowMs - lastSampleMs > 15_000L) resetSample()
         lastSampleMs = nowMs
         val cmd = "for g in background system-background; do while read p; do " +
             "read -r l < /proc/\$p/stat && echo \"\$l\"; done < /dev/cpuset/\$g/cgroup.procs; done 2>/dev/null"
         val out = shell.exec(cmd).stdout
-        val procs = ResourceOrchestrator.processJiffies(out)
-        names = out.lineSequence().mapNotNull { l ->
+        val allProcs = ResourceOrchestrator.processJiffies(out)
+        val allNames = out.lineSequence().mapNotNull { l ->
             val pid = l.substringBefore(' ').toIntOrNull() ?: return@mapNotNull null
             pid to l.substringAfter('(', "").substringBeforeLast(')')
         }.toMap()
+        val filteredNames = if (excludedNames.isEmpty()) {
+            allNames
+        } else {
+            allNames.filterValues { comm ->
+                excludedNames.none { ForegroundPriorityLogic.commMatches(comm, it) }
+            }
+        }
+        val filteredProcs = if (excludedNames.isEmpty()) {
+            allProcs
+        } else {
+            allProcs.filterKeys { it in filteredNames }
+        }
+        usage = emptyMap()
         val (busy, total) = ResourceOrchestrator.cpuJiffies(procStat) ?: return resetSample()
         val dTotal = total - lastTotal
-        if (lastTotal > 0L && lastProcs.isNotEmpty() && procs.isNotEmpty() && dTotal > 0L) {
+        if (lastTotal > 0L && lastProcs.isNotEmpty() && filteredProcs.isNotEmpty() && dTotal > 0L) {
             // Only processes seen both times, so a newly moved app's lifetime CPU is not counted.
-            val bg = procs.entries.sumOf { (pid, t) -> (t - (lastProcs[pid] ?: t)).coerceAtLeast(0L) }
+            val bg = filteredProcs.entries.sumOf { (pid, t) -> (t - (lastProcs[pid] ?: t)).coerceAtLeast(0L) }
             backgroundPct = (bg * 100f / dTotal).coerceIn(0f, 100f)
             foregroundPct = ((busy - lastBusy - bg) * 100f / dTotal).coerceIn(0f, 100f)
             val perCore = dTotal.toFloat() / cpuCount.coerceAtLeast(1)
-            usage = procs.mapValues { (pid, t) -> (t - (lastProcs[pid] ?: t)).coerceAtLeast(0L) * 100f / perCore }
+            usage = filteredProcs.mapValues { (pid, t) ->
+                (t - (lastProcs[pid] ?: t)).coerceAtLeast(0L) * 100f / perCore
+            }
             sequence++
         }
         lastBusy = busy
         lastTotal = total
-        lastProcs = procs
+        lastProcs = filteredProcs
+        names = filteredNames
     }
 
     /** [littleCpus] is a cpulist such as "0-5". Writes only on a change of state. */

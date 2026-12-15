@@ -548,6 +548,9 @@ class ConfigStorage(private val context: Context) {
             put("orchPinHogs", c.orchPinHogs)
             put("orchPinPolicy", c.orchPinPolicy)
             put("orchHogPct", c.orchHogPct)
+            put("fgPriorityEnabled", c.fgPriorityEnabled)
+            put("fgPriorityNice", c.fgPriorityNice)
+            put("fgHogNice", c.fgHogNice)
             put("minConfidencePct", c.minConfidencePct)
             put("smoothMinConfidencePct", c.smoothMinConfidencePct)
             put("smoothSliceMs", c.smoothSliceMs)
@@ -974,6 +977,9 @@ class ConfigStorage(private val context: Context) {
             orchPinHogs = obj.optBoolean("orchPinHogs", default.orchPinHogs),
             orchPinPolicy = obj.optInt("orchPinPolicy", default.orchPinPolicy),
             orchHogPct = obj.optInt("orchHogPct", default.orchHogPct).coerceIn(20, 100),
+            fgPriorityEnabled = obj.optBoolean("fgPriorityEnabled", default.fgPriorityEnabled),
+            fgPriorityNice = obj.optInt("fgPriorityNice", default.fgPriorityNice).coerceIn(-10, -1),
+            fgHogNice = obj.optInt("fgHogNice", default.fgHogNice).coerceIn(1, 19),
             minConfidencePct = obj.optInt("minConfidencePct", default.minConfidencePct).coerceIn(20, 95),
             smoothMinConfidencePct = obj.optInt("smoothMinConfidencePct", default.smoothMinConfidencePct).coerceIn(10, 95),
             smoothSliceMs = obj.optInt("smoothSliceMs", default.smoothSliceMs).coerceIn(30, 400),

@@ -6,6 +6,21 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.1.0] - 2026-12-15
+
+### Added
+- **Foreground priority** switch in Energy › Efficiency controls (off by default, works in Normal and Game mode and does not need the Efficiency governor). It uses `nice`/`renice` only, with no uclamp change.
+  - When the foreground package changes, all threads under `/proc/<pid>/task/*` of its process are reniced to a moderate value (default `-6`, adjustable `-10..-1`, never `-20`). The previous app's threads are restored to their original nice value.
+  - While the app stays in front the values are checked and re-applied every 6 seconds (within 5-10 s) and only if a thread differs, because Android resets priorities on process state changes. Commands are batched into one root shell exchange per pass and every original nice value is persisted before any change (SharedPreferences `foreground_priority`, like `orchestrator_pins`), so a killed app can still restore them.
+  - **Background hogs** reuse `BackgroundIsolator.usage/names` and the same `HogTracker` lifecycle as the pin feature: heavy background processes are lowered to `+10` by default (adjustable `+1..+19`) and released when they calm down or leave.
+  - **Default launcher** is resolved with `ACTION_MAIN` + `CATEGORY_HOME` + `MATCH_DEFAULT_ONLY`, re-resolved every 3 minutes and whenever the foreground package changes. All its threads keep the same priority as the foreground app whether or not it is in front, including after a process restart (new pid). A default launcher change restores the old launcher and applies the new one; if the launcher is also the foreground app it is handled once.
+  - Never touches `surfaceflinger`, `system_server`, `audioserver`, `init`, `lmkd`, `zygote`/`zygote64`, this app, App Control priority apps or configured games. The launcher is excluded from the `+10` hog renice, `HogPinner` and background cpuset-narrowing measurements.
+  - Everything is restored on toggle off, screen off/sleep saving and service stop. Logs only on change (`ForegroundPriority` tag). New unit tests cover clamps, launcher resolution, launcher-in-background priority, stat parsing, pid lookup and renice batch commands.
+- Version 6.1.0 (versionCode 148).
+
+### Notes
+- Not tested on a phone at the time of writing; the nice values are applied through the root shell and show in the Log tab under `ForegroundPriority` only when something changes.
+
 ## [6.0.0] - 2026-12-15
 
 ### Added

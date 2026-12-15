@@ -1,0 +1,151 @@
+package com.example
+
+import com.example.governor.ForegroundPriorityLogic
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ForegroundPriorityTest {
+    private fun fakeStat(pid: Int, comm: String, nice: Int): String {
+        val fields = MutableList(50) { "0" }
+        fields[0] = "S"
+        fields[16] = nice.toString()
+        return "$pid ($comm) " + fields.joinToString(" ")
+    }
+
+    @Test
+    fun niceValuesAreClampedAndModerate() {
+        assertEquals(-6, ForegroundPriorityLogic.DEFAULT_FG_NICE)
+        assertEquals(10, ForegroundPriorityLogic.DEFAULT_HOG_NICE)
+        assertEquals(-10, ForegroundPriorityLogic.clampFgNice(-20))
+        assertEquals(-1, ForegroundPriorityLogic.clampFgNice(0))
+        assertEquals(1, ForegroundPriorityLogic.clampHogNice(-5))
+        assertEquals(19, ForegroundPriorityLogic.clampHogNice(50))
+    }
+
+    @Test
+    fun launcherResolutionTurnsProcessNameIntoPackageOrColonProcess() {
+        val pkg = "com.sec.android.app.launcher"
+        assertEquals(pkg, ForegroundPriorityLogic.launcherProcessName(pkg, null))
+        assertEquals(pkg, ForegroundPriorityLogic.launcherProcessName(pkg, "  "))
+        assertEquals(pkg, ForegroundPriorityLogic.launcherProcessName(pkg, pkg))
+        assertEquals("com.miui.home:home", ForegroundPriorityLogic.launcherProcessName("com.miui.home", ":home"))
+        assertEquals(
+            "com.miui.home:home",
+            ForegroundPriorityLogic.launcherProcessName("com.miui.home", "com.miui.home:home")
+        )
+        // A long package name is matched through its 15-byte comm prefix.
+        assertTrue(ForegroundPriorityLogic.commMatches("com.sec.android", pkg))
+        assertTrue(ForegroundPriorityLogic.isProtectedName("surfaceflinger"))
+        // Secondary processes of a protected package (pkg:xxx) match through the prefix too.
+        assertTrue(ForegroundPriorityLogic.matchesAnyPackage("com.example:wo", setOf("com.example")))
+        assertFalse(ForegroundPriorityLogic.matchesAnyPackage("com.other:work", setOf("com.example")))
+    }
+
+    @Test
+    fun launcherInBackgroundKeepsItsPriority() {
+        val before = ForegroundPriorityLogic.planTargets(
+            fgPids = setOf(200),
+            launcherPids = setOf(100),
+            hogPids = setOf(100, 300),
+            fgNice = -6,
+            hogNice = 10
+        )
+        assertEquals(ForegroundPriorityLogic.Role.LAUNCHER, before[100]!!.role)
+        assertEquals(-6, before[100]!!.nice)
+        assertEquals(ForegroundPriorityLogic.Role.HOG, before[300]!!.role)
+        assertEquals(10, before[300]!!.nice)
+        assertEquals(ForegroundPriorityLogic.Role.FOREGROUND, before[200]!!.role)
+
+        // The foreground app goes away / changes to 400: the launcher (100) still keeps -6, never the hog +10.
+        val after = ForegroundPriorityLogic.planTargets(
+            fgPids = setOf(400),
+            launcherPids = setOf(100),
+            hogPids = setOf(100, 300),
+            fgNice = -6,
+            hogNice = 10
+        )
+        assertEquals(ForegroundPriorityLogic.Role.LAUNCHER, after[100]!!.role)
+        assertEquals(-6, after[100]!!.nice)
+        assertFalse(after.containsKey(200))
+
+        // Launcher is also the foreground app: one pid entry, handled once with the foreground nice.
+        val both = ForegroundPriorityLogic.planTargets(
+            fgPids = setOf(100),
+            launcherPids = setOf(100),
+            hogPids = emptySet(),
+            fgNice = -5,
+            hogNice = 10
+        )
+        assertEquals(1, both.size)
+        assertEquals(ForegroundPriorityLogic.Role.LAUNCHER, both[100]!!.role)
+        assertEquals(-5, both[100]!!.nice)
+    }
+
+    @Test
+    fun reniceBatchKeepsOrderMarksEachTidAndParsesOutput() {
+        val cmds = listOf(
+            ForegroundPriorityLogic.buildReniceCommand(201, -6),
+            ForegroundPriorityLogic.buildReniceCommand(202, 10)
+        )
+        assertEquals("renice -n -6 -p 201", cmds[0])
+        assertEquals("renice -n 10 -p 202", cmds[1])
+        val script = ForegroundPriorityLogic.buildReniceBatchScript(listOf(201, 202), cmds)
+        val i1 = script.indexOf(cmds[0])
+        val i2 = script.indexOf(cmds[1])
+        assertTrue(i1 in 0 until i2 && i2 < i1 + 160)
+        assertTrue(script.contains("echo __FP_OK_201"))
+        assertTrue(script.contains("echo __FP_OK_202"))
+        val ok = ForegroundPriorityLogic.parseReniceBatchOk(
+            "__FP_OK_201\r\nnoise\n__FP_OK_202\n__FP_BAD\n"
+        )
+        assertEquals(setOf(201, 202), ok)
+    }
+
+    @Test
+    fun statParsingExtractsCommAndNice() {
+        val stat = fakeStat(1234, "my (app)", -6)
+        assertEquals("my (app)", ForegroundPriorityLogic.processNameFromStat(stat))
+        assertEquals(-6, ForegroundPriorityLogic.niceFromStat(stat))
+
+        val pStat = fakeStat(1234, "com.example.app", 0)
+        val tStat = fakeStat(1234, "RenderThread", -6)
+        val scan = ForegroundPriorityLogic.parseThreadScan(
+            "P|1234|$pStat\nT|1234|1234|$pStat\nT|1234|1235|$tStat\r\n"
+        )
+        assertEquals("com.example.app", scan.procs[1234]?.comm)
+        assertEquals(2, scan.threads[1234]?.size)
+        assertEquals(-6, scan.threads[1234]?.first { it.tid == 1235 }?.nice)
+    }
+
+    @Test
+    fun pidLookupScriptValidatesTokensAndParsesRoles() {
+        val script = ForegroundPriorityLogic.buildPidLookupScript(
+            "com.example.app",
+            "com.android.launcher3"
+        )
+        assertNotNull(script)
+        assertTrue(script!!.contains("com.example.app"))
+        assertTrue(script.contains("com.android.launcher3"))
+        assertNull(ForegroundPriorityLogic.buildPidLookupScript("com.example.app; rm -rf /", null))
+        assertNull(ForegroundPriorityLogic.buildPidLookupScript("", ""))
+
+        val roles = ForegroundPriorityLogic.parsePidLookup("FG|100\nL|200\nFG|300\nnoise\n")
+        assertEquals(setOf(100, 300), roles.first)
+        assertEquals(setOf(200), roles.second)
+    }
+
+    @Test
+    fun savedNiceRoundTripsAndThreadScriptHandlesEmptyList() {
+        val saved = ForegroundPriorityLogic.SavedNice(100, 101, 0, "com.foo:home")
+        assertEquals(saved, ForegroundPriorityLogic.decodeSaved(ForegroundPriorityLogic.encodeSaved(saved)))
+        assertNull(ForegroundPriorityLogic.decodeSaved("broken"))
+        assertNull(ForegroundPriorityLogic.buildThreadScanScript(emptySet()))
+        val scanScript = ForegroundPriorityLogic.buildThreadScanScript(setOf(123, 456))
+        assertNotNull(scanScript)
+        assertTrue(scanScript!!.contains("for p in 123 456"))
+    }
+}

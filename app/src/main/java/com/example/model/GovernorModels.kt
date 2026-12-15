@@ -576,6 +576,12 @@ data class GovernorConfig(
     val orchPinPolicy: Int = -1,
     /** Percent of one core that makes a background process a hog. */
     val orchHogPct: Int = 50,
+    /** v6.1.0: foreground app / default launcher / background hog nice priority (off by default). */
+    val fgPriorityEnabled: Boolean = false,
+    /** nice value for the foreground app and default launcher; -6 by default, never -20. */
+    val fgPriorityNice: Int = -6,
+    /** nice value for heavy background processes; +10 by default. */
+    val fgHogNice: Int = 10,
     val minConfidencePct: Int = 60,
     /** v4.0.6: average model confidence the smooth power limit needs before it switches between two steps. */
     val smoothMinConfidencePct: Int = 40,

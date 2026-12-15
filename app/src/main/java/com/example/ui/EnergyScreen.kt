@@ -111,6 +111,7 @@ fun EnergyScreen(
     isRunning: Boolean,
     onUpdateBackground: (Int, Int) -> Unit = { _, _ -> },
     onUpdatePinning: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
+    onUpdateForegroundPriority: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onUpdateSettings: (
         learningEnabled: Boolean?,
         efficiencyEnabled: Boolean?,
@@ -579,6 +580,52 @@ fun EnergyScreen(
                             )
                         }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SettingSwitchRow(
+                    title = stringResource(R.string.energy_fgprio_title),
+                    explanation = stringResource(R.string.energy_fgprio_desc),
+                    checked = config.fgPriorityEnabled,
+                    onCheckedChange = {
+                        onUpdateForegroundPriority(it, config.fgPriorityNice, config.fgHogNice)
+                    },
+                    testTag = "switch_foreground_priority"
+                )
+                if (config.fgPriorityEnabled) {
+                    SettingSliderRow(
+                        title = stringResource(R.string.energy_fgprio_fg_nice),
+                        valueText = if (config.fgPriorityNice > 0) "+${config.fgPriorityNice}" else "${config.fgPriorityNice}",
+                        explanation = stringResource(R.string.energy_fgprio_fg_nice_desc),
+                        value = config.fgPriorityNice.toFloat(),
+                        valueRange = -10f..-1f,
+                        steps = 8,
+                        onValueChange = {
+                            onUpdateForegroundPriority(
+                                true,
+                                it.roundToInt().coerceIn(-10, -1),
+                                config.fgHogNice
+                            )
+                        },
+                        testTag = "slider_fg_priority_nice"
+                    )
+                    SettingSliderRow(
+                        title = stringResource(R.string.energy_fgprio_hog_nice),
+                        valueText = if (config.fgHogNice > 0) "+${config.fgHogNice}" else "${config.fgHogNice}",
+                        explanation = stringResource(R.string.energy_fgprio_hog_nice_desc),
+                        value = config.fgHogNice.toFloat(),
+                        valueRange = 1f..19f,
+                        steps = 17,
+                        onValueChange = {
+                            onUpdateForegroundPriority(
+                                true,
+                                config.fgPriorityNice,
+                                it.roundToInt().coerceIn(1, 19)
+                            )
+                        },
+                        testTag = "slider_hog_nice"
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
