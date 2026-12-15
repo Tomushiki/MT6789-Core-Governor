@@ -1244,6 +1244,8 @@
     <string name="bw_collecting_desc">%1$s / %2$s hours logged in this window. Keep the governor service running for a few hours to see your pace and causes; try the What if tab meanwhile.</string>
     <string name="bw_monthly_pace">~%1$s%% / month</string>
     <string name="bw_observed_meta">Based on %1$s hours • ~%2$s%% / year</string>
+    <string name="bw_observed_meta_collecting">Based on %1$s hours • yearly: collecting</string>
+    <string name="bw_collecting_value">Collecting</string>
     <string name="bw_grade_pill">Grade %1$s</string>
     <string name="bw_conf_low">Low</string>
     <string name="bw_conf_med">Medium</string>
@@ -1254,6 +1256,8 @@
     <string name="bw_months_60_plus">60+ mo</string>
     <string name="bw_months_val">~%1$d mo</string>
     <string name="bw_stat_efc_day">Cycles / day</string>
+    <string name="bw_stat_efc_soc">from battery %%: %1$s</string>
+    <string name="bw_efc_diff_note">Power-based cycles and battery %% cycles differ by %1$d%%</string>
     <string name="bw_stat_to_80">Est. to 80%</string>
     <string name="bw_stat_avg_temp">Avg / peak</string>
     <string name="bw_proj_from_soh">From current estimated SoH</string>

@@ -16,8 +16,8 @@
 package com.example.governor
 
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.pow
 
 /**
  * Pure lithium-ion aging & wear attribution constants.
@@ -37,10 +37,31 @@ object WearConstants {
     const val DAY_MS = 86_400_000L
     const val MAX_RETENTION_DAYS = 90
     const val SESSION_GAP_MS = 30 * 60_000L // matches BatteryHistoryMath.SESSION_GAP_MS
+    const val MAX_POWER_HOLD_MS = 3 * 60_000L // one stale power reading never drives cycle wear beyond 3 min
     const val MIN_COLLECTING_HOURS = 6.0
+    const val SHRINK_PRIOR_HOURS = 120.0
+    const val EFC_SCALE_WINDOW_DAYS = 2
+    const val EFC_SCALE_MIN_HOURS = 12.0
+    const val EFC_SCALE_MIN_POWER_EFC = 0.5
+    const val EFC_SCALE_MIN = 0.6
+    const val EFC_SCALE_MAX = 1.1
+    const val EFC_DIFF_NOTE_RATIO = 0.30
     const val SOH_TARGET_PCT = 80f
     const val MONTHS_CAP = 60f
     const val DEFAULT_CAPACITY_WH = 19.25f // ~5000 mAh @ 3.85 V fallback when capacity is unknown
+
+    /** Calendar aging Arrhenius activation energy (eV) and clamp (~2x per +10 C around 25 C). */
+    const val CALENDAR_TEMP_EA_EV = 0.50
+    const val CALENDAR_TEMP_MIN_FACTOR = 0.8
+    const val CALENDAR_TEMP_MAX_FACTOR = 4.0
+
+    /** Cycle aging uses a weaker temperature sensitivity (Ea ~0.25 eV, ~1.4x per +10 C). */
+    const val CYCLE_TEMP_EA_EV = 0.25
+    const val CYCLE_TEMP_MIN_FACTOR = 0.9
+    const val CYCLE_TEMP_MAX_FACTOR = 2.5
+
+    const val TEMP_REF_K = 298.15 // 25 C
+    const val BOLTZMANN_EV_PER_K = 8.617333262e-5
 }
 
 enum class WearCause {
@@ -130,7 +151,8 @@ data class WearDailyBucket(
     val hotChargeMs: Long = 0L,
     val highSocMs: Long = 0L,
     val lowSocMs: Long = 0L,
-    val breakdown: WearBreakdown = WearBreakdown()
+    val breakdown: WearBreakdown = WearBreakdown(),
+    val socEfc: Double = 0.0
 ) {
     fun withAccumulated(
         dtMs: Long,
@@ -138,7 +160,8 @@ data class WearDailyBucket(
         isCharging: Boolean,
         wattsAbs: Float,
         pct: Int,
-        step: WearStepResult
+        step: WearStepResult,
+        socEfcDelta: Double = 0.0
     ): WearDailyBucket {
         val validTemp = tempC in -20f..85f
         return copy(
@@ -152,7 +175,8 @@ data class WearDailyBucket(
             hotChargeMs = hotChargeMs + if (isCharging && tempC >= 40f) dtMs else 0L,
             highSocMs = highSocMs + if (pct >= 80) dtMs else 0L,
             lowSocMs = lowSocMs + if (pct < 10) dtMs else 0L,
-            breakdown = breakdown + step.breakdown
+            breakdown = breakdown + step.breakdown,
+            socEfc = socEfc + socEfcDelta.coerceAtLeast(0.0)
         )
     }
 }
@@ -183,6 +207,8 @@ data class WearReport(
     val collecting: Boolean,
     val efc: Float,
     val efcPerDay: Float,
+    val socEfc: Float,
+    val socEfcPerDay: Float,
     val wearPct: Float,
     val monthlyWearPct: Float,
     val yearlyWearPct: Float,
@@ -223,12 +249,35 @@ data class WhatIfResult(
 
 object BatteryWearMath {
 
-    /** Arrhenius thermal acceleration factor centered at 25 °C (doubling every +10 °C), clamped 0.8..6.0. */
-    fun arrheniusTempFactor(tempC: Float): Double {
+    private fun tempFactor(tempC: Float, eaEv: Double, minFactor: Double, maxFactor: Double): Double {
         if (!tempC.isFinite()) return 1.0
-        val clamped = tempC.coerceIn(-20f, 80f).toDouble()
-        return 2.0.pow((clamped - 25.0) / 10.0).coerceIn(0.8, 6.0)
+        val tempK = tempC.coerceIn(-20f, 80f).toDouble() + 273.15
+        val exponent = (eaEv / WearConstants.BOLTZMANN_EV_PER_K) *
+            (1.0 / WearConstants.TEMP_REF_K - 1.0 / tempK)
+        return exp(exponent).coerceIn(minFactor, maxFactor)
     }
+
+    /**
+     * Calendar-aging Arrhenius factor centered at 25 °C (Ea ~0.5 eV, ~1.9x per +10 °C),
+     * clamped 0.8..4.0. Kept under the original name for compatibility.
+     */
+    fun arrheniusTempFactor(tempC: Float): Double = tempFactor(
+        tempC,
+        WearConstants.CALENDAR_TEMP_EA_EV,
+        WearConstants.CALENDAR_TEMP_MIN_FACTOR,
+        WearConstants.CALENDAR_TEMP_MAX_FACTOR
+    )
+
+    /**
+     * Cycle-aging temperature factor: weaker than calendar aging (Ea ~0.25 eV, ~1.4x per +10 °C),
+     * clamped 0.9..2.5 so a warm discharge/charge is not double-counted as full Arrhenius heat.
+     */
+    fun cycleTempFactor(tempC: Float): Double = tempFactor(
+        tempC,
+        WearConstants.CYCLE_TEMP_EA_EV,
+        WearConstants.CYCLE_TEMP_MIN_FACTOR,
+        WearConstants.CYCLE_TEMP_MAX_FACTOR
+    )
 
     /** Calendar SoC voltage stress multiplier. Returns (factor, primaryCauseOrNull). */
     fun socCalendarStress(pct: Int): Pair<Double, WearCause?> = when {
@@ -259,8 +308,8 @@ object BatteryWearMath {
 
     fun hotChargeFactor(isCharging: Boolean, tempC: Float): Double = when {
         !isCharging -> 1.0
-        tempC >= 45f -> 1.60
-        tempC >= 40f -> 1.25
+        tempC >= 45f -> 1.35
+        tempC >= 40f -> 1.15
         else -> 1.0
     }
 
@@ -297,8 +346,11 @@ object BatteryWearMath {
     /**
      * Evaluates one time step `[sample.dtMs]` and attributes both calendar and cycle aging cleanly
      * so `breakdown.totalPct` equals the exact modeled wear.
+     *
+     * [efcScale] multiplies only the cycle-wear portion; the returned [WearStepResult.efc] stays the
+     * raw power-based EFC so the bucket can still cross-check it against battery-percent EFC.
      */
-    fun stepInterval(sample: WearIntervalSample): WearStepResult {
+    fun stepInterval(sample: WearIntervalSample, efcScale: Double = 1.0): WearStepResult {
         if (sample.dtMs <= 0L || sample.pct !in 0..100) {
             return WearStepResult(0.0, 0.0, 0.0, WearBreakdown())
         }
@@ -307,18 +359,20 @@ object BatteryWearMath {
         val dtHours = sample.dtMs.toDouble() / 3_600_000.0
         val tempC = if (sample.tempC.isFinite() && sample.tempC in -30f..90f) sample.tempC else 25f
         val wattsAbs = sample.wattsAbs.takeIf { it.isFinite() && it >= 0f }?.toDouble() ?: 0.0
+        val safeScale = if (efcScale.isFinite() && efcScale >= 0.0) efcScale else 1.0
 
-        val arrh = arrheniusTempFactor(tempC)
+        val calTempF = arrheniusTempFactor(tempC)
+        val cycTempF = cycleTempFactor(tempC)
 
         // 1) Calendar component
         val baseCal = dtHours * (WearConstants.CALENDAR_WEAR_PCT_PER_YEAR / WearConstants.HOURS_PER_YEAR)
         val (socCalF, socCalCause) = socCalendarStress(sample.pct)
-        val totalCal = baseCal * arrh * socCalF
+        val totalCal = baseCal * calTempF * socCalF
         var calBreakdown = attributeMultiplicative(
             base = baseCal,
             total = totalCal,
             factors = listOf(
-                WearCause.HEAT to arrh,
+                WearCause.HEAT to calTempF,
                 (socCalCause ?: WearCause.HIGH_SOC) to socCalF
             )
         )
@@ -329,8 +383,9 @@ object BatteryWearMath {
         val whIn = if (sample.isCharging) whMoved else 0.0
         val whOut = if (!sample.isCharging) whMoved else 0.0
 
-        if (efc > 0.0) {
-            val baseCycle = efc * WearConstants.CYCLE_WEAR_PCT_PER_EFC
+        val cycleEfc = efc * safeScale
+        if (cycleEfc > 0.0) {
+            val baseCycle = cycleEfc * WearConstants.CYCLE_WEAR_PCT_PER_EFC
             val cRate = wattsAbs / capWh
             val cRateF = cRateFactor(cRate, sample.isCharging)
             val cRateCause = if (sample.isCharging) WearCause.FAST_CHARGE else WearCause.HEAVY_DRAW
@@ -340,12 +395,12 @@ object BatteryWearMath {
             val loSocCycF = lowSocCycleFactor(sample.pct)
             val dodF = dodFactor(sample.dodPct)
 
-            val totalCycle = baseCycle * arrh * cRateF * hotChgF * coldChgF * hiSocCycF * loSocCycF * dodF
+            val totalCycle = baseCycle * cycTempF * cRateF * hotChgF * coldChgF * hiSocCycF * loSocCycF * dodF
             val cycBreakdown = attributeMultiplicative(
                 base = baseCycle,
                 total = totalCycle,
                 factors = listOf(
-                    WearCause.HEAT to arrh,
+                    WearCause.HEAT to cycTempF,
                     cRateCause to cRateF,
                     WearCause.HOT_CHARGE to hotChgF,
                     WearCause.COLD_CHARGE to coldChgF,
@@ -462,6 +517,7 @@ object BatteryWearMath {
         var gapMs = 0L
         var gapCnt = 0
         var efc = 0.0
+        var socEfc = 0.0
         var tempWMs = 0.0
         var bd = WearBreakdown()
         for (b in selected) {
@@ -469,6 +525,7 @@ object BatteryWearMath {
             gapMs += b.gapMs
             gapCnt += b.gapCount
             efc += b.efcSum
+            socEfc += b.socEfc
             tempWMs += b.tempWeightedMs
             bd += b.breakdown
         }
@@ -477,11 +534,15 @@ object BatteryWearMath {
         val gapHours = gapMs.toDouble() / 3_600_000.0
         val collecting = obsHours < WearConstants.MIN_COLLECTING_HOURS
         val wearTotal = bd.totalPct
-        val monthlyRate = if (obsHours > 0.01) {
+        val measuredMonthly = if (obsHours > 0.01) {
             ((wearTotal / obsHours) * 24.0 * WearConstants.DAYS_PER_MONTH).toFloat()
         } else 0f
+        val priorMonthly = simulateWhatIf(WhatIfInputs()).monthlyWearPct
+        val weight = (obsHours / WearConstants.SHRINK_PRIOR_HOURS).coerceIn(0.0, 1.0).toFloat()
+        val monthlyRate = weight * measuredMonthly + (1f - weight) * priorMonthly
         val yearlyRate = monthlyRate * (365.25f / 30f)
         val efcPerDay = if (obsHours > 0.01) ((efc / obsHours) * 24.0).toFloat() else 0f
+        val socEfcPerDay = if (obsHours > 0.01) ((socEfc / obsHours) * 24.0).toFloat() else 0f
         val avgTemp = if (obsMs > 0L) (tempWMs / obsMs).toFloat() else 0f
 
         val totalSpanMs = (obsMs + gapMs).coerceAtLeast(1L)
@@ -529,6 +590,8 @@ object BatteryWearMath {
             collecting = collecting,
             efc = efc.toFloat(),
             efcPerDay = efcPerDay,
+            socEfc = socEfc.toFloat(),
+            socEfcPerDay = socEfcPerDay,
             wearPct = wearTotal.toFloat(),
             monthlyWearPct = monthlyRate,
             yearlyWearPct = yearlyRate,
@@ -589,6 +652,7 @@ object BatteryWearMath {
         hotChargeMs = (b.hotChargeMs * f).toLong(),
         highSocMs = (b.highSocMs * f).toLong(),
         lowSocMs = (b.lowSocMs * f).toLong(),
+        socEfc = b.socEfc * f,
         breakdown = WearBreakdown(
             baselinePct = b.breakdown.baselinePct * f,
             heatPct = b.breakdown.heatPct * f,

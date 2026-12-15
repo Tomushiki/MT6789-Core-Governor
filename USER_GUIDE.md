@@ -185,11 +185,15 @@ If the governor does not stay running for a minute after an automatic start at b
   3. Safety checks revert and block any candidate that hits thermal limits, excessive power throttling, or a >15% drop in 5% low FPS.
   4. Lock individual tweaks you want untouched, inspect every trial in the **Trial Journal**, or use **Reset to baseline**, **Revert to my settings**, or **Re-tune** at any time.
 
-## 7m. Battery wear calculator (Energy tab, 4.4.0)
+## 7m. Battery wear calculator (Energy tab, 4.4.0, refined 6.1.1)
 
 CoreGovernor estimates how fast your battery is wearing out from the temperature, charge level, power draw and depth-of-discharge readings the service already logs every minute (nothing is uploaded and no extra timers run). Numbers are **estimates** built to help compare charging and gaming habits rather than exact lab measurements.
 
 - **Your wear (24h / 7d / 30d):** once at least 6 hours are logged in a window, shows an estimated monthly and yearly wear pace, an A–E habit grade, rough months until 80% health, a breakdown of what drove that wear (heat, staying near 100%, fast or hot charging, heavy drain, deep cycles), and up to three top tips with estimated monthly savings.
+- **Two temperature curves (6.1.1):** calendar aging keeps the strong Arrhenius curve (about twice the wear per +10 °C), while cycle aging uses a weaker one (about 1.4x per +10 °C), so a warm gaming session is not counted twice. Hot charging adds only a mild extra factor because it already stacks on the heat factor.
+- **Cross-check from battery % (6.1.1):** under **Cycles / day** a small "from battery %" figure shows the cycles implied by how much the charge percentage moved. When the two differ by more than 30%, a note points it out, and over the last two days the power-based cycles are gently blended toward the percentage-based ones.
+- **Stale power readings (6.1.1):** a single power reading is held for at most 3 minutes of an interval; the rest of a longer interval only counts for calendar aging, never for cycle wear.
+- **Short windows are shrunk toward a typical day (6.1.1):** with little data the estimate is pulled toward a default 1 cycle/day, 32 °C, 85% charge limit scenario, fully trusting your own measurements at 120 observed hours. The yearly figure and months-to-80 projection are shown only when Confidence is Medium or High; otherwise they read "collecting".
 - **Off-service gaps:** time while the service was stopped is shown as unobserved gaps and is never counted as wear; if coverage is low, Confidence stays at Low.
 - **What if simulator:** adjust charge limit, charger watts, typical temperature, daily cycles and overnight charging to see how habit changes alter your estimated monthly wear and compare against your recorded baseline.
 - **Reset wear data:** clears the 90-day wear log without touching your battery capacity estimate or governor settings.

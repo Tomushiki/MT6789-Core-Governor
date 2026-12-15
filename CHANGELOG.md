@@ -6,6 +6,18 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.1.1] - 2026-12-15
+
+### Changed
+- **Battery wear estimate is less aggressive and more honest about short windows.** Only the battery wear estimator changed (no governor, service or UI behaviour outside its card).
+  - **Two temperature curves.** Calendar aging keeps the strong Arrhenius curve (Ea ~0.5 eV, about x2 per +10 °C, clamp 0.8..4.0) while cycle aging uses a weaker one (Ea ~0.25 eV, about x1.4 per +10 °C, clamp 0.9..2.5), so warm cycling is no longer double-penalised. The cause breakdown still sums exactly to the modeled total.
+  - **Milder hot-charge factor** (1.15 at >=40 °C, 1.35 at >=45 °C instead of 1.25/1.60), because it already stacks on the heat factor.
+  - **One power reading is held for at most 3 minutes** of any interval; the rest of a longer interval (up to the 30-minute session gap) counts only for calendar aging, never for cycle wear.
+  - **Cycles are cross-checked with battery %.** Each daily bucket also stores `socEfc` (sum of |delta %| / 200), shown in the card as "from battery %" under Cycles/day with a note when the two differ by more than 30%. Over the last 2 days (with >=12 observed hours and >=0.5 power EFC) the power-based cycles are blended toward the percentage-based ones (scale clamped 0.6..1.1) before cycle wear is computed. Old 22-field CSV lines still load, with the new field read as 0.
+  - **Short windows are shrunk toward a prior**: `w * measured + (1 - w) * prior` with `w = min(1, observedHours / 120)` and the default What-if scenario as prior. The yearly figure and the months-to-80 projection are only shown at Medium or High confidence; otherwise the card shows "collecting".
+- New unit tests cover both temperature factors and clamps, the hot-charge values, the 3-minute power hold, old-CSV decoding, the EFC blend gate and clamps, and the shrinkage.
+- Version 6.1.1 (versionCode 149).
+
 ## [6.1.0] - 2026-12-15
 
 ### Added

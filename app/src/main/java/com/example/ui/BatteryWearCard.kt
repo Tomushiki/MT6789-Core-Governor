@@ -313,6 +313,7 @@ private fun YourWearTab(
     }
 
     val gColor = gradeColor(report.grade)
+    val showProjection = report.confidence != WearConfidence.LOW
     val confLabel = when (report.confidence) {
         WearConfidence.LOW -> stringResource(R.string.bw_conf_low)
         WearConfidence.MEDIUM -> stringResource(R.string.bw_conf_med)
@@ -340,11 +341,18 @@ private fun YourWearTab(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = stringResource(
-                    R.string.bw_observed_meta,
-                    String.format(Locale.US, "%.1f", report.observedHours),
-                    String.format(Locale.US, "%.1f", report.yearlyWearPct)
-                ),
+                text = if (showProjection) {
+                    stringResource(
+                        R.string.bw_observed_meta,
+                        String.format(Locale.US, "%.1f", report.observedHours),
+                        String.format(Locale.US, "%.1f", report.yearlyWearPct)
+                    )
+                } else {
+                    stringResource(
+                        R.string.bw_observed_meta_collecting,
+                        String.format(Locale.US, "%.1f", report.observedHours)
+                    )
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -380,6 +388,7 @@ private fun YourWearTab(
 
     // 3 Stat Tiles
     val monthsText = when {
+        !showProjection -> stringResource(R.string.bw_collecting_value)
         report.monthsTo80Reached -> stringResource(R.string.bw_months_reached)
         report.monthsTo80Capped60Plus -> stringResource(R.string.bw_months_60_plus)
         else -> stringResource(R.string.bw_months_val, report.monthsTo80.roundToInt())
@@ -391,6 +400,10 @@ private fun YourWearTab(
         WearStatBox(
             label = stringResource(R.string.bw_stat_efc_day),
             value = String.format(Locale.US, "%.2f", report.efcPerDay),
+            secondary = stringResource(
+                R.string.bw_stat_efc_soc,
+                String.format(Locale.US, "%.2f", report.socEfcPerDay)
+            ),
             modifier = Modifier.weight(1f)
         )
         WearStatBox(
@@ -405,14 +418,31 @@ private fun YourWearTab(
         )
     }
 
-    Text(
-        text = stringResource(
-            if (report.sohKnown) R.string.bw_proj_from_soh else R.string.bw_proj_from_100
-        ),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 6.dp)
-    )
+    val maxEfc = maxOf(report.efcPerDay, report.socEfcPerDay)
+    val efcDiffPct = if (maxEfc > 0.001f) {
+        abs(report.efcPerDay - report.socEfcPerDay) / maxEfc * 100f
+    } else {
+        0f
+    }
+    if (efcDiffPct > (WearConstants.EFC_DIFF_NOTE_RATIO * 100f).toFloat()) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.bw_efc_diff_note, efcDiffPct.roundToInt()),
+            style = MaterialTheme.typography.labelSmall,
+            color = ext.warning
+        )
+    }
+
+    if (showProjection) {
+        Text(
+            text = stringResource(
+                if (report.sohKnown) R.string.bw_proj_from_soh else R.string.bw_proj_from_100
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
 
     Spacer(modifier = Modifier.height(12.dp))
     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -760,7 +790,8 @@ private fun WhatIfSlider(
 private fun WearStatBox(
     label: String,
     value: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    secondary: String? = null
 ) {
     Column(
         modifier = modifier
@@ -782,6 +813,14 @@ private fun WearStatBox(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (secondary != null) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = secondary,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 

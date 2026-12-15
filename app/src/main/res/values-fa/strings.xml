@@ -1014,6 +1014,8 @@
     <string name="bw_collecting_desc">%1$s از %2$s ساعت در این بازه ثبت شده است. سرویس را چند ساعت روشن نگه دارید تا نرخ و عوامل را ببینید؛ فعلاً از تب چه می‌شد اگر استفاده کنید.</string>
     <string name="bw_monthly_pace">~%1$s%% / ماه</string>
     <string name="bw_observed_meta">بر اساس %1$s ساعت • ~%2$s%% / سال</string>
+    <string name="bw_observed_meta_collecting">بر اساس %1$s ساعت • سالانه: در حال جمع‌آوری</string>
+    <string name="bw_collecting_value">در حال جمع‌آوری</string>
     <string name="bw_grade_pill">رتبه %1$s</string>
     <string name="bw_conf_low">کم</string>
     <string name="bw_conf_med">متوسط</string>
@@ -1024,6 +1026,8 @@
     <string name="bw_months_60_plus">+۶۰ ماه</string>
     <string name="bw_months_val">~%1$d ماه</string>
     <string name="bw_stat_efc_day">چرخه / روز</string>
+    <string name="bw_stat_efc_soc">از درصد باتری: %1$s</string>
+    <string name="bw_efc_diff_note">چرخه‌های مبتنی بر توان و درصد باتری %1$d%% تفاوت دارند</string>
     <string name="bw_stat_to_80">تخمین تا ۸۰٪</string>
     <string name="bw_stat_avg_temp">میانگین / اوج</string>
     <string name="bw_proj_from_soh">از سلامت تخمینی فعلی</string>

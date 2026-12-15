@@ -135,24 +135,43 @@ class BatteryWearStore(
                         gapCount = current.gapCount + 1
                     )
                 } else {
-                    val step = BatteryWearMath.stepInterval(
-                        WearIntervalSample(
-                            dtMs = dt,
-                            pct = prev.pct,
-                            isCharging = prev.state == BatteryState.CHARGING,
-                            wattsAbs = abs(prev.signedWatts),
-                            tempC = prev.tempC,
-                            capacityWh = capacityWh,
-                            dodPct = activeDodPct
-                        )
+                    val powerDtMs = minOf(dt, WearConstants.MAX_POWER_HOLD_MS)
+                    val sample = WearIntervalSample(
+                        dtMs = powerDtMs,
+                        pct = prev.pct,
+                        isCharging = prev.state == BatteryState.CHARGING,
+                        wattsAbs = abs(prev.signedWatts),
+                        tempC = prev.tempC,
+                        capacityWh = capacityWh,
+                        dodPct = activeDodPct
                     )
+                    val efcScale = computeEfcScale(bucketList, dayIdx)
+                    val powerStep = BatteryWearMath.stepInterval(sample, efcScale = efcScale)
+                    val step = if (dt > powerDtMs) {
+                        val calendarOnly = BatteryWearMath.stepInterval(
+                            sample.copy(
+                                dtMs = dt - powerDtMs,
+                                wattsAbs = 0f,
+                                isCharging = false
+                            )
+                        )
+                        WearStepResult(
+                            efc = powerStep.efc,
+                            whIn = powerStep.whIn,
+                            whOut = powerStep.whOut,
+                            breakdown = powerStep.breakdown + calendarOnly.breakdown
+                        )
+                    } else {
+                        powerStep
+                    }
                     current.withAccumulated(
                         dtMs = dt,
                         tempC = prev.tempC,
                         isCharging = prev.state == BatteryState.CHARGING,
                         wattsAbs = abs(prev.signedWatts),
                         pct = prev.pct,
-                        step = step
+                        step = step,
+                        socEfcDelta = abs(pct - prev.pct) / 200.0
                     )
                 }
                 if (existingIdx >= 0) {
@@ -263,8 +282,35 @@ class BatteryWearStore(
                 hotChargeMs = a.hotChargeMs + b.hotChargeMs,
                 highSocMs = a.highSocMs + b.highSocMs,
                 lowSocMs = a.lowSocMs + b.lowSocMs,
-                breakdown = a.breakdown + b.breakdown
+                breakdown = a.breakdown + b.breakdown,
+                socEfc = a.socEfc + b.socEfc
             )
+
+        /**
+         * Blends power-based EFC with battery-percent EFC over the last two calendar days.
+         * Stays at 1.0 until at least 12 observed hours and 0.5 power-based EFC are available.
+         */
+        internal fun computeEfcScale(buckets: List<WearDailyBucket>, dayIdx: Long): Double {
+            val minDay = dayIdx - (WearConstants.EFC_SCALE_WINDOW_DAYS - 1)
+            var observedMs = 0L
+            var powerEfc = 0.0
+            var socEfc = 0.0
+            for (b in buckets) {
+                if (b.dayIndex in minDay..dayIdx) {
+                    observedMs += b.observedMs
+                    powerEfc += b.efcSum
+                    socEfc += b.socEfc
+                }
+            }
+            val observedHours = observedMs.toDouble() / 3_600_000.0
+            if (observedHours < WearConstants.EFC_SCALE_MIN_HOURS ||
+                powerEfc < WearConstants.EFC_SCALE_MIN_POWER_EFC
+            ) {
+                return 1.0
+            }
+            return ((1.0 + socEfc / powerEfc) / 2.0)
+                .coerceIn(WearConstants.EFC_SCALE_MIN, WearConstants.EFC_SCALE_MAX)
+        }
 
         private fun fmt6(v: Double): String = String.format(Locale.US, "%.6f", v)
 
@@ -292,7 +338,8 @@ class BatteryWearStore(
                 fmt6(bd.hotChargePct),
                 fmt6(bd.coldChargePct),
                 fmt6(bd.heavyDrawPct),
-                fmt6(bd.deepCyclesPct)
+                fmt6(bd.deepCyclesPct),
+                fmt6(b.socEfc)
             ).joinToString(",")
         }
 
@@ -330,7 +377,8 @@ class BatteryWearStore(
                         coldChargePct = f[19].toDouble().coerceAtLeast(0.0),
                         heavyDrawPct = f[20].toDouble().coerceAtLeast(0.0),
                         deepCyclesPct = f[21].toDouble().coerceAtLeast(0.0)
-                    )
+                    ),
+                    socEfc = f.getOrNull(22)?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                 )
             } catch (_: Throwable) {
                 null
