@@ -17,8 +17,10 @@ package com.example.service
 
 import android.annotation.SuppressLint
 import android.app.NotificationManager
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -133,10 +135,79 @@ class QuickPanelController(
     private var wantedHandle: HandleSpec? = null
     private var handleAddFailures = 0
     private var overlayPermissionWarned = false
+    private var lastHiddenReason = ""
+    private var callbacksRegistered = false
     private val handleRetryRunnable = Runnable { retryHandleIfNeeded() }
+    private val handleBoundsRunnable = Runnable { correctHandleBounds() }
+
+    /**
+     * v6.1.3: a game switches to landscape while the handle already exists. The handle keeps the
+     * portrait x/y it was created with, so it can end up off-screen or under the game's controls.
+     */
+    private val componentCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            mainHandler.post { repositionHandle() }
+        }
+
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun onLowMemory() {}
+    }
+
+    private fun registerCallbacks() {
+        if (callbacksRegistered) return
+        try {
+            ctx.registerComponentCallbacks(componentCallbacks)
+            callbacksRegistered = true
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun unregisterCallbacks() {
+        mainHandler.removeCallbacks(handleBoundsRunnable)
+        if (!callbacksRegistered) return
+        callbacksRegistered = false
+        try {
+            ctx.unregisterComponentCallbacks(componentCallbacks)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun repositionHandle() {
+        val spec = wantedHandle ?: return
+        if (handle == null) return
+        removeHandle()
+        showHandle(spec.right, spec.yPermille, spec.style)
+    }
+
+    /** Corrects the handle position after a rotation settles (the callback can arrive before metrics do). */
+    private fun correctHandleBounds() {
+        val spec = wantedHandle ?: return
+        val view = handle ?: return
+        val p = view.layoutParams as? WindowManager.LayoutParams ?: return
+        val (sw, sh) = screenSize()
+        if (sw <= 0 || sh <= 0) return
+        val expectedX = if (spec.right) (sw - p.width).coerceAtLeast(0) else 0
+        val expectedY = HandleSnap.yFromPermille(spec.yPermille, p.height, sh)
+        if (p.x != expectedX || p.y != expectedY) {
+            p.x = expectedX
+            p.y = expectedY
+            try { wm.updateViewLayout(view, p) } catch (_: Throwable) {}
+            shownRight = spec.right
+            shownY = spec.yPermille
+        }
+    }
+
+    private fun scheduleBoundsChecks() {
+        mainHandler.removeCallbacks(handleBoundsRunnable)
+        // Rotation races: the callback and the final metrics can arrive a bit apart.
+        mainHandler.postDelayed(handleBoundsRunnable, 600L)
+        mainHandler.postDelayed(handleBoundsRunnable, 1_800L)
+        mainHandler.postDelayed(handleBoundsRunnable, 4_000L)
+    }
 
     fun start() {
         if (job?.isActive == true) return
+        registerCallbacks()
         job = scope.launch(Dispatchers.Main.immediate) {
             try {
                 combine(
@@ -168,9 +239,21 @@ class QuickPanelController(
                         }
                         val show = cfg.enabled && inGame && on && canDraw
                         if (show) {
+                            lastHiddenReason = ""
                             wantedHandle = cfg
                             showHandle(cfg.right, cfg.yPermille, cfg.style)
                         } else {
+                            // One line per reason change (not per tick), so a missing handle can be explained.
+                            val reason = when {
+                                !cfg.enabled -> "quick panel is off"
+                                !inGame -> "no game in front and no forced Game mode"
+                                !on -> "screen is off"
+                                else -> "Display over other apps is not allowed"
+                            }
+                            if (reason != lastHiddenReason) {
+                                lastHiddenReason = reason
+                                engine.log(LogLevel.INFO, "GameHUD", "handle hidden: $reason")
+                            }
                             wantedHandle = null
                             mainHandler.removeCallbacks(handleRetryRunnable)
                             handleAddFailures = 0
@@ -202,6 +285,7 @@ class QuickPanelController(
         wantedHandle = null
         handleAddFailures = 0
         mainHandler.removeCallbacks(handleRetryRunnable)
+        unregisterCallbacks()
         closeSheet(); removeHandle()
     }
 
@@ -306,6 +390,12 @@ class QuickPanelController(
             handle = v; shownRight = right; shownY = yPermille; shownStyle = style
             handleAddFailures = 0
             mainHandler.removeCallbacks(handleRetryRunnable)
+            engine.log(
+                LogLevel.INFO,
+                "GameHUD",
+                "handle shown at ${p.x},${p.y} (${p.width}x${p.height}px), right=$right"
+            )
+            scheduleBoundsChecks()
         } catch (t: Throwable) {
             handle = null
             scheduleHandleRetry(t)
