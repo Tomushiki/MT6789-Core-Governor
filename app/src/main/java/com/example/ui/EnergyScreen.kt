@@ -15,6 +15,7 @@
 
 package com.example.ui
 
+import androidx.compose.runtime.collectAsState
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -108,6 +109,8 @@ fun EnergyScreen(
     batterySnapshot: BatteryEstimatorUiSnapshot,
     config: GovernorConfig,
     isRunning: Boolean,
+    onUpdateBackground: (Int, Int) -> Unit = { _, _ -> },
+    onUpdatePinning: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onUpdateSettings: (
         learningEnabled: Boolean?,
         efficiencyEnabled: Boolean?,
@@ -500,6 +503,83 @@ fun EnergyScreen(
                     onCheckedChange = { onUpdateSettings(null, it, null, null, null) },
                     testTag = "switch_efficiency_governor"
                 )
+                val orchVerdict by com.example.governor.OrchestratorStatus.verdict.collectAsState()
+                orchVerdict?.takeIf { config.efficiencyLearningEnabled && isRunning }?.let { v ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "${v.title}: ${v.action}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                if (config.efficiencyLearningEnabled) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(stringResource(R.string.energy_bg_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(R.string.energy_bg_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(R.string.energy_bg_off, R.string.energy_bg_games, R.string.energy_bg_all).forEachIndexed { i, res ->
+                            FilterChip(
+                                selected = config.orchBgScope == i,
+                                onClick = { onUpdateBackground(i, config.orchBgThresholdPct) },
+                                label = { Text(stringResource(res)) },
+                                modifier = Modifier.testTag("chip_bg_scope_$i")
+                            )
+                        }
+                    }
+                    val bgNow by com.example.governor.OrchestratorStatus.backgroundPct.collectAsState()
+                    if (config.orchBgScope > 0) {
+                        SettingSliderRow(
+                            title = stringResource(R.string.energy_bg_threshold),
+                            valueText = "${config.orchBgThresholdPct}%" +
+                                if (isRunning && bgNow >= 0f) " (now ${bgNow.roundToInt()}%)" else "",
+                            explanation = stringResource(R.string.energy_bg_threshold_desc),
+                            value = config.orchBgThresholdPct.toFloat(),
+                            valueRange = 5f..40f,
+                            steps = 34,
+                            onValueChange = { onUpdateBackground(config.orchBgScope, it.roundToInt()) },
+                            testTag = "slider_bg_threshold"
+                        )
+                        SettingSwitchRow(
+                            title = stringResource(R.string.energy_pin_title),
+                            explanation = stringResource(R.string.energy_pin_desc),
+                            checked = config.orchPinHogs,
+                            onCheckedChange = { onUpdatePinning(it, config.orchPinPolicy, config.orchHogPct) },
+                            testTag = "switch_pin_hogs"
+                        )
+                        if (config.orchPinHogs) {
+                            val clusters by com.example.governor.OrchestratorStatus.clusters.collectAsState()
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = config.orchPinPolicy == -1,
+                                    onClick = { onUpdatePinning(true, -1, config.orchHogPct) },
+                                    label = { Text(stringResource(R.string.energy_pin_auto)) }
+                                )
+                                clusters.forEach { (id, label) ->
+                                    FilterChip(
+                                        selected = config.orchPinPolicy == id,
+                                        onClick = { onUpdatePinning(true, id, config.orchHogPct) },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                            SettingSliderRow(
+                                title = stringResource(R.string.energy_pin_level),
+                                valueText = "${config.orchHogPct}%",
+                                explanation = stringResource(R.string.energy_pin_level_desc),
+                                value = config.orchHogPct.toFloat(),
+                                valueRange = 20f..100f,
+                                steps = 15,
+                                onValueChange = { onUpdatePinning(true, config.orchPinPolicy, (it / 5f).roundToInt() * 5) },
+                                testTag = "slider_hog_pct"
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 

@@ -1020,6 +1020,14 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun updateBackgroundDetection(scope: Int, thresholdPct: Int) {
+        engine.updateConfig { it.copy(orchBgScope = scope.coerceIn(0, 2), orchBgThresholdPct = thresholdPct.coerceIn(5, 40)) }
+    }
+
+    fun updateHogPinning(enabled: Boolean, policyId: Int, hogPct: Int) {
+        engine.updateConfig { it.copy(orchPinHogs = enabled, orchPinPolicy = policyId, orchHogPct = hogPct.coerceIn(20, 100)) }
+    }
+
     fun resetPowerModel() {
         viewModelScope.launch(Dispatchers.IO) {
             engine.powerModel.reset()

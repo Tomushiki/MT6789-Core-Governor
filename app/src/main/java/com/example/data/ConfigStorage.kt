@@ -540,6 +540,11 @@ class ConfigStorage(private val context: Context) {
             put("powerModelLearningEnabled", c.powerModelLearningEnabled)
             put("efficiencyLearningEnabled", c.efficiencyLearningEnabled)
             put("efficiencyMode", c.efficiencyMode.name)
+            put("orchBgScope", c.orchBgScope)
+            put("orchBgThresholdPct", c.orchBgThresholdPct)
+            put("orchPinHogs", c.orchPinHogs)
+            put("orchPinPolicy", c.orchPinPolicy)
+            put("orchHogPct", c.orchHogPct)
             put("minConfidencePct", c.minConfidencePct)
             put("smoothMinConfidencePct", c.smoothMinConfidencePct)
             put("smoothSliceMs", c.smoothSliceMs)
@@ -958,6 +963,11 @@ class ConfigStorage(private val context: Context) {
             powerModelLearningEnabled = obj.optBoolean("powerModelLearningEnabled", default.powerModelLearningEnabled),
             efficiencyLearningEnabled = obj.optBoolean("efficiencyLearningEnabled", default.efficiencyLearningEnabled),
             efficiencyMode = enumOrDefault(obj.optString("efficiencyMode"), default.efficiencyMode),
+            orchBgScope = obj.optInt("orchBgScope", default.orchBgScope).coerceIn(0, 2),
+            orchBgThresholdPct = obj.optInt("orchBgThresholdPct", default.orchBgThresholdPct).coerceIn(5, 40),
+            orchPinHogs = obj.optBoolean("orchPinHogs", default.orchPinHogs),
+            orchPinPolicy = obj.optInt("orchPinPolicy", default.orchPinPolicy),
+            orchHogPct = obj.optInt("orchHogPct", default.orchHogPct).coerceIn(20, 100),
             minConfidencePct = obj.optInt("minConfidencePct", default.minConfidencePct).coerceIn(20, 95),
             smoothMinConfidencePct = obj.optInt("smoothMinConfidencePct", default.smoothMinConfidencePct).coerceIn(10, 95),
             smoothSliceMs = obj.optInt("smoothSliceMs", default.smoothSliceMs).coerceIn(30, 400),

@@ -259,6 +259,11 @@ class GovernorEngine(context: Context) {
         }
     }
 
+    private val orchestrator = ResourceOrchestrator()
+    private val hogPinner by lazy { HogPinner(appContext, rootShell) }
+    private var lastPinSequence = 0L
+    private val backgroundIsolator by lazy { BackgroundIsolator(appContext, rootShell) }
+
     /** On-device learned power model & opt-in efficiency governor helper. */
     val powerModel = PowerModel(java.io.File(appContext.filesDir, "power_model.json")) { level, tag, msg ->
         log(level, tag, msg)
@@ -1691,6 +1696,10 @@ class GovernorEngine(context: Context) {
             controlCpuWriter.clearPending()
             controlGpuWriter.clearPending()
             failedWriteCooldownUntil.clear()
+            backgroundIsolator.restore()
+            hogPinner.releaseAll()
+            orchestrator.reset()
+            OrchestratorStatus.verdict.value = null
             val backup = storage.loadOriginalHardwareBackup()
             if (backup != null) {
                 restoreFromBackup(backup)
@@ -2607,6 +2616,78 @@ class GovernorEngine(context: Context) {
         }
         val smartApply = smartOn && !isGameMode && appDemand.outputsActive
 
+        // 5c. v5.8.0 Adaptive Resource Orchestration (part of the opt-in efficiency governor).
+        val orchOn = cfg.efficiencyLearningEnabled && isScreenInteractive && !isSleepSaving
+        val rawOrch = if (orchOn) {
+            val procStat = batch["/proc/stat"].orEmpty()
+            val bgOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
+            if (bgOn) backgroundIsolator.sample(nowMs, procStat, allCpuIds.size) else backgroundIsolator.resetSample()
+            OrchestratorStatus.backgroundPct.value = backgroundIsolator.backgroundPct
+            orchestrator.step(
+                OrchestratorInput(
+                    nowMs = nowMs,
+                    isGame = isGameMode,
+                    busiestClusterLoadPct = clusterRawLoads.values.maxOrNull() ?: 0f,
+                    gpuLoadPct = prevGpu.smoothedLoadPct,
+                    gpuAvailable = prevGpu.available,
+                    fps = latestFps.toFloat(),
+                    tempC = tempC,
+                    throttleStartC = effTempThrottle.startTempC,
+                    thermalEnabled = effTempThrottle.enabled,
+                    powerLimitActive = powerThrottleActive,
+                    backgroundPct = backgroundIsolator.backgroundPct,
+                    foregroundPct = backgroundIsolator.foregroundPct,
+                    backgroundThresholdPct = cfg.orchBgThresholdPct.toFloat()
+                ),
+                cfg.efficiencyMode
+            )
+        } else {
+            orchestrator.reset()
+            OrchestratorPlan()
+        }
+        // An Auto-Tune trial must measure only its own change: no orchestrator floors or ceilings during one.
+        val tuning = isGameMode && cfg.autoTuneByPkg[fgPkg]?.let { it.enabled && !it.paused && it.pendingCandidate != null } == true
+        val orch = if (tuning) {
+            rawOrch.copy(cpuFloorPct = 0f, cpuCeilPct = 100f, gpuFloorPct = 0f, gpuCeilPct = 100f)
+        } else rawOrch
+        if (orchOn && cfg.orchPinHogs && (cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode))) {
+            if (OrchestratorStatus.clusters.value.isEmpty()) {
+                OrchestratorStatus.clusters.value = hw.cpuPolicies.map { p ->
+                    p.policyId to "CPU ${p.relatedCpus.sorted().joinToString(",")}"
+                }
+            }
+            if (backgroundIsolator.sequence != lastPinSequence) {
+                val artPinned = com.example.service.MemoryStore.art(appContext).mask != null
+                lastPinSequence = backgroundIsolator.sequence
+                val targetPolicy = hw.cpuPolicies.firstOrNull { it.policyId == cfg.orchPinPolicy }
+                    ?: hw.cpuPolicies.minByOrNull { it.origMaxFreqKhz }
+                hogPinner.update(
+                    usage = backgroundIsolator.usage,
+                    names = backgroundIsolator.names,
+                    hogPct = cfg.orchHogPct.toFloat(),
+                    targetCpus = targetPolicy?.relatedCpus?.sorted().orEmpty(),
+                    allCpus = allCpuIds.toList(),
+                    ownPid = android.os.Process.myPid(),
+                    owned = { name ->
+                        // ART compile cores card and Game Thread Controller keep the last word on their processes.
+                        (artPinned && (name.startsWith("dex2oat") || name.startsWith("odrefresh"))) ||
+                            cfg.gamePackages.any { it.takeLast(15) == name || it.take(15) == name }
+                    }
+                ).forEach { log(LogLevel.INFO, "Orchestrator", it) }
+            }
+        } else {
+            hogPinner.releaseAll()
+        }
+        val littleCpus = hw.cpuPolicies.minByOrNull { it.origMaxFreqKhz }?.relatedCpus?.sorted().orEmpty()
+        if (littleCpus.isNotEmpty()) {
+            backgroundIsolator.apply(orch.restrictBackground, "${littleCpus.first()}-${littleCpus.last()}")
+        }
+        val newVerdict = if (orchOn) orch.verdict else null
+        if (OrchestratorStatus.verdict.value != newVerdict) {
+            OrchestratorStatus.verdict.value = newVerdict
+            if (newVerdict != null) log(LogLevel.INFO, "Orchestrator", "${newVerdict.title}: ${newVerdict.action}")
+        }
+
         setTickPhase(TickPhase.CPU_WRITE)
         // 6. CPU cluster target selection & write-on-change (min = max)
         val clusterLiveList = mutableListOf<ClusterLiveState>()
@@ -2647,6 +2728,16 @@ class GovernorEngine(context: Context) {
                         val ff = (fw / 100f * maxAvailable).toLong()
                         if (ff > allowedMin) smartMin = ff.coerceIn(allowedMin, allowedMax)
                     }
+                }
+            }
+
+            // Orchestrator: only when no thermal/power cap is already cutting this cluster.
+            if (baseCapPct >= 99.5f && allowedMax > allowedMin) {
+                smartCapPct = minOf(smartCapPct, orch.cpuCeilPct)
+                if (orch.cpuFloorPct > 0f && rawLoad >= 60f) {
+                    val of = allowedMin + ((allowedMax - allowedMin) * (orch.cpuFloorPct / 100f)).toLong()
+                    smartMin = maxOf(smartMin, of)
+                    smartCapPct = baseCapPct
                 }
             }
 
@@ -2699,7 +2790,7 @@ class GovernorEngine(context: Context) {
                 }
             }
             val preActualFreq = batch["${p.path}/scaling_cur_freq"]?.toLongOrNull() ?: stdTargetFreq
-            val targetFreq = if (cfg.efficiencyLearningEnabled) {
+            val targetFreq = if (cfg.efficiencyLearningEnabled && !orch.holdCpu) {
                 powerModel.selectEfficientCpuFreqKhz(
                     policyId = p.policyId,
                     availableFreqsKhz = p.availableFreqsKhz,
@@ -3061,6 +3152,14 @@ class GovernorEngine(context: Context) {
                     if (ff > gAllowedMin) gSmartMin = ff.coerceIn(gAllowedMin, gAllowedMax)
                 }
             }
+            if (effectiveGpuCapPct >= 99.5f && gAllowedMax > gAllowedMin) {
+                gSmartCap = minOf(gSmartCap, orch.gpuCeilPct)
+                if (orch.gpuFloorPct > 0f) {
+                    val of = gAllowedMin + ((gAllowedMax - gAllowedMin) * (orch.gpuFloorPct / 100f)).toLong()
+                    gSmartMin = maxOf(gSmartMin, of)
+                    gSmartCap = effectiveGpuCapPct
+                }
+            }
             var selection = GovernorMath.selectGpuOppPosition(
                 sortedOpps = gpuSpec.oppTable,
                 allowedMinKhz = gSmartMin,
@@ -3137,7 +3236,7 @@ class GovernorEngine(context: Context) {
             }
 
             if (selection != null) {
-                val chosenPos = if (cfg.efficiencyLearningEnabled) {
+                val chosenPos = if (cfg.efficiencyLearningEnabled && !orch.holdGpu) {
                     powerModel.selectEfficientGpuOppPos(
                         sortedOpps = gpuSpec.oppTable,
                         allowedMinPos = selection.allowedMinPos,

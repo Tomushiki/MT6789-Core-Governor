@@ -562,6 +562,16 @@ data class GovernorConfig(
     val powerModelLearningEnabled: Boolean = true,
     val efficiencyLearningEnabled: Boolean = false,
     val efficiencyMode: EfficiencyMode = EfficiencyMode.BALANCED,
+    /** v5.8.0 background detection: 0 = off, 1 = games only, 2 = all apps. */
+    val orchBgScope: Int = 1,
+    /** v5.8.0: background CPU use (percent of total CPU capacity) that counts as contention. */
+    val orchBgThresholdPct: Int = 12,
+    /** v5.8.0: pin heavy background processes to [orchPinPolicy]'s cores. */
+    val orchPinHogs: Boolean = false,
+    /** Cluster (cpufreq policy id) to pin to; -1 = slowest cluster. */
+    val orchPinPolicy: Int = -1,
+    /** Percent of one core that makes a background process a hog. */
+    val orchHogPct: Int = 50,
     val minConfidencePct: Int = 60,
     /** v4.0.6: average model confidence the smooth power limit needs before it switches between two steps. */
     val smoothMinConfidencePct: Int = 40,

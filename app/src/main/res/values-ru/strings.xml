@@ -328,11 +328,11 @@
     <string name="energy_skipped_chg"> • Пропущено (зар.): %1$d</string>
     <string name="energy_scenario_line">Сценарий: %1$s • База: %2$d mW • Экономия: %3$s%4$s</string>
     <string name="energy_eff_cd">Управление эффективностью</string>
-    <string name="energy_eff_header">ЭНЕРГОЭФФЕКТИВНЫЙ ГОВЕРНОР</string>
+    <string name="energy_eff_header">ADAPTIVE RESOURCE ORCHESTRATION</string>
     <string name="energy_learn_title">Обучать модель питания</string>
     <string name="energy_learn_desc">Пассивно изучает зависимость мощности от частоты и нагрузки в фоне при разряде. Высокая точность достигается за несколько часов обычного и игрового использования.</string>
-    <string name="energy_eff_title">Энергоэффективный говернор (опция)</string>
-    <string name="energy_eff_desc">При достаточной точности использует изученные кривые мощность/производительность для выбора более экономичных частот в рамках заданных лимитов.</string>
+    <string name="energy_eff_title">Adaptive Resource Orchestration</string>
+    <string name="energy_eff_desc">Finds the bottleneck (CPU, GPU, power, heat, background work) and intervenes only there, within your min/max and thermal/power caps. Also picks lower-energy frequencies once the learned model is confident.</string>
     <string name="energy_opt_mode">Режим оптимизации</string>
     <string name="energy_mode_balanced">Сбалансированный</string>
     <string name="energy_mode_saver">Агрессивная экономия</string>
@@ -1224,4 +1224,19 @@
     <string name="hud_tile_filter">Фильтр</string>
     <string name="hud_tile_colour">Цвет</string>
     <string name="hud_tile_touch">Касания</string>
+    <string name="energy_bg_title">Background detection</string>
+    <string name="energy_bg_desc">Watches apps and services in the Android background groups and moves them to the little cores when they compete with what is in front.</string>
+    <string name="energy_bg_off">Off</string>
+    <string name="energy_bg_games">Games only</string>
+    <string name="energy_bg_all">All apps</string>
+    <string name="energy_bg_threshold">Trigger level</string>
+    <string name="energy_bg_threshold_desc">Background share of total CPU that counts as contention. Lower is more sensitive.</string>
+    <string name="mem_zx_wb_target">New writebacks go to: %1$s. Pages swapped earlier return to the device they were assigned.</string>
+    <string name="mem_zx_wb_none">No swap device with free space, so nothing can be written back.</string>
+    <string name="mem_zx_wb_zram">Warning: writeback is going to ZRAM, so pages are decompressed and then compressed again in RAM. Give the swap file a higher priority to write to storage instead.</string>
+    <string name="energy_pin_title">Pin heavy background processes</string>
+    <string name="energy_pin_desc">Moves a background process that keeps using too much CPU onto the chosen cores, re-applies the pin while it stays heavy, and lifts it when it calms down or comes to the front.</string>
+    <string name="energy_pin_auto">Slowest cores</string>
+    <string name="energy_pin_level">Heavy process level</string>
+    <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
 </resources>

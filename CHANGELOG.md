@@ -6,6 +6,26 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [5.8.0] - 2026-12-15
+
+### Added
+- **Adaptive Resource Orchestration** (built into the existing Efficiency governor card, same switch, no new settings section). Each tick it names the bottleneck and acts only on that part, always inside your min/max and never on a part already cut by a thermal or power cap: CPU-bound (raises the floor of busy clusters, trims the GPU ceiling slightly), GPU-bound (raises the GPU floor, trims the CPU ceiling), excessive power (no boosts; the power limit does the cutting), heat climbing near the throttle start (trims ceilings early), background contention (see below), and CPU/GPU underused while frames drop (stops the learned downclocking). A diagnosis needs 3 ticks to start and 5 to end, the Balanced/Saver/Performance mode scales how hard it trims, and the card shows the current diagnosis while running.
+- **Background detection** that measures the CPU used by the processes in Android's background cpuset groups, whatever app is in front, so it no longer needs a game or an FPS reading. Choose Off / Games only (default) / All apps, and a trigger level of 5-40% of total CPU (default 12%) with the live reading beside it. On contention it moves the background groups onto the little cores for at least 20 seconds, remembers the original masks (also across an app kill) and puts them back.
+- **Pin heavy background processes** (off by default). A background process that stays above the heavy level (default 50% of one core, adjustable 20-100%) for about 6 seconds gets all its threads pinned with `taskset` to the chosen cores (default: the slowest cluster). The pin is re-applied about every 3 seconds because Android rewrites affinity when it moves a process between cpusets, and is lifted when the process calms down for about 30 seconds or leaves the background groups. Core system processes, this app, the ART compile cores setting and configured games are left alone.
+- **Zswap writeback target** in the Memory tab: shows which swap device new writebacks land on (the highest-priority device with free space) and warns only when that device is ZRAM, since pages would then be decompressed and compressed again in RAM.
+
+### Changed
+- Auto-Tune trials are not influenced by the orchestrator: its floors and ceilings pause while a trial is running.
+- The efficiency downclock is skipped for a part the orchestrator has found to be the bottleneck.
+- The efficiency card is renamed Adaptive Resource Orchestration. The new texts are English in every language file.
+- Version 5.8.0 (versionCode 146).
+
+### Fixed
+- Release build error: the ART compile cores check called `MemoryBoot.art` instead of `MemoryStore.art`.
+
+### Notes
+- Not tested on a phone at the time of writing. If Android undoes pins too often, kernel-level pinning is being considered.
+
 ## [5.7.2] - 2026-12-14
 
 ### Added

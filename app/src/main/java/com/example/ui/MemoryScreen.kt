@@ -497,6 +497,20 @@ private fun ZswapCard(
                         Switch(checked = writeback, onCheckedChange = { writeback = it }, enabled = !busy, modifier = Modifier.testTag("mem_zswap_writeback"))
                     }
                     Text(stringResource(R.string.mem_zx_wb_exp), style = MaterialTheme.typography.bodySmall)
+                    val targets = MemoryTuning.writebackTargets(snap.swapDevs)
+                    val names = targets.joinToString { it.name.substringAfterLast('/') }
+                    Text(
+                        if (targets.isEmpty()) stringResource(R.string.mem_zx_wb_none)
+                        else stringResource(R.string.mem_zx_wb_target, names),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (writeback && targets.any { it.name.substringAfterLast('/').startsWith("zram") }) {
+                        Text(
+                            stringResource(R.string.mem_zx_wb_zram),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(

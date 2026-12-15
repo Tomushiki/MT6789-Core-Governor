@@ -328,11 +328,11 @@
     <string name="energy_skipped_chg"> • Omitidas (carga): %1$d</string>
     <string name="energy_scenario_line">Escenario: %1$s • Base: %2$d mW • Guardado: %3$s%4$s</string>
     <string name="energy_eff_cd">Controles de eficiencia</string>
-    <string name="energy_eff_header">GOBERNADOR DE EFICIENCIA</string>
+    <string name="energy_eff_header">ADAPTIVE RESOURCE ORCHESTRATION</string>
     <string name="energy_learn_title">Aprender modelo de energía</string>
     <string name="energy_learn_desc">Aprende pasivamente potencia vs frecuencia y carga en descarga. Toma horas de uso normal + juegos para alta confianza.</string>
-    <string name="energy_eff_title">Gobernador de eficiencia (opcional)</string>
-    <string name="energy_eff_desc">Usa las curvas aprendidas para elegir frecuencias de menor consumo dentro de tus límites cuando hay confianza.</string>
+    <string name="energy_eff_title">Adaptive Resource Orchestration</string>
+    <string name="energy_eff_desc">Finds the bottleneck (CPU, GPU, power, heat, background work) and intervenes only there, within your min/max and thermal/power caps. Also picks lower-energy frequencies once the learned model is confident.</string>
     <string name="energy_opt_mode">Modo de optimización</string>
     <string name="energy_mode_balanced">Equilibrado</string>
     <string name="energy_mode_saver">Ahorro agresivo</string>
@@ -1208,4 +1208,19 @@
     <string name="hud_tile_filter">Filtro</string>
     <string name="hud_tile_colour">Color</string>
     <string name="hud_tile_touch">Táctil</string>
+    <string name="energy_bg_title">Background detection</string>
+    <string name="energy_bg_desc">Watches apps and services in the Android background groups and moves them to the little cores when they compete with what is in front.</string>
+    <string name="energy_bg_off">Off</string>
+    <string name="energy_bg_games">Games only</string>
+    <string name="energy_bg_all">All apps</string>
+    <string name="energy_bg_threshold">Trigger level</string>
+    <string name="energy_bg_threshold_desc">Background share of total CPU that counts as contention. Lower is more sensitive.</string>
+    <string name="mem_zx_wb_target">New writebacks go to: %1$s. Pages swapped earlier return to the device they were assigned.</string>
+    <string name="mem_zx_wb_none">No swap device with free space, so nothing can be written back.</string>
+    <string name="mem_zx_wb_zram">Warning: writeback is going to ZRAM, so pages are decompressed and then compressed again in RAM. Give the swap file a higher priority to write to storage instead.</string>
+    <string name="energy_pin_title">Pin heavy background processes</string>
+    <string name="energy_pin_desc">Moves a background process that keeps using too much CPU onto the chosen cores, re-applies the pin while it stays heavy, and lifts it when it calms down or comes to the front.</string>
+    <string name="energy_pin_auto">Slowest cores</string>
+    <string name="energy_pin_level">Heavy process level</string>
+    <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
 </resources>

@@ -448,6 +448,16 @@ object MemoryTuning {
         PATH_OK.matches(p) && !p.contains("..") && !p.endsWith("/") &&
             (p.startsWith("/data/") || p.startsWith("/sdcard/") || p.startsWith("/storage/"))
 
+    /**
+     * v5.8.0: the swap devices new Zswap writebacks land on. A written-back page goes to the swap slot it was
+     * given at swap-out, and new slots come from the highest-priority device that still has room.
+     */
+    fun writebackTargets(devs: List<SwapDev>): List<SwapDev> {
+        val free = devs.filter { it.sizeKb - it.usedKb > 1024L }
+        val top = free.maxOfOrNull { it.priority } ?: return emptyList()
+        return free.filter { it.priority == top }
+    }
+
     /** Rebuild ZRAM. sizeMb 0 disables it. Exit codes 11..14 name the failing step. */
     fun zramScript(sizeMb: Int, alg: String, priority: Int = 5): String? {
         val mb = sizeMb.coerceIn(0, MAX_ZRAM_MB)
