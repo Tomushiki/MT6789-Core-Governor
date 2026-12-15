@@ -190,12 +190,14 @@ class QuickPanelController(
                         )
                     }.distinctUntilChanged(),
                     engine.telemetry.map { it.activeMode == GovernorMode.GAME }.distinctUntilChanged(),
-                    // v5.1.5: a manual mode override (set from the HUD's own Mode pill) keeps the HUD reachable, so
-                    // cycling to "Force normal" can no longer make the HUD vanish with no way to bring it back.
-                    engine.config.map { it.modeOverride != com.example.model.ModeOverride.AUTO }.distinctUntilChanged(),
+                    engine.config.map { it.modeOverride == com.example.model.ModeOverride.FORCE_GAME }.distinctUntilChanged(),
                     screenInteractive,
                     screenSizeFlow
-                ) { cfg, inGame, forced, on, _size -> Triple(cfg, inGame || forced, on) }
+                ) { cfg, gameMode, forcedGame, on, _size ->
+                    // games-only: show in detected GAME mode, or when the user forced Game mode.
+                    // (Not shown in forced-normal / normal; the notification HUD action remains available.)
+                    Triple(cfg, gameMode || forcedGame, on)
+                }
                     .collect { (cfg, inGame, on) ->
                         val canDraw = Settings.canDrawOverlays(ctx)
                         if (cfg.enabled && !canDraw && !overlayPermissionWarned) {
@@ -208,6 +210,8 @@ class QuickPanelController(
                         } else if (canDraw) {
                             overlayPermissionWarned = false
                         }
+                        // Games-only quick panel: show in detected/forced Game mode (and only then),
+                        // when enabled + screen on + overlay permission granted.
                         val show = cfg.enabled && inGame && on && canDraw
                         if (show) {
                             lastHiddenReason = ""
@@ -220,7 +224,7 @@ class QuickPanelController(
                             // One line per reason change (not per tick), so a missing handle can be explained.
                             val reason = when {
                                 !cfg.enabled -> "quick panel is off"
-                                !inGame -> "no game in front and no forced Game mode"
+                                !inGame -> "no game detected and Game mode not forced"
                                 !on -> "screen is off"
                                 else -> "Display over other apps is not allowed"
                             }

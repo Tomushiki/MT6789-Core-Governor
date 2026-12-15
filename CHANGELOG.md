@@ -6,6 +6,17 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.1.7] - 2026-12-15
+
+### Fixed
+- **Edge quick panel is games-only and reliable.** The handle shows during detected/forced Game mode only (not everywhere). To avoid the “never shows in game” case, the log now names the reason clearly (`handle hidden: no game detected and Game mode not forced`) so you can fix it by adding the game in **Apps → Games** or forcing **Game** mode. The notification **HUD** action still opens the panel in any app as a fallback.
+- Version 6.1.7 (versionCode 155).
+
+## [6.1.6] - 2026-12-15
+
+### Fixed
+- **(superseded by 6.1.7)** Handle was temporarily ungated; 6.1.7 restores games-only while keeping the actionable log/fallback.
+
 ## [6.1.5] - 2026-12-15
 
 ### Added
