@@ -19,6 +19,7 @@
     <string name="action_stop_governor">توقف و بازگردانی</string>
     <string name="action_toggle_mode">تغییر حالت</string>
     <string name="action_unlock_overlay">باز کردن قفل اورلی</string>
+    <string name="action_toggle_hud">باز کردن پنل</string>
     <string name="notif_cap_suffix"> • سقف %1$d%%/%2$d%%</string>
     <string name="notif_title_running">CoreGovernor [%1$s]%2$s</string>
     <string name="notif_title_initializing">CoreGovernor در حال راه‌اندازی…</string>

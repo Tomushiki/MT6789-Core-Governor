@@ -21,6 +21,7 @@
     <string name="action_stop_governor">Stop &amp; Restore</string>
     <string name="action_toggle_mode">Cycle Mode</string>
     <string name="action_unlock_overlay">Unlock overlay</string>
+    <string name="action_toggle_hud">HUD</string>
     <string name="notif_cap_suffix"> • Cap %1$d%%/%2$d%%</string>
     <string name="notif_title_running">CoreGovernor [%1$s]%2$s</string>
     <string name="notif_title_initializing">CoreGovernor Initializing…</string>

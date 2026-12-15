@@ -6,10 +6,16 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.1.5] - 2026-12-15
+
+### Added
+- **HUD action in the CoreGovernor notification**, a workaround for the edge handle. The ongoing notification now has a **HUD** action that opens or closes the in-game quick panel directly, using the same Display over other apps permission as the stats overlay. It works in any app, not only games, so the HUD stays reachable even when the edge handle cannot be shown.
+- Version 6.1.5 (versionCode 153).
+
 ## [6.1.4] - 2026-12-15
 
 ### Fixed
-- **The in-game edge handle stayed at its portrait position after the game rotated to landscape**, which could put it off-screen or under the game's own controls (the stats overlay and crosshair kept working, so it looked like only the quick panel was broken). The handle is now repositioned on configuration changes, with short follow-up bounds checks after it is shown (600 ms, 1.8 s, 4 s) in case the final window metrics arrive late. Its x/y are also clamped to the current screen.
+- **The in-game edge handle stayed at its portrait position after the game rotated to landscape**, which could put it off-screen or under the game's own controls (the stats overlay and crosshair kept working, so it looked like only the quick panel was broken). The handle is now repositioned against the current screen size after a rotation (its x/y are corrected when the screen size changes), with short follow-up bounds checks at 600 ms, 1.8 s and 4 s in case the final window metrics arrive late. Its x/y are also clamped to the current screen.
 - **The handle now explains itself in the Log tab under `GameHUD`:** one line per reason change when it is hidden (`quick panel is off`, `no game in front and no forced Game mode`, `screen is off`, `Display over other apps is not allowed`) and one line with its real position/size when it is shown. If it is ever missing again, the log says whether it was a gating, permission or window problem.
 - Version 6.1.4 (versionCode 152).
 

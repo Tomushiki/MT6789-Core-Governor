@@ -17,10 +17,8 @@ package com.example.service
 
 import android.annotation.SuppressLint
 import android.app.NotificationManager
-import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -63,6 +61,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -136,50 +135,22 @@ class QuickPanelController(
     private var handleAddFailures = 0
     private var overlayPermissionWarned = false
     private var lastHiddenReason = ""
-    private var callbacksRegistered = false
     private val handleRetryRunnable = Runnable { retryHandleIfNeeded() }
     private val handleBoundsRunnable = Runnable { correctHandleBounds() }
 
-    /**
-     * v6.1.3: a game switches to landscape while the handle already exists. The handle keeps the
-     * portrait x/y it was created with, so it can end up off-screen or under the game's controls.
-     */
-    private val componentCallbacks = object : ComponentCallbacks {
-        override fun onConfigurationChanged(newConfig: Configuration) {
-            mainHandler.post { repositionHandle() }
+    // v6.1.4: the handle is created with the screen metrics of the moment it appears; a game can
+    // rotate while the handle exists, so its x/y are re-checked against the current screen size
+    // whenever screenSizeFlow reports a new size (see the combine in start()).
+
+    /** Current window screen size; re-emitted only when it changes (a rotation changes it). */
+    private val screenSizeFlow = flow {
+        while (true) {
+            emit(screenSize())
+            delay(500L)
         }
+    }.distinctUntilChanged()
 
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun onLowMemory() {}
-    }
-
-    private fun registerCallbacks() {
-        if (callbacksRegistered) return
-        try {
-            ctx.registerComponentCallbacks(componentCallbacks)
-            callbacksRegistered = true
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun unregisterCallbacks() {
-        mainHandler.removeCallbacks(handleBoundsRunnable)
-        if (!callbacksRegistered) return
-        callbacksRegistered = false
-        try {
-            ctx.unregisterComponentCallbacks(componentCallbacks)
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun repositionHandle() {
-        val spec = wantedHandle ?: return
-        if (handle == null) return
-        removeHandle()
-        showHandle(spec.right, spec.yPermille, spec.style)
-    }
-
-    /** Corrects the handle position after a rotation settles (the callback can arrive before metrics do). */
+    /** Corrects the handle position after a rotation (the scheduled checks may run before the metrics do). */
     private fun correctHandleBounds() {
         val spec = wantedHandle ?: return
         val view = handle ?: return
@@ -207,7 +178,6 @@ class QuickPanelController(
 
     fun start() {
         if (job?.isActive == true) return
-        registerCallbacks()
         job = scope.launch(Dispatchers.Main.immediate) {
             try {
                 combine(
@@ -223,8 +193,9 @@ class QuickPanelController(
                     // v5.1.5: a manual mode override (set from the HUD's own Mode pill) keeps the HUD reachable, so
                     // cycling to "Force normal" can no longer make the HUD vanish with no way to bring it back.
                     engine.config.map { it.modeOverride != com.example.model.ModeOverride.AUTO }.distinctUntilChanged(),
-                    screenInteractive
-                ) { cfg, inGame, forced, on -> Triple(cfg, inGame || forced, on) }
+                    screenInteractive,
+                    screenSizeFlow
+                ) { cfg, inGame, forced, on, _size -> Triple(cfg, inGame || forced, on) }
                     .collect { (cfg, inGame, on) ->
                         val canDraw = Settings.canDrawOverlays(ctx)
                         if (cfg.enabled && !canDraw && !overlayPermissionWarned) {
@@ -242,6 +213,9 @@ class QuickPanelController(
                             lastHiddenReason = ""
                             wantedHandle = cfg
                             showHandle(cfg.right, cfg.yPermille, cfg.style)
+                            // Re-check the handle bounds after this tick, so a rotation
+                            // between the show and now is corrected (screenSizeFlow).
+                            scheduleBoundsChecks()
                         } else {
                             // One line per reason change (not per tick), so a missing handle can be explained.
                             val reason = when {
@@ -285,7 +259,6 @@ class QuickPanelController(
         wantedHandle = null
         handleAddFailures = 0
         mainHandler.removeCallbacks(handleRetryRunnable)
-        unregisterCallbacks()
         closeSheet(); removeHandle()
     }
 
@@ -395,7 +368,6 @@ class QuickPanelController(
                 "GameHUD",
                 "handle shown at ${p.x},${p.y} (${p.width}x${p.height}px), right=$right"
             )
-            scheduleBoundsChecks()
         } catch (t: Throwable) {
             handle = null
             scheduleHandleRetry(t)
@@ -455,6 +427,20 @@ class QuickPanelController(
 
     private fun hud(transform: (GameHudConfig) -> GameHudConfig) =
         engine.updateConfig(markMidSession = false) { it.copy(gameHud = transform(it.gameHud)) }
+
+    /**
+     * v6.1.5: opens (or closes) the HUD from outside, e.g. the notification action, so the quick panel
+     * stays usable even when its edge handle cannot be shown.
+     */
+    fun toggleHudFromExternal() {
+        mainHandler.post {
+            if (sheet != null) {
+                closeSheet()
+            } else {
+                openSheet(engine.config.value.gameHud.quickPanelRight)
+            }
+        }
+    }
 
     private fun openSheet(right: Boolean) {
         if (sheet != null) return

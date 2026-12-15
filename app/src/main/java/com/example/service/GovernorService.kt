@@ -106,6 +106,14 @@ class GovernorService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
+    private val hudIntent: PendingIntent by lazy {
+        PendingIntent.getService(
+            this,
+            4,
+            Intent(this, GovernorService::class.java).apply { action = ACTION_OPEN_HUD },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
     private val unlockIntent: PendingIntent by lazy {
         PendingIntent.getService(
             this,
@@ -225,6 +233,10 @@ class GovernorService : Service() {
             ACTION_UNLOCK_OVERLAY -> {
                 engine.updateConfig { it.copy(overlayClickThrough = false) }
                 notifyIfChanged(engine.telemetry.value)
+                return START_STICKY
+            }
+            ACTION_OPEN_HUD -> {
+                quickPanelController.toggleHudFromExternal()
                 return START_STICKY
             }
             ACTION_REFRESH_LOCALE -> {
@@ -422,6 +434,7 @@ class GovernorService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(openIntent)
+            .addAction(0, localizedCtx.getString(R.string.action_toggle_hud), hudIntent)
             .addAction(0, localizedCtx.getString(R.string.action_toggle_mode), modeIntent)
             .addAction(0, localizedCtx.getString(R.string.action_stop_governor), stopIntent)
 
@@ -513,6 +526,7 @@ class GovernorService : Service() {
         const val ACTION_STOP = "com.example.action.STOP_GOVERNOR"
         const val ACTION_CYCLE_MODE = "com.example.action.CYCLE_MODE"
         const val ACTION_UNLOCK_OVERLAY = "com.example.action.UNLOCK_OVERLAY"
+        const val ACTION_OPEN_HUD = "com.example.action.OPEN_HUD"
         const val ACTION_REFRESH_LOCALE = "com.example.action.REFRESH_LOCALE"
         const val EXTRA_FROM_BOOT = "com.example.extra.FROM_BOOT"
 
