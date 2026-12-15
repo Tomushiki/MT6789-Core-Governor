@@ -6,10 +6,16 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.1.8] - 2026-12-15
+
+### Fixed
+- **Edge handle was placed off-screen in landscape games.** The handle used window/display metrics that could report portrait dimensions during landscape, so its Y position was computed for the wrong screen height and ended up below the visible area (this matches "never shows in game, sometimes appears in portrait when swiping out"). The handle now computes screen size from real display metrics + the system orientation (same method as the stats overlay), so its position is correct in both portrait and landscape.
+- Version 6.1.8 (versionCode 156).
+
 ## [6.1.7] - 2026-12-15
 
 ### Fixed
-- **Edge quick panel is games-only and reliable.** The handle shows during detected/forced Game mode only (not everywhere). To avoid the “never shows in game” case, the log now names the reason clearly (`handle hidden: no game detected and Game mode not forced`) so you can fix it by adding the game in **Apps → Games** or forcing **Game** mode. The notification **HUD** action still opens the panel in any app as a fallback.
+- **Edge quick panel is games-only.** The handle shows during detected/forced Game mode only (not everywhere). The log names the reason (`handle hidden: no game detected and Game mode not forced`) so you can fix it by adding the game in **Apps → Games** or forcing **Game** mode. The notification **HUD** action still opens the panel as a fallback.
 - Version 6.1.7 (versionCode 155).
 
 ## [6.1.6] - 2026-12-15

@@ -275,21 +275,37 @@ class QuickPanelController(
     }
 
     private fun screenSize(): Pair<Int, Int> {
+        // Use the real display metrics plus the system configuration orientation (same approach as
+        // OverlayController). currentWindowMetrics/application-context displayMetrics can report the
+        // wrong orientation in landscape, which placed the handle off-screen.
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val b = wm.currentWindowMetrics.bounds
-                if (b.width() > 0 && b.height() > 0) return b.width() to b.height()
-            } else {
-                val dm = DisplayMetrics()
-                @Suppress("DEPRECATION")
-                wm.defaultDisplay.getRealMetrics(dm)
-                if (dm.widthPixels > 0 && dm.heightPixels > 0) return dm.widthPixels to dm.heightPixels
+            @Suppress("DEPRECATION")
+            val display = wm.defaultDisplay
+            val dm = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            display.getRealMetrics(dm)
+            val w = dm.widthPixels
+            val h = dm.heightPixels
+            if (w > 0 && h > 0) {
+                val landscape = when (android.content.res.Resources.getSystem().configuration.orientation) {
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE -> true
+                    android.content.res.Configuration.ORIENTATION_PORTRAIT -> false
+                    else -> @Suppress("DEPRECATION") (display.rotation == android.view.Surface.ROTATION_90 ||
+                        display.rotation == android.view.Surface.ROTATION_270)
+                }
+                val longSide = kotlin.math.max(w, h)
+                val shortSide = kotlin.math.min(w, h)
+                return if (landscape) (longSide to shortSide) else (shortSide to longSide)
             }
         } catch (_: Throwable) {
         }
         // Never place the handle off-screen on a device whose window metrics are unusable.
         val dm = ctx.resources.displayMetrics
-        return dm.widthPixels to dm.heightPixels
+        val w = dm.widthPixels
+        val h = dm.heightPixels
+        val landscape = android.content.res.Resources.getSystem().configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        return if (landscape) (kotlin.math.max(w, h) to kotlin.math.min(w, h)) else (kotlin.math.min(w, h) to kotlin.math.max(w, h))
     }
 
     /** v4.7.3: the handle can be dragged anywhere and snaps to the nearest left or right edge when let go. */
