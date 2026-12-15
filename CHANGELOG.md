@@ -6,6 +6,22 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.1.3] - 2026-12-15
+
+### Fixed
+- **In-game HUD (quick panel) could stop appearing with no trace.** The HUD paths swallowed every window error, so a failed window add left nothing on screen and nothing in the log.
+  - A failed edge-handle `addView` is now retried with a growing delay (0.5 s up to 5 s) instead of being dropped until the next mode or config change, and the reason is logged under `GameHUD`.
+  - If the Flagship HUD window cannot be added, it now falls back to the Classic HUD instead of doing nothing.
+  - If the Flagship HUD is added but never finishes its layout-driven reveal, it is forced visible after 1.5 s, so an invisible window can no longer block the handle from reopening it.
+  - The handle is never placed off-screen: if the system window metrics are unusable, the screen size falls back to the display metrics.
+  - The quick-panel flow can no longer die silently on an unexpected error; it logs the error and keeps the rest of the HUD alive.
+  - A missing Display over other apps permission is logged once instead of being ignored.
+  - If a game hides overlay windows (`HIDE_OVERLAY_WINDOWS`), no overlay app can draw over it; the new log lines make that distinguishable from a CoreGovernor failure.
+- Version 6.1.3 (versionCode 151).
+
+### Notes
+- Auto-Tune is kept. It is off by default and opt-in per game, so it costs nothing when unused; the community poll (3 "helps", 1 "no difference", 4 "what's Auto-Tune?") argues for better discoverability, not removal.
+
 ## [6.1.2] - 2026-12-15
 
 ### Added

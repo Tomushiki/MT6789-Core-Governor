@@ -300,6 +300,16 @@ class FlagshipHudView(
     /** v5.1.4: set by the controller; makes the (until now fully transparent) window visible, then the view fades in. */
     var onRevealed: (() -> Unit)? = null
 
+    /** v6.1.3: last-resort reveal when the layout-driven one never ran (the window would stay invisible). */
+    fun ensureVisible() {
+        if (alpha >= 1f) return
+        revealToken++
+        introAnimator?.cancel()
+        setIntro(1f)
+        alpha = 1f
+        try { onRevealed?.invoke() } catch (_: Throwable) {}
+    }
+
     private fun reveal(@Suppress("UNUSED_PARAMETER") fadeMs: Long) {
         introAnimator?.cancel()
         // v5.1.5: gaming-style entrance. Everything starts off-screen, THEN the window becomes visible, so nothing flashes.

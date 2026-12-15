@@ -26,6 +26,8 @@ import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.TrafficStats
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -52,6 +54,7 @@ import com.example.model.GameHudStyle
 import com.example.model.GameNotificationMode
 import com.example.model.GovernorConfig
 import com.example.model.GovernorMode
+import com.example.model.LogLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,28 +129,59 @@ class QuickPanelController(
         val style: GameHudStyle
     )
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var wantedHandle: HandleSpec? = null
+    private var handleAddFailures = 0
+    private var overlayPermissionWarned = false
+    private val handleRetryRunnable = Runnable { retryHandleIfNeeded() }
+
     fun start() {
         if (job?.isActive == true) return
         job = scope.launch(Dispatchers.Main.immediate) {
-            combine(
-                engine.config.map {
-                    HandleSpec(
-                        enabled = it.gameHud.quickPanelEnabled,
-                        right = it.gameHud.quickPanelRight,
-                        yPermille = it.gameHud.quickPanelYPermille,
-                        style = it.gameHud.hudStyle
-                    )
-                }.distinctUntilChanged(),
-                engine.telemetry.map { it.activeMode == GovernorMode.GAME }.distinctUntilChanged(),
-                // v5.1.5: a manual mode override (set from the HUD's own Mode pill) keeps the HUD reachable, so
-                // cycling to "Force normal" can no longer make the HUD vanish with no way to bring it back.
-                engine.config.map { it.modeOverride != com.example.model.ModeOverride.AUTO }.distinctUntilChanged(),
-                screenInteractive
-            ) { cfg, inGame, forced, on -> Triple(cfg, inGame || forced, on) }
-                .collect { (cfg, inGame, on) ->
-                    val show = cfg.enabled && inGame && on && Settings.canDrawOverlays(ctx)
-                    if (show) showHandle(cfg.right, cfg.yPermille, cfg.style) else { closeSheet(); removeHandle() }
-                }
+            try {
+                combine(
+                    engine.config.map {
+                        HandleSpec(
+                            enabled = it.gameHud.quickPanelEnabled,
+                            right = it.gameHud.quickPanelRight,
+                            yPermille = it.gameHud.quickPanelYPermille,
+                            style = it.gameHud.hudStyle
+                        )
+                    }.distinctUntilChanged(),
+                    engine.telemetry.map { it.activeMode == GovernorMode.GAME }.distinctUntilChanged(),
+                    // v5.1.5: a manual mode override (set from the HUD's own Mode pill) keeps the HUD reachable, so
+                    // cycling to "Force normal" can no longer make the HUD vanish with no way to bring it back.
+                    engine.config.map { it.modeOverride != com.example.model.ModeOverride.AUTO }.distinctUntilChanged(),
+                    screenInteractive
+                ) { cfg, inGame, forced, on -> Triple(cfg, inGame || forced, on) }
+                    .collect { (cfg, inGame, on) ->
+                        val canDraw = Settings.canDrawOverlays(ctx)
+                        if (cfg.enabled && !canDraw && !overlayPermissionWarned) {
+                            overlayPermissionWarned = true
+                            engine.log(
+                                LogLevel.WARN,
+                                "GameHUD",
+                                "Display over other apps is not allowed; the in-game HUD cannot show."
+                            )
+                        } else if (canDraw) {
+                            overlayPermissionWarned = false
+                        }
+                        val show = cfg.enabled && inGame && on && canDraw
+                        if (show) {
+                            wantedHandle = cfg
+                            showHandle(cfg.right, cfg.yPermille, cfg.style)
+                        } else {
+                            wantedHandle = null
+                            mainHandler.removeCallbacks(handleRetryRunnable)
+                            handleAddFailures = 0
+                            closeSheet()
+                            removeHandle()
+                        }
+                    }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                engine.log(LogLevel.WARN, "GameHUD", "Quick panel flow stopped: ${t.javaClass.simpleName}: ${t.message}")
+            }
         }
         configJob?.cancel()
         configJob = scope.launch(Dispatchers.Main.immediate) {
@@ -165,6 +199,9 @@ class QuickPanelController(
     fun stop() {
         job?.cancel(); job = null
         configJob?.cancel(); configJob = null
+        wantedHandle = null
+        handleAddFailures = 0
+        mainHandler.removeCallbacks(handleRetryRunnable)
         closeSheet(); removeHandle()
     }
 
@@ -176,16 +213,23 @@ class QuickPanelController(
         setColor(color); cornerRadius = dp(radiusDp).toFloat()
     }
 
-    private fun screenSize(): Pair<Int, Int> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.currentWindowMetrics.bounds
-            b.width() to b.height()
-        } else {
-            val dm = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(dm)
-            dm.widthPixels to dm.heightPixels
+    private fun screenSize(): Pair<Int, Int> {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val b = wm.currentWindowMetrics.bounds
+                if (b.width() > 0 && b.height() > 0) return b.width() to b.height()
+            } else {
+                val dm = DisplayMetrics()
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay.getRealMetrics(dm)
+                if (dm.widthPixels > 0 && dm.heightPixels > 0) return dm.widthPixels to dm.heightPixels
+            }
+        } catch (_: Throwable) {
         }
+        // Never place the handle off-screen on a device whose window metrics are unusable.
+        val dm = ctx.resources.displayMetrics
+        return dm.widthPixels to dm.heightPixels
+    }
 
     /** v4.7.3: the handle can be dragged anywhere and snaps to the nearest left or right edge when let go. */
     @SuppressLint("ClickableViewAccessibility")
@@ -196,6 +240,10 @@ class QuickPanelController(
         val h = dp(88)
         val slop = ViewConfiguration.get(ctx).scaledTouchSlop
         val (sw, sh) = screenSize()
+        if (sw <= 0 || sh <= 0) {
+            scheduleHandleRetry(null)
+            return
+        }
         val p = WindowManager.LayoutParams(
             w, h, type(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -256,7 +304,35 @@ class QuickPanelController(
         try {
             wm.addView(v, p)
             handle = v; shownRight = right; shownY = yPermille; shownStyle = style
-        } catch (_: Throwable) { handle = null }
+            handleAddFailures = 0
+            mainHandler.removeCallbacks(handleRetryRunnable)
+        } catch (t: Throwable) {
+            handle = null
+            scheduleHandleRetry(t)
+        }
+    }
+
+    /** v6.1.3: never fail silently; retry a failed handle add with a growing delay (0.5 s .. 5 s). */
+    private fun scheduleHandleRetry(t: Throwable?) {
+        if (wantedHandle == null) return
+        handleAddFailures++
+        val delayMs = (500L * (1L shl (handleAddFailures - 1).coerceAtMost(3))).coerceAtMost(5_000L)
+        if (handleAddFailures <= 3 || handleAddFailures % 12 == 0) {
+            val reason = t?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "no usable screen size"
+            engine.log(
+                LogLevel.WARN,
+                "GameHUD",
+                "handle addView failed (#$handleAddFailures): $reason; retry in ${delayMs}ms"
+            )
+        }
+        mainHandler.removeCallbacks(handleRetryRunnable)
+        mainHandler.postDelayed(handleRetryRunnable, delayMs)
+    }
+
+    private fun retryHandleIfNeeded() {
+        val spec = wantedHandle ?: return
+        if (handle != null) return
+        showHandle(spec.right, spec.yPermille, spec.style)
     }
 
     private fun removeHandle() {
@@ -292,14 +368,19 @@ class QuickPanelController(
 
     private fun openSheet(right: Boolean) {
         if (sheet != null) return
-        if (engine.config.value.gameHud.hudStyle == GameHudStyle.FLAGSHIP) {
-            openFlagshipSheet()
-        } else {
-            openClassicSheet(right)
+        try {
+            if (engine.config.value.gameHud.hudStyle == GameHudStyle.FLAGSHIP) {
+                openFlagshipSheet(right)
+            } else {
+                openClassicSheet(right)
+            }
+        } catch (t: Throwable) {
+            engine.log(LogLevel.WARN, "GameHUD", "HUD failed to open: ${t.javaClass.simpleName}: ${t.message}")
+            closeSheet()
         }
     }
 
-    private fun openFlagshipSheet() {
+    private fun openFlagshipSheet(right: Boolean) {
         val localized = LocaleHelper.wrap(ctx)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type(),
@@ -381,11 +462,28 @@ class QuickPanelController(
             wm.addView(hudView, lp)
             sheet = hudView
             flagshipView = hudView
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             sheet = null
             flagshipView = null
+            engine.log(
+                LogLevel.WARN,
+                "GameHUD",
+                "Flagship HUD addView failed: ${t.javaClass.simpleName}: ${t.message}; using the Classic HUD"
+            )
+            openClassicSheet(right)
             return
         }
+
+        // v6.1.3: if the layout-driven reveal never runs, do not leave an invisible HUD window that also
+        // blocks the handle from opening it again.
+        mainHandler.postDelayed({
+            if (flagshipView === hudView && lp.alpha < 1f) {
+                engine.log(LogLevel.WARN, "GameHUD", "Flagship HUD did not reveal; forcing it visible")
+                hudView.ensureVisible()
+                lp.alpha = 1f
+                try { wm.updateViewLayout(hudView, lp) } catch (_: Throwable) {}
+            }
+        }, 1500L)
 
         pingMonitor?.setConsumerActive("hud", true)
 
@@ -647,7 +745,14 @@ class QuickPanelController(
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
         }
-        try { wm.addView(root, lp); sheet = root } catch (_: Throwable) { sheet = null; return }
+        try {
+            wm.addView(root, lp)
+            sheet = root
+        } catch (t: Throwable) {
+            sheet = null
+            engine.log(LogLevel.WARN, "GameHUD", "Classic HUD addView failed: ${t.javaClass.simpleName}: ${t.message}")
+            return
+        }
         refreshers.forEach { it(engine.config.value) }
         keepJob?.cancel()
         keepJob = scope.launch(Dispatchers.Main.immediate) {
