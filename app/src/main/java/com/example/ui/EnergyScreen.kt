@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -101,6 +102,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -133,7 +136,7 @@ fun EnergyScreen(
     onClearBatteryHistory: () -> Unit = {},
     batteryWearBuckets: List<com.example.governor.WearDailyBucket> = emptyList(),
     onClearBatteryWear: () -> Unit = {},
-    extraContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null
+    extraContent: (LazyListScope.() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val ext = LocalExtendedColors.current
@@ -1338,55 +1341,103 @@ private fun PowerCurveChart(
 }
 
 
+
+// v6.1.8: narrow battery-truth projection so unrelated telemetry ticks skip this block.
+private data class BatteryTruthLive(
+    val truePctNonNeg: Boolean,
+    val truePctInt: Int,
+    val headMode: Int,
+    val headInt: Int,
+    val chemistry: String,
+    val resistanceInt: Int,
+    val sagInt: Int,
+    val confidencePct: Int,
+    val calChargeDone: Boolean,
+    val calDischargeDone: Boolean,
+    val fullChargeMvInt: Int,
+    val hasFullChargeMah: Boolean,
+    val fullChargeMahInt: Int,
+    val calRunningCharge: Boolean,
+    val calChargeRunPct: Int,
+    val calDischargeSteps: Int
+)
+
+private fun com.example.model.TelemetryState.toBatteryTruthLive(): BatteryTruthLive {
+    val head = trueHeadroomPct
+    return BatteryTruthLive(
+        truePctNonNeg = truePct >= 0f,
+        truePctInt = truePct.roundToInt(),
+        headMode = when {
+            head >= 3f -> 1
+            head <= -3f -> -1
+            else -> 0
+        },
+        headInt = head.roundToInt(),
+        chemistry = batteryChemistry,
+        resistanceInt = batteryResistanceMohm.roundToInt(),
+        sagInt = batterySagMv.roundToInt(),
+        confidencePct = truthConfidencePct,
+        calChargeDone = calChargeDone,
+        calDischargeDone = calDischargeDone,
+        fullChargeMvInt = fullChargeMv.roundToInt(),
+        hasFullChargeMah = fullChargeMah > 0f,
+        fullChargeMahInt = fullChargeMah.roundToInt(),
+        calRunningCharge = calRunning == "charge",
+        calChargeRunPct = calChargeRunPct.coerceAtLeast(0),
+        calDischargeSteps = calDischargeSteps
+    )
+}
+
 /** v3.1.0: real battery level graded from voltage and current behaviour (own composable so only this line redraws). */
 @Composable
 private fun BatteryTruthLine(telemetryFlow: kotlinx.coroutines.flow.StateFlow<com.example.model.TelemetryState>) {
-    val t by telemetryFlow.collectAsStateWithLifecycle()
+    val live by remember(telemetryFlow) {
+        telemetryFlow.map { it.toBatteryTruthLive() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = telemetryFlow.value.toBatteryTruthLive())
     val ext = LocalExtendedColors.current
-    val line1 = if (t.truePct >= 0f) {
-        val head = t.trueHeadroomPct
-        val tag = when {
-            head >= 3f -> stringResource(R.string.batt_truth_headroom, head.roundToInt())
-            head <= -3f -> stringResource(R.string.batt_truth_below, head.roundToInt())
+    val line1 = if (live.truePctNonNeg) {
+        val tag = when (live.headMode) {
+            1 -> stringResource(R.string.batt_truth_headroom, live.headInt)
+            -1 -> stringResource(R.string.batt_truth_below, live.headInt)
             else -> stringResource(R.string.batt_truth_matches)
         }
-        stringResource(R.string.batt_truth_real_level, t.truePct.roundToInt(), tag)
+        stringResource(R.string.batt_truth_real_level, live.truePctInt, tag)
     } else {
         stringResource(R.string.batt_truth_grading)
     }
     Text(
         text = line1,
         style = MaterialTheme.typography.bodySmall,
-        color = if (t.truePct >= 0f && t.trueHeadroomPct >= 3f) ext.optimal else MaterialTheme.colorScheme.onSurfaceVariant
+        color = if (live.truePctNonNeg && live.headMode == 1) ext.optimal else MaterialTheme.colorScheme.onSurfaceVariant
     )
     Text(
         text = stringResource(
             R.string.batt_truth_diag,
-            t.batteryChemistry,
-            t.batteryResistanceMohm.roundToInt(),
-            t.batterySagMv.roundToInt(),
-            t.truthConfidencePct
+            live.chemistry,
+            live.resistanceInt,
+            live.sagInt,
+            live.confidencePct
         ),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     val calText = when {
-        t.calChargeDone && t.calDischargeDone -> {
-            val mahSuffix = if (t.fullChargeMah > 0f) {
-                stringResource(R.string.batt_truth_cal_charged_mah, t.fullChargeMah.roundToInt())
+        live.calChargeDone && live.calDischargeDone -> {
+            val mahSuffix = if (live.hasFullChargeMah) {
+                stringResource(R.string.batt_truth_cal_charged_mah, live.fullChargeMahInt)
             } else ""
-            stringResource(R.string.batt_truth_cal_both, t.fullChargeMv.roundToInt(), mahSuffix)
+            stringResource(R.string.batt_truth_cal_both, live.fullChargeMvInt, mahSuffix)
         }
-        t.calRunning == "charge" -> stringResource(R.string.batt_truth_cal_running_chg, t.calChargeRunPct.coerceAtLeast(0))
-        t.calChargeDone -> stringResource(R.string.batt_truth_cal_chg_done, t.fullChargeMv.roundToInt(), t.calDischargeSteps)
-        t.calDischargeDone -> stringResource(R.string.batt_truth_cal_disch_done)
-        t.calDischargeSteps > 0 -> stringResource(R.string.batt_truth_cal_running_disch, t.calDischargeSteps)
+        live.calRunningCharge -> stringResource(R.string.batt_truth_cal_running_chg, live.calChargeRunPct)
+        live.calChargeDone -> stringResource(R.string.batt_truth_cal_chg_done, live.fullChargeMvInt, live.calDischargeSteps)
+        live.calDischargeDone -> stringResource(R.string.batt_truth_cal_disch_done)
+        live.calDischargeSteps > 0 -> stringResource(R.string.batt_truth_cal_running_disch, live.calDischargeSteps)
         else -> stringResource(R.string.batt_truth_cal_none)
     }
     Text(
         text = calText,
         style = MaterialTheme.typography.labelSmall,
-        color = if (t.calChargeDone && t.calDischargeDone) ext.optimal else MaterialTheme.colorScheme.onSurfaceVariant
+        color = if (live.calChargeDone && live.calDischargeDone) ext.optimal else MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
 

@@ -3,6 +3,8 @@ package com.example.governor
 import com.example.model.EfficiencyMode
 import kotlinx.coroutines.flow.MutableStateFlow
 
+private val ORCH_WHITESPACE_REGEX = Regex("\\s+")
+
 /** v5.8.0 Adaptive Resource Orchestration: find the bottleneck, intervene only there. */
 enum class Bottleneck(val title: String, val action: String) {
     BALANCED("Balanced", "No intervention"),
@@ -132,7 +134,7 @@ class ResourceOrchestrator {
         /** (busy, total) jiffies of all CPUs from /proc/stat, or null. */
         fun cpuJiffies(procStat: String): Pair<Long, Long>? {
             val line = procStat.lineSequence().firstOrNull { it.startsWith("cpu ") } ?: return null
-            val n = line.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
+            val n = line.trim().split(ORCH_WHITESPACE_REGEX).drop(1).mapNotNull { it.toLongOrNull() }
             if (n.size < 5) return null
             val total = n.take(8).sum()
             return (total - n[3] - n[4]) to total
@@ -141,7 +143,7 @@ class ResourceOrchestrator {
         /** pid to utime + stime, one /proc/<pid>/stat line each. */
         fun processJiffies(stats: String): Map<Int, Long> = stats.lineSequence().mapNotNull { line ->
             val pid = line.substringBefore(' ').toIntOrNull() ?: return@mapNotNull null
-            val f = line.substringAfterLast(')', "").trim().split(Regex("\\s+"))
+            val f = line.substringAfterLast(')', "").trim().split(ORCH_WHITESPACE_REGEX)
             val u = f.getOrNull(11)?.toLongOrNull() ?: return@mapNotNull null
             val s = f.getOrNull(12)?.toLongOrNull() ?: return@mapNotNull null
             pid to u + s

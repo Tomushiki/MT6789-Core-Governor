@@ -46,6 +46,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
+private val SWAP_LINE_REGEX = Regex("""VmSwap:\s*(\d+)""")
+
 /** Settings of the App Control tab, kept in their own file (they do not touch the main config). */
 class AppControlStore(private val file: File) {
 
@@ -676,7 +678,7 @@ class AppControlManager(
             } else if (peak >= 400_000L && rss < peak / 3) {
                 val pid = cur.first()
                 val r = shell.exec("grep -E 'VmRSS|VmSwap' /proc/$pid/status 2>/dev/null; true")
-                val swap = Regex("VmSwap:\\s*(\\d+)").find(r.stdout)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                val swap = SWAP_LINE_REGEX.find(r.stdout)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
                 log(LogLevel.WARN, TAG, "Priority app $pkg is alive but its resident memory fell from " +
                     "${peak / 1024} MB to ${rss / 1024} MB; ${swap / 1024} MB of it sits in swap/ZRAM.")
                 peakRssKb[pkg] = rss

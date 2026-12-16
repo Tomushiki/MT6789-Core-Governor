@@ -21,6 +21,17 @@ import java.util.Locale
 
 /** Plain-text summary of a saved game session, for sharing (Telegram etc). Pure. */
 object SessionExport {
+    private const val EXPORT_DATE_PATTERN = "yyyy-MM-dd HH:mm"
+    private val exportDateFormatter = ThreadLocal<Pair<Locale, SimpleDateFormat>>()
+
+    private fun formatExportDate(timeMs: Long, locale: Locale): String {
+        val cached = exportDateFormatter.get()
+        val fmt = if (cached != null && cached.first == locale) cached.second else {
+            SimpleDateFormat(EXPORT_DATE_PATTERN, locale).also { exportDateFormatter.set(locale to it) }
+        }
+        return fmt.format(Date(timeMs))
+    }
+
     private fun ok(v: Float) = !v.isNaN() && v >= 0f
 
     fun duration(ms: Long): String {
@@ -45,7 +56,7 @@ object SessionExport {
         val l = Locale.US
         val sb = StringBuilder()
         sb.append("CoreGovernor session: ").append(title).append('\n')
-        sb.append(SimpleDateFormat("yyyy-MM-dd HH:mm", l).format(Date(startMs)))
+        sb.append(formatExportDate(startMs, l))
             .append(" - ").append(duration(s.durationMs)).append('\n')
         if (ok(s.avgFps)) sb.append(String.format(l, "FPS: avg %.1f", s.avgFps))
             .also {
@@ -123,12 +134,11 @@ object SessionExport {
         val sessions = result.sessions
         if (sessions.isEmpty()) return ""
         sb.append("CoreGovernor comparison (").append(sessions.size).append(" sessions)\n")
-        val df = SimpleDateFormat("yyyy-MM-dd HH:mm", l)
         sessions.forEachIndexed { idx, s ->
             val letter = ('A' + idx)
             val title = appLabels[s.packageName] ?: s.packageName
             sb.append(letter).append(": ").append(title)
-                .append(" - ").append(df.format(Date(s.startMs)))
+                .append(" - ").append(formatExportDate(s.startMs, l))
                 .append(" (").append(duration(s.summary.durationMs)).append(")\n")
         }
         sb.append("\nMetrics:\n")

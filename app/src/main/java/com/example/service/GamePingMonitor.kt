@@ -110,8 +110,10 @@ class GamePingMonitor(
         lastEndpointKey = ""
         recentRtt.clear()
         pingJob = scope.launch(Dispatchers.IO) {
+            var pollCount = 0L
             while (isActive) {
-                val snap = sampleOnce(pkg)
+                val snap = sampleOnce(pkg, pollCount)
+                pollCount++
                 _snapshot.value = snap
                 delay(POLL_INTERVAL_MS)
             }
@@ -147,7 +149,7 @@ class GamePingMonitor(
         }
     }
 
-    private suspend fun sampleOnce(pkg: String): PingSnapshot {
+    private suspend fun sampleOnce(pkg: String, pollCount: Long): PingSnapshot {
         val uid = resolveUid(pkg)
         if (uid < 0) return PingSnapshot()
 
@@ -164,8 +166,11 @@ class GamePingMonitor(
         val ssUdpCandidates = OverlayExtrasLogic.parseSsSockets(ssUdpOut, "UDP", uid, requireEstablished = false)
         candidates += ssUdpCandidates
 
-        // 2. Fallback to /proc/net/tcp + /proc/net/udp + nf_conntrack if ss omitted uid or returned no TCP ESTAB
-        if (candidates.isEmpty() || ssUdpCandidates.isNotEmpty()) {
+        // 2. Fallback to /proc/net/tcp + /proc/net/udp + nf_conntrack if ss omitted uid or returned no TCP ESTAB.
+        // v6.1.8: UDP conntrack fallback only every Nth poll (not every 3 s poll) to cut root-shell round-trips.
+        val udpFallbackDue = ssUdpCandidates.isNotEmpty() &&
+            pollCount % UDP_FALLBACK_EVERY_N_POLLS == 0L
+        if (candidates.isEmpty() || udpFallbackDue) {
             val procOut = engine.scanShell.exec(PROC_NET_FALLBACK_CMD).stdout
             val procTcp4 = sectionBetween(procOut, "===TCP4===", "===TCP6===")
             val procTcp6 = sectionBetween(procOut, "===TCP6===", "===UDP4===")
@@ -275,6 +280,7 @@ class GamePingMonitor(
 
     companion object {
         private const val POLL_INTERVAL_MS = 3000L
+        private const val UDP_FALLBACK_EVERY_N_POLLS = 3L
         private const val SS_PROBE_CMD =
             "(ss -tine 2>/dev/null || ss -ti 2>/dev/null); echo '===SS_UDP==='; (ss -uine 2>/dev/null || ss -ui 2>/dev/null)"
         private const val PROC_NET_FALLBACK_CMD =

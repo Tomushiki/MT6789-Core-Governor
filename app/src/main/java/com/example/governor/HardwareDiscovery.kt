@@ -24,6 +24,8 @@ import com.example.model.HardwareSpec
 import com.example.model.ThermalSensorSpec
 import com.example.root.RootShell
 
+private val HW_WHITESPACE_REGEX = Regex("\\s+")
+
 class HardwareDiscovery(private val rootShell: RootShell) {
 
     suspend fun discover(): HardwareSpec {
@@ -86,7 +88,7 @@ class HardwareDiscovery(private val rootShell: RootShell) {
 
     private suspend fun discoverDdr(notes: MutableList<String>): DdrSpec? {
         val lsRes = rootShell.exec("ls /sys/class/devfreq 2>/dev/null")
-        val entries = lsRes.stdout.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val entries = lsRes.stdout.trim().split(HW_WHITESPACE_REGEX).filter { it.isNotEmpty() }
         if (!lsRes.isSuccess || entries.isEmpty()) {
             notes.add("Memory (DDR) devfreq node not available.")
             return null
@@ -122,7 +124,7 @@ class HardwareDiscovery(private val rootShell: RootShell) {
         val availPath = "$matchedDir/available_frequencies"
         val availRaw = rootShell.readFile(availPath).orEmpty()
         val availableHz = availRaw.trim()
-            .split(Regex("\\s+"))
+            .split(HW_WHITESPACE_REGEX)
             .mapNotNull { it.toLongOrNull() }
             .filter { it > 0L }
             .distinct()
@@ -282,7 +284,7 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             val id = dir.substringAfterLast("policy").toIntOrNull() ?: continue
             val related = (batch["$dir/related_cpus"] ?: "")
                 .trim()
-                .split(Regex("\\s+"))
+                .split(HW_WHITESPACE_REGEX)
                 .mapNotNull { it.toIntOrNull() }
                 .sorted()
             val hwMin = (batch["$dir/cpuinfo_min_freq"] ?: "").toLongOrNull() ?: 0L

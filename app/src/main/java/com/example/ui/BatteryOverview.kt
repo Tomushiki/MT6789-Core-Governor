@@ -74,6 +74,8 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Plain-language battery section of the Energy screen: where you are now, how it changed, how healthy it is. */
 @Composable
@@ -195,14 +197,35 @@ private fun BatteryHeroCard(
     }
 }
 
+
+// v6.1.8: recompute displayed texts only when the normalized inputs change, not on every battery tick.
+private data class BatteryLiveProjection(
+    val state: BatteryState,
+    val currentText: String,
+    val voltageText: String
+)
+
+private fun com.example.model.TelemetryState.toBatteryLiveProjection(fallbackVoltageMv: Float): BatteryLiveProjection {
+    val voltageMv = if (rawVoltageMv > 0f) rawVoltageMv else fallbackVoltageMv
+    return BatteryLiveProjection(
+        state = batteryState,
+        currentText = BatteryLiveFormat.currentText(rawCurrentMa, batteryState),
+        voltageText = BatteryLiveFormat.voltageText(voltageMv)
+    )
+}
+
 /** v4.5.1: live battery current (+ in while charging, - out while discharging) and voltage. */
 @Composable
 private fun BatteryLiveElectrics(
     telemetryFlow: kotlinx.coroutines.flow.StateFlow<com.example.model.TelemetryState>,
     fallbackVoltageMv: Float
 ) {
-    val t by telemetryFlow.collectAsStateWithLifecycle()
-    val state = t.batteryState
+    val live by remember(telemetryFlow, fallbackVoltageMv) {
+        telemetryFlow.map { it.toBatteryLiveProjection(fallbackVoltageMv) }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = telemetryFlow.value.toBatteryLiveProjection(fallbackVoltageMv)
+    )
+    val state = live.state
     val ext = LocalExtendedColors.current
     val noteColor = when (state) {
         BatteryState.CHARGING -> ext.optimal
@@ -213,18 +236,17 @@ private fun BatteryLiveElectrics(
         BatteryState.DISCHARGING -> stringResource(R.string.bo_current_note_out)
         else -> ""
     }
-    val voltageMv = if (t.rawVoltageMv > 0f) t.rawVoltageMv else fallbackVoltageMv
     Spacer(Modifier.height(6.dp))
     MiniFact(
         label = stringResource(R.string.bo_fact_current),
-        value = BatteryLiveFormat.currentText(t.rawCurrentMa, state),
+        value = live.currentText,
         note = note,
         noteColor = noteColor
     )
     Spacer(Modifier.height(6.dp))
     MiniFact(
         label = stringResource(R.string.bo_fact_voltage),
-        value = BatteryLiveFormat.voltageText(voltageMv),
+        value = live.voltageText,
         note = ""
     )
 }
@@ -780,14 +802,14 @@ internal fun formatMs(ms: Long): String {
 
 @Composable
 private fun dayLabel(timeMs: Long, nowMs: Long): String {
-    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timeMs))
+    val time = formatUiDate("HH:mm", timeMs)
     val a = Calendar.getInstance().apply { timeInMillis = timeMs }
     val b = Calendar.getInstance().apply { timeInMillis = nowMs }
     val dayDiff = (b.get(Calendar.YEAR) * 366 + b.get(Calendar.DAY_OF_YEAR)) - (a.get(Calendar.YEAR) * 366 + a.get(Calendar.DAY_OF_YEAR))
     val day = when (dayDiff) {
         0 -> stringResource(R.string.bo_today)
         1 -> stringResource(R.string.bo_yesterday)
-        else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(timeMs))
+        else -> formatUiDate("EEE d MMM", timeMs)
     }
     return "$day, $time"
 }

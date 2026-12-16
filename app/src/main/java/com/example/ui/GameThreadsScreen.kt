@@ -74,9 +74,6 @@ import com.example.ui.components.SettingSwitchRow
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.MonoMetricStyle
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun GameThreadSummaryCard(
@@ -1170,7 +1167,7 @@ private fun formatPackageDisplay(
 
 private fun formatObservedTimestamp(epochMs: Long): String {
     if (epochMs <= 0L) return "--"
-    return SimpleDateFormat("MMM d, HH:mm:ss", Locale.getDefault()).format(Date(epochMs))
+    return formatUiDate("MMM d, HH:mm:ss", epochMs)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

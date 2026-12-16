@@ -208,11 +208,12 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     val currentVersion: String = com.example.BuildConfig.VERSION_NAME
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             engine.discoverHardware(forceRefresh = false)
         }
         // v6.0.0: conflate the engine's per-tick telemetry into a low-rate screen feed.
-        viewModelScope.launch {
+        // v6.1.8: collect on Default so per-tick telemetry wakes never touch the main thread.
+        viewModelScope.launch(Dispatchers.Default) {
             telemetry.collect { sample -> uiFeedSamples.trySend(sample) }
         }
         viewModelScope.launch {
@@ -284,13 +285,13 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun rediscoverHardware() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             engine.discoverHardware(forceRefresh = true)
         }
     }
 
     fun refreshGpuOppTable() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             engine.refreshGpuOppTable()
         }
     }

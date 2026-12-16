@@ -50,6 +50,8 @@ import com.example.model.PowerPolarity
 import com.example.model.PowerUnitScale
 import com.example.model.TelemetryState
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.model.ThrottleCurveShape
 import com.example.ui.components.EcuCard
 import com.example.ui.components.SettingSliderRow
@@ -59,6 +61,61 @@ import com.example.ui.theme.MonoMetricStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+
+
+// v6.1.8: narrow per-section projections so unrelated telemetry ticks do not recompose each card.
+private data class ThermalThrottleLive(val active: Boolean, val tempTenth: Int)
+
+private fun TelemetryState.toThermalThrottleLive() =
+    ThermalThrottleLive(tempThrottleActive, (temperatureC * 10f).roundToInt())
+
+private data class PowerThrottleLive(
+    val active: Boolean,
+    val batteryState: BatteryState,
+    val chargeCent: Int,
+    val wattsCent: Int,
+    val rawCurrentInt: Int,
+    val rawVoltageMvInt: Int
+)
+
+private fun TelemetryState.toPowerThrottleLive() = PowerThrottleLive(
+    active = powerThrottleActive,
+    batteryState = batteryState,
+    chargeCent = (chargeWatts * 100f).roundToInt(),
+    wattsCent = (watts * 100f).roundToInt(),
+    rawCurrentInt = rawCurrentMa.toInt(),
+    rawVoltageMvInt = rawVoltageMv.roundToInt()
+)
+
+private data class ThermalAgreementLive(
+    val cutoffHolding: Boolean,
+    val heatZone: HeatZone,
+    val cpuTempInt: Int,
+    val gpuTempInt: Int
+)
+
+private fun TelemetryState.toThermalAgreementLive() = ThermalAgreementLive(
+    cutoffHolding = cpuCutoffActive || gpuCutoffActive,
+    heatZone = heatZone,
+    cpuTempInt = cpuTempC.roundToInt(),
+    gpuTempInt = gpuTempC.roundToInt()
+)
+
+private data class BudgetSmoothLive(
+    val splitActive: Boolean,
+    val splitCpuTenths: Int,
+    val splitGpuTenths: Int,
+    val splitRestTenths: Int,
+    val powerThrottleActive: Boolean
+)
+
+private fun TelemetryState.toBudgetSmoothLive() = BudgetSmoothLive(
+    splitActive = splitActive,
+    splitCpuTenths = (splitCpuW * 10f).roundToInt(),
+    splitGpuTenths = (splitGpuW * 10f).roundToInt(),
+    splitRestTenths = (splitRestW * 10f).roundToInt(),
+    powerThrottleActive = powerThrottleActive
+)
 
 @Composable
 fun ThermalThrottleSection(
@@ -79,12 +136,14 @@ fun ThermalThrottleSection(
         chargingStartOffsetC: Float?
     ) -> Unit
 ) {
-    val telemetry by telemetryFlow.collectAsStateWithLifecycle()
+    val live by remember(telemetryFlow) {
+        telemetryFlow.map { it.toThermalThrottleLive() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = telemetryFlow.value.toThermalThrottleLive())
     val ext = LocalExtendedColors.current
     val t = config.tempThrottle
     var sensorMenuExpanded by remember { mutableStateOf(false) }
 
-    EcuCard(accentBorder = if (telemetry.tempThrottleActive) ext.throttle else null) {
+    EcuCard(accentBorder = if (live.active) ext.throttle else null) {
         Text(
             text = stringResource(R.string.thermal_header),
             style = MaterialTheme.typography.labelMedium,
@@ -119,7 +178,7 @@ fun ThermalThrottleSection(
                     .testTag("temp_sensor_dropdown")
             ) {
                 Text(
-                    text = "$selectedLabel (${"%.1f".format(Locale.US, telemetry.temperatureC)} °C)",
+                    text = "$selectedLabel (${"%.1f".format(Locale.US, live.tempTenth / 10f)} °C)",
                     maxLines = 1
                 )
             }
@@ -313,11 +372,13 @@ fun PowerThrottleSection(
     onSetSmoothSliceAuto: (Boolean) -> Unit,
     onSetSmoothFixDrift: (Boolean) -> Unit
 ) {
-    val telemetry by telemetryFlow.collectAsStateWithLifecycle()
+    val live by remember(telemetryFlow) {
+        telemetryFlow.map { it.toPowerThrottleLive() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = telemetryFlow.value.toPowerThrottleLive())
     val ext = LocalExtendedColors.current
     val p = config.powerThrottle
 
-    EcuCard(accentBorder = if (telemetry.powerThrottleActive) ext.warning else null) {
+    EcuCard(accentBorder = if (live.active) ext.warning else null) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -328,19 +389,19 @@ fun PowerThrottleSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.secondary
             )
-            val livePwrLabel = when (telemetry.batteryState) {
-                BatteryState.CHARGING -> "\u26A1+${"%.2f".format(Locale.US, telemetry.chargeWatts)} W"
+            val livePwrLabel = when (live.batteryState) {
+                BatteryState.CHARGING -> "\u26A1+${"%.2f".format(Locale.US, live.chargeCent / 100f)} W"
                 BatteryState.FULL_PLUGGED -> stringResource(R.string.monitor_plug_val)
                 BatteryState.DISCHARGING -> stringResource(
                     R.string.power_live_disch,
-                    "%.2f".format(Locale.US, telemetry.watts)
+                    "%.2f".format(Locale.US, live.wattsCent / 100f)
                 )
                 BatteryState.UNKNOWN -> stringResource(R.string.power_live_unknown)
             }
             Text(
                 text = livePwrLabel,
                 style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
-                color = if (telemetry.powerThrottleActive) ext.warning else ext.optimal
+                color = if (live.active) ext.warning else ext.optimal
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -488,8 +549,8 @@ fun PowerThrottleSection(
         Text(
             text = stringResource(
                 R.string.power_cal_raw,
-                telemetry.rawCurrentMa.toInt(),
-                "%.3f".format(Locale.US, telemetry.rawVoltageMv / 1000f)
+                live.rawCurrentInt,
+                "%.3f".format(Locale.US, live.rawVoltageMvInt / 1000f)
             ),
             style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -558,10 +619,12 @@ fun ThermalAgreementSection(
     ) -> Unit,
     onPredict: (Boolean?, Float?) -> Unit = { _, _ -> }
 ) {
-    val telemetry by telemetryFlow.collectAsStateWithLifecycle()
+    val live by remember(telemetryFlow) {
+        telemetryFlow.map { it.toThermalAgreementLive() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = telemetryFlow.value.toThermalAgreementLive())
     val ext = LocalExtendedColors.current
     val t = config.tempThrottle
-    val cutoffHolding = telemetry.cpuCutoffActive || telemetry.gpuCutoffActive
+    val cutoffHolding = live.cutoffHolding
 
     EcuCard(accentBorder = if (cutoffHolding) ext.throttle else null) {
         Text(
@@ -570,16 +633,16 @@ fun ThermalAgreementSection(
             color = MaterialTheme.colorScheme.primary
         )
         Spacer(modifier = Modifier.height(6.dp))
-        val zoneLabel = when (telemetry.heatZone) {
+        val zoneLabel = when (live.heatZone) {
             HeatZone.NONE -> stringResource(R.string.agree_zone_none)
             HeatZone.CPU -> stringResource(R.string.agree_zone_cpu)
             HeatZone.GPU -> stringResource(R.string.agree_zone_gpu)
             HeatZone.SYSTEM -> stringResource(R.string.agree_zone_system)
         }
         Text(
-            text = stringResource(R.string.agree_live, zoneLabel, telemetry.cpuTempC.roundToInt(), telemetry.gpuTempC.roundToInt()),
+            text = stringResource(R.string.agree_live, zoneLabel, live.cpuTempInt, live.gpuTempInt),
             style = MaterialTheme.typography.bodySmall,
-            color = if (telemetry.heatZone == HeatZone.NONE) ext.optimal else ext.throttle
+            color = if (live.heatZone == HeatZone.NONE) ext.optimal else ext.throttle
         )
         if (cutoffHolding) {
             Text(
@@ -683,7 +746,9 @@ fun BudgetSmoothSection(
     onUpdate: (budgetAware: Boolean?, maxOverPct: Float?, powerAwareSplit: Boolean?) -> Unit
 ) {
     val p = config.powerThrottle
-    val telemetry by telemetryFlow.collectAsStateWithLifecycle()
+    val live by remember(telemetryFlow) {
+        telemetryFlow.map { it.toBudgetSmoothLive() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = telemetryFlow.value.toBudgetSmoothLive())
     val ext = LocalExtendedColors.current
     EcuCard {
         Text(
@@ -718,14 +783,14 @@ fun BudgetSmoothSection(
             onCheckedChange = { onUpdate(null, null, it) },
             testTag = "power_split_switch"
         )
-        if (p.powerAwareSplit && telemetry.splitActive) {
+        if (p.powerAwareSplit && live.splitActive) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.power_split_live, telemetry.splitCpuW, telemetry.splitGpuW, telemetry.splitRestW),
+                text = stringResource(R.string.power_split_live, live.splitCpuTenths / 10f, live.splitGpuTenths / 10f, live.splitRestTenths / 10f),
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.optimal
             )
-        } else if (p.powerAwareSplit && p.enabled && telemetry.powerThrottleActive) {
+        } else if (p.powerAwareSplit && p.enabled && live.powerThrottleActive) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.power_split_waiting),

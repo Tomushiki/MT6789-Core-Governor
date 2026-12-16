@@ -10,6 +10,9 @@
 
 package com.example.governor
 
+private val MEM_WHITESPACE_REGEX = Regex("\\s+")
+private val MEM_CONFIG_POOL_REGEX = Regex("^CONFIG_([A-Z0-9]+)=[ym]")
+
 /** Snapshot of RAM / ZRAM / swap file / VM tunables, parsed from one root read. */
 data class SwapDev(val name: String, val type: String, val sizeKb: Long, val usedKb: Long, val priority: Int)
 
@@ -249,24 +252,24 @@ object MemoryTuning {
         val algs = algLine.split(' ').filter { it.isNotBlank() }.map { it.trim('[', ']') }
         val cur = algLine.split(' ').firstOrNull { it.startsWith("[") && it.endsWith("]") }?.trim('[', ']') ?: ""
         val disk = s["ZDISK"].orEmpty().firstOrNull()?.trim()?.toLongOrNull() ?: 0L
-        val stat = s["ZSTAT"].orEmpty().firstOrNull()?.trim()?.split(Regex("\\s+")).orEmpty()
+        val stat = s["ZSTAT"].orEmpty().firstOrNull()?.trim()?.split(MEM_WHITESPACE_REGEX).orEmpty()
         val vm = s["VM"].orEmpty().mapNotNull {
             val i = it.indexOf('='); if (i < 0) null else it.substring(0, i) to it.substring(i + 1).trim()
         }.toMap()
         // /proc/swaps: Filename Type Size Used Priority (size in KB)
-        val fileSwap = s["SWAPS"].orEmpty().drop(1).map { it.trim().split(Regex("\\s+")) }
+        val fileSwap = s["SWAPS"].orEmpty().drop(1).map { it.trim().split(MEM_WHITESPACE_REGEX) }
             .firstOrNull { it.size >= 3 && it[1] == "file" }
         val devs = s["SWAPS"].orEmpty().drop(1).mapNotNull {
-            val f = it.trim().split(Regex("\\s+"))
+            val f = it.trim().split(MEM_WHITESPACE_REGEX)
             if (f.size < 5) null else SwapDev(f[0], f[1], f[2].toLongOrNull() ?: 0L, f[3].toLongOrNull() ?: 0L, f[4].toIntOrNull() ?: 0)
         }
         val daemons = s["MEMD"].orEmpty().mapNotNull { l ->
-            val f = l.trim().split(Regex("\\s+"))
+            val f = l.trim().split(MEM_WHITESPACE_REGEX)
             val pid = f.getOrNull(1)?.toIntOrNull()
             if (f.size < 2 || pid == null) null else MemDaemon(f[0], pid, f.getOrElse(2) { "" })
         }.sortedBy { it.name }
         val cpuList = s["CPUS"].orEmpty().mapNotNull { l ->
-            val f = l.trim().split(Regex("\\s+"))
+            val f = l.trim().split(MEM_WHITESPACE_REGEX)
             val id = f.getOrNull(0)?.toIntOrNull()
             if (id == null) null else CpuInfo(id, f.getOrNull(1)?.toLongOrNull() ?: 0L)
         }.sortedBy { it.id }
@@ -338,7 +341,7 @@ object MemoryTuning {
             s["ZCOMP"].orEmpty().map { it.trim() }.filter { ALG_OK.matches(it) }
         } else prev?.compressors.orEmpty()
         val pools = if (s.containsKey("ZPOOLS")) {
-            s["ZPOOLS"].orEmpty().mapNotNull { Regex("^CONFIG_([A-Z0-9]+)=[ym]").find(it.trim())?.groupValues?.get(1)?.lowercase() }
+            s["ZPOOLS"].orEmpty().mapNotNull { MEM_CONFIG_POOL_REGEX.find(it.trim())?.groupValues?.get(1)?.lowercase() }
         } else prev?.zpools.orEmpty()
         return ZswapInfo(
             present = true,

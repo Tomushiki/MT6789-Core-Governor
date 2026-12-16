@@ -22,6 +22,8 @@ import com.example.root.RootShell
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private val FP_WHITESPACE_REGEX = Regex("\\s+")
+
 /**
  * Pure logic for v6.1.0 foreground / launcher / background-hog nice priority.
  * Android's toybox `renice -n INCREMENT` adds an increment to the current nice, so every operation is
@@ -161,7 +163,7 @@ object ForegroundPriorityLogic {
         if (r < 0) return null
         val rest = stat.substring(r + 1).trim()
         if (rest.isEmpty()) return null
-        val parts = rest.split(Regex("\\s+"))
+        val parts = rest.split(FP_WHITESPACE_REGEX)
         if (parts.size <= 16) return null
         return parts[16].toIntOrNull()
     }

@@ -788,10 +788,10 @@ class OverlayController(
             combine(engine.telemetry, pingFlow) { state, ping -> state to ping }.collect { (state, ping) ->
                 val view = overlayView ?: return@collect
                 val now = System.currentTimeMillis()
-                if (lastAppliedDisplay != null && now - lastApplyTimeMs < engine.config.value.overlayRefreshMs.toLong()) {
+                val cfg = engine.config.value
+                if (lastAppliedDisplay != null && now - lastApplyTimeMs < cfg.overlayRefreshMs.toLong()) {
                     return@collect
                 }
-                val cfg = engine.config.value
                 if (cfg.overlayShowFpsSparkline && state.fps >= 0f && now - lastSparklineSampleMs >= SPARKLINE_SAMPLE_INTERVAL_MS) {
                     lastSparklineSampleMs = now
                     val prevSize = fpsSparkline.size()
@@ -802,7 +802,7 @@ class OverlayController(
                         sparklineRev++
                     }
                 }
-                val next = toDisplayData(state, ping)
+                val next = toDisplayData(state, ping, cfg)
                 lastApplyTimeMs = now
                 if (hasDisplayedValuesChanged(lastAppliedDisplay, next)) {
                     lastAppliedDisplay = next
@@ -833,11 +833,18 @@ class OverlayController(
             state.foregroundPackage.isNotBlank() &&
             state.foregroundPackage in cfg.gamePackages
 
-    private fun toDisplayData(state: TelemetryState, pingSnap: PingSnapshot = pingMonitor?.snapshot?.value ?: PingSnapshot()): DisplayData {
+    private var cachedRefreshHz = 60
+    private var cachedRefreshHzAtMs = 0L
+    private val sortedCpusCache = HashMap<List<Int>, List<Int>>(8)
+
+    private fun toDisplayData(
+        state: TelemetryState,
+        pingSnap: PingSnapshot = pingMonitor?.snapshot?.value ?: PingSnapshot(),
+        cfg: GovernorConfig = engine.config.value
+    ): DisplayData {
         val nowMs = System.currentTimeMillis()
         if (state.burstActive) boostShownUntilMs = nowMs + LAUNCH_BOOST_MIN_SHOWN_MS
         val boostShown = nowMs < boostShownUntilMs
-        val cfg = engine.config.value
         val cpuLoad = state.totalCpuLoadPct.roundToInt().coerceIn(0, 100)
         val cpuFreqMhz = (state.clusters.maxOfOrNull { it.actualFreqKhz } ?: 0L) / 1000L
         val gpuLoad = state.gpu.smoothedLoadPct.roundToInt().coerceIn(0, 100)
@@ -849,15 +856,21 @@ class OverlayController(
         // v3.8.1: the overlay shows the fast reading; the limiter and the history keep the slow average.
         val shownWatts = if (state.batteryState == BatteryState.DISCHARGING && state.liveWatts > 0f) state.liveWatts else state.watts
         val wattsCenti = (shownWatts * 100f).roundToInt()
-        @Suppress("DEPRECATION")
-        val refreshHz = try {
-            windowManager.defaultDisplay?.refreshRate?.roundToInt()?.takeIf { it > 0 } ?: 60
-        } catch (_: Throwable) {
-            60
+        // v6.1.8: refresh rate is read at most once per second (adaptive mode switches settle within that).
+        if (nowMs - cachedRefreshHzAtMs >= 1000L) {
+            cachedRefreshHzAtMs = nowMs
+            @Suppress("DEPRECATION")
+            cachedRefreshHz = try {
+                windowManager.defaultDisplay?.refreshRate?.roundToInt()?.takeIf { it > 0 } ?: 60
+            } catch (_: Throwable) {
+                60
+            }
         }
+        val refreshHz = cachedRefreshHz
         val clusters = if (cfg.overlayDetailed) {
             state.clusters.map { c ->
-                val sortedCpus = c.relatedCpus.sorted()
+                if (sortedCpusCache.size > 64) sortedCpusCache.clear()
+                val sortedCpus = sortedCpusCache.getOrPut(c.relatedCpus) { c.relatedCpus.sorted() }
                 val label = when {
                     sortedCpus.isEmpty() -> "#?"
                     sortedCpus.size == 1 -> "#${sortedCpus.first()}"

@@ -67,8 +67,6 @@ import com.example.ui.components.EcuCard
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.MonoMetricStyle
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -113,7 +111,7 @@ fun SessionDetailScreen(
         ChartDownsampler.downsample(samples, maxPoints = 90)
     }
     val dateStr = remember(session.startMs) {
-        SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault()).format(Date(session.startMs))
+        formatUiDate("MMM d, yyyy HH:mm", session.startMs)
     }
 
     LazyColumn(

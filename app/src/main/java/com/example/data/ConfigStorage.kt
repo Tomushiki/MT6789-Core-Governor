@@ -132,7 +132,7 @@ class ConfigStorage(private val context: Context) {
     private fun writeConfigAtomically(config: GovernorConfig) {
         val tmpFile = File(context.filesDir, "core_governor_config.json.tmp")
         try {
-            tmpFile.writeText(configToJson(config).toString(2))
+            tmpFile.writeText(configToJson(config).toString())
             if (!tmpFile.renameTo(configFile)) {
                 configFile.writeText(tmpFile.readText())
                 tmpFile.delete()
@@ -181,7 +181,7 @@ class ConfigStorage(private val context: Context) {
             )
         }
         try {
-            presetsFile.writeText(arr.toString(2))
+            presetsFile.writeText(arr.toString())
         } catch (_: Throwable) {
         }
     }
@@ -202,7 +202,7 @@ class ConfigStorage(private val context: Context) {
             put("fixOppPath", backup.fixOppPath ?: "")
         }
         try {
-            backupFile.writeText(obj.toString(2))
+            backupFile.writeText(obj.toString())
         } catch (_: Throwable) {
         }
     }

@@ -94,8 +94,6 @@ import com.example.ui.components.EcuCard
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.MonoMetricStyle
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -561,7 +559,7 @@ fun PerformanceScreen(
 }
 
 private fun formatDate(ms: Long): String =
-    SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(ms))
+    formatUiDate("MMM d, HH:mm", ms)
 
 @Composable
 private fun SummaryCard(summary: MetricSummary, live: Boolean, last: MetricSample) {

@@ -147,14 +147,14 @@ object FastWriteProtocol {
 class FastWriteCore {
     private class Entry(val channel: FileChannel, var seekable: Boolean = true)
 
-    private val open = HashMap<String, Entry>()
+    private val openHandles = HashMap<String, Entry>()
     private val reopenEveryTime = HashSet<String>()
 
     /** @return 0 on success, 1 on failure (the app then falls back to its shell, which also repairs permissions). */
     fun write(path: String, value: String): Int {
         val bytes = value.toByteArray(Charsets.UTF_8)
         if (path !in reopenEveryTime) {
-            val e = open[path]
+            val e = openHandles[path]
             if (e != null) {
                 val seeked = try {
                     e.channel.position(0L)
@@ -185,7 +185,7 @@ class FastWriteCore {
         }
         val ok = tryWrite(ch, bytes)
         if (ok && path !in reopenEveryTime) {
-            open[path] = Entry(ch)
+            openHandles[path] = Entry(ch)
         } else {
             try { ch.close() } catch (_: Throwable) {}
         }
@@ -202,14 +202,14 @@ class FastWriteCore {
     }
 
     private fun drop(path: String) {
-        open.remove(path)?.let { try { it.channel.close() } catch (_: Throwable) {} }
+        openHandles.remove(path)?.let { try { it.channel.close() } catch (_: Throwable) {} }
     }
 
     fun closeAll() {
-        for (p in open.keys.toList()) drop(p)
+        for (p in openHandles.keys.toList()) drop(p)
     }
 
-    val openCount: Int get() = open.size
+    val openCount: Int get() = openHandles.size
 }
 
 /**
@@ -275,7 +275,11 @@ object FastWriterMain {
                     if (paths.isEmpty()) {
                         out.println("${FastWriteProtocol.READ_PREFIX}2")
                     } else {
-                        out.println(FastWriteProtocol.encodeReadReply(0, reader.read(paths)))
+                        // v6.1.8: trim sysfs newlines in the helper process; the app avoids a copy per file per tick.
+                        val rawValues = reader.read(paths)
+                        val trimmedValues = ArrayList<String>(rawValues.size)
+                        for (v in rawValues) trimmedValues.add(v.trim())
+                        out.println(FastWriteProtocol.encodeReadReply(0, trimmedValues))
                     }
                     out.flush()
                     continue

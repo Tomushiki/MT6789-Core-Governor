@@ -51,6 +51,30 @@ import com.example.ui.theme.MonoMetricStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+
+// v6.1.8: only the fields this card shows, quantized as displayed, so other ticks skip recomposition.
+private data class AfterburnLive(
+    val afterburnState: AfterburnState,
+    val levelPct: Int,
+    val batteryPct: Int,
+    val hasTruePct: Boolean,
+    val truePctInt: Int,
+    val temperatureTenth: Int,
+    val batterySagMv: Int
+)
+
+private fun TelemetryState.toAfterburnLive() = AfterburnLive(
+    afterburnState = afterburnState,
+    levelPct = afterburnLevelPct,
+    batteryPct = batteryPct,
+    hasTruePct = truePct >= 0f,
+    truePctInt = truePct.roundToInt(),
+    temperatureTenth = (temperatureC * 10f).roundToInt(),
+    batterySagMv = batterySagMv.roundToInt()
+)
 
 /** v3.0.0 Afterburn card (Tuning > Power). Which apps it works on is chosen in the Apps tab. */
 @Composable
@@ -70,10 +94,12 @@ fun AfterburnSection(
     installedApps: List<InstalledAppInfo> = emptyList(),
     onSetBoostStrength: (String, BoostStrength?) -> Unit = { _, _ -> }
 ) {
-    val telemetry by telemetryFlow.collectAsStateWithLifecycle()
+    val live by remember(telemetryFlow) {
+        telemetryFlow.map { it.toAfterburnLive() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = telemetryFlow.value.toAfterburnLive())
     val ext = LocalExtendedColors.current
     val b = config.afterburn
-    val stateColor = when (telemetry.afterburnState) {
+    val stateColor = when (live.afterburnState) {
         AfterburnState.BOOSTING -> ext.optimal
         AfterburnState.REDUCED -> ext.warning
         AfterburnState.BLOCKED_THERMAL, AfterburnState.BLOCKED_BATTERY -> ext.warning
@@ -82,11 +108,11 @@ fun AfterburnSection(
     val liveLabel = if (!b.enabled) {
         stringResource(R.string.common_off)
     } else {
-        val s = stringResource(telemetry.afterburnState.labelRes).uppercase()
-        if (telemetry.afterburnLevelPct > 0) "$s ${telemetry.afterburnLevelPct}%" else s
+        val s = stringResource(live.afterburnState.labelRes).uppercase()
+        if (live.levelPct > 0) "$s ${live.levelPct}%" else s
     }
 
-    EcuCard(accentBorder = if (b.enabled && telemetry.afterburnLevelPct > 0) ext.optimal else null) {
+    EcuCard(accentBorder = if (b.enabled && live.levelPct > 0) ext.optimal else null) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -257,17 +283,17 @@ fun AfterburnSection(
             config.boostPackages.size,
             config.boostPackages.size
         )
-        val battStr = if (telemetry.batteryPct >= 0) "${telemetry.batteryPct}%" else stringResource(R.string.common_na)
-        val realSuffix = if (telemetry.truePct >= 0f) {
-            " " + stringResource(R.string.afterburn_footer_real, telemetry.truePct.roundToInt())
+        val battStr = if (live.batteryPct >= 0) "${live.batteryPct}%" else stringResource(R.string.common_na)
+        val realSuffix = if (live.hasTruePct) {
+            " " + stringResource(R.string.afterburn_footer_real, live.truePctInt)
         } else ""
         Text(
             text = appsActivePrefix + stringResource(
                 R.string.afterburn_footer,
-                "%.1f".format(Locale.US, telemetry.temperatureC),
+                "%.1f".format(Locale.US, live.temperatureTenth / 10f),
                 battStr,
                 realSuffix,
-                telemetry.batterySagMv.roundToInt()
+                live.batterySagMv
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant

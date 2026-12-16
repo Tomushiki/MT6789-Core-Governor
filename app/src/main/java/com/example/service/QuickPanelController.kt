@@ -61,7 +61,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -140,15 +139,25 @@ class QuickPanelController(
 
     // v6.1.4: the handle is created with the screen metrics of the moment it appears; a game can
     // rotate while the handle exists, so its x/y are re-checked against the current screen size
-    // whenever screenSizeFlow reports a new size (see the combine in start()).
+    // whenever DisplayManager reports a display change (see start()).
+    // v6.1.8: event-driven screen size instead of polling every 500 ms for the service lifetime.
 
-    /** Current window screen size; re-emitted only when it changes (a rotation changes it). */
-    private val screenSizeFlow = flow {
-        while (true) {
-            emit(screenSize())
-            delay(500L)
+    /** Current window screen size; updated only when DisplayManager reports a change. */
+    private val screenSizeFlow = MutableStateFlow(screenSize())
+    private val displayManager = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+    private var displayListenerRegistered = false
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            refreshScreenSize()
         }
-    }.distinctUntilChanged()
+    }
+
+    private fun refreshScreenSize() {
+        val size = screenSize()
+        if (screenSizeFlow.value != size) screenSizeFlow.value = size
+    }
 
     /** Corrects the handle position after a rotation (the scheduled checks may run before the metrics do). */
     private fun correctHandleBounds() {
@@ -178,6 +187,14 @@ class QuickPanelController(
 
     fun start() {
         if (job?.isActive == true) return
+        refreshScreenSize()
+        if (!displayListenerRegistered) {
+            try {
+                displayManager?.registerDisplayListener(displayListener, mainHandler)
+                displayListenerRegistered = true
+            } catch (_: Throwable) {
+            }
+        }
         job = scope.launch(Dispatchers.Main.immediate) {
             try {
                 combine(
@@ -255,11 +272,21 @@ class QuickPanelController(
         }
     }
 
-    fun setScreenInteractive(on: Boolean) { screenInteractive.value = on }
+    fun setScreenInteractive(on: Boolean) {
+        screenInteractive.value = on
+        if (on) refreshScreenSize()
+    }
 
     fun stop() {
         job?.cancel(); job = null
         configJob?.cancel(); configJob = null
+        if (displayListenerRegistered) {
+            try {
+                displayManager?.unregisterDisplayListener(displayListener)
+            } catch (_: Throwable) {
+            }
+            displayListenerRegistered = false
+        }
         wantedHandle = null
         handleAddFailures = 0
         mainHandler.removeCallbacks(handleRetryRunnable)
@@ -764,8 +791,16 @@ class QuickPanelController(
         return rx + tx
     }
 
-    private fun currentClockText(): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    private val clockFormatter = ThreadLocal<Pair<Locale, SimpleDateFormat>>()
+
+    private fun currentClockText(): String {
+        val locale = Locale.getDefault()
+        val cached = clockFormatter.get()
+        val fmt = if (cached != null && cached.first == locale) cached.second else {
+            SimpleDateFormat("HH:mm", locale).also { clockFormatter.set(locale to it) }
+        }
+        return fmt.format(Date())
+    }
 
     private fun openClassicSheet(right: Boolean) {
         val root = FrameLayout(ctx).apply { setBackgroundColor(0x66000000) }
@@ -855,7 +890,11 @@ class QuickPanelController(
             ColorMatrixStatus.pending.collect { keepButton?.visibility = if (it) View.VISIBLE else View.GONE }
         }
         liveJob = scope.launch(Dispatchers.Main.immediate) {
+            var lastBuildMs = -1L
             engine.telemetry.collect { t ->
+                val nowMs = SystemClock.elapsedRealtime()
+                if (lastBuildMs >= 0L && nowMs - lastBuildMs < 500L) return@collect
+                lastBuildMs = nowMs
                 val fps = if (t.fps > 0f) "${t.fps.roundToInt()} FPS" else "-- FPS"
                 val txt = "$fps · ${"%.1f".format(t.watts)} W · ${t.temperatureC.roundToInt()}°C"
                 if (statsText?.text?.toString() != txt) statsText?.text = txt

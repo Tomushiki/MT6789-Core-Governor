@@ -73,7 +73,11 @@ class GovernorService : Service() {
     private lateinit var afterburnToastController: AfterburnToastController
     private var screenReceiverRegistered = false
     private var lastNotificationKey: String? = null
+    @Volatile
     private var localizedCtx: Context = this
+    private var lastFormattedSignature: Long? = null
+    private var cachedContent: NotificationContent? = null
+    private var cachedActionLabels: ActionLabels? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrap(newBase))
@@ -240,10 +244,8 @@ class GovernorService : Service() {
                 return START_STICKY
             }
             ACTION_REFRESH_LOCALE -> {
-                localizedCtx = LocaleHelper.wrap(this)
+                resetLocalizedNotificationState()
                 ensureNotificationChannel()
-                lastNotificationKey = null
-                lastNotifyStructKey = null
                 notifyIfChanged(engine.telemetry.value)
                 overlayController.refreshLocale()
                 return START_STICKY
@@ -328,7 +330,7 @@ class GovernorService : Service() {
 
     private fun observeTelemetry() {
         if (overlayNotifyJob?.isActive != true) {
-            overlayNotifyJob = serviceScope.launch {
+            overlayNotifyJob = serviceScope.launch(Dispatchers.Default) {
                 engine.config
                     .map { it.overlayEnabled to it.overlayClickThrough }
                     .distinctUntilChanged()
@@ -338,7 +340,7 @@ class GovernorService : Service() {
             }
         }
         if (telemetryJob?.isActive == true) return
-        telemetryJob = serviceScope.launch {
+        telemetryJob = serviceScope.launch(Dispatchers.Default) {
             var lastNotifyMs = 0L
             engine.telemetry.collectLatest { state ->
                 val now = System.currentTimeMillis()
@@ -373,7 +375,65 @@ class GovernorService : Service() {
         val showUnlock: Boolean
     )
 
-    private fun buildNotificationContent(state: TelemetryState): NotificationContent {
+    private data class ActionLabels(
+        val hud: String,
+        val mode: String,
+        val stop: String,
+        val unlock: String
+    )
+
+    @Synchronized
+    private fun resetLocalizedNotificationState() {
+        localizedCtx = LocaleHelper.wrap(this)
+        lastNotificationKey = null
+        lastNotifyStructKey = -1
+        lastFormattedSignature = null
+        cachedContent = null
+        cachedActionLabels = null
+    }
+
+    private fun actionLabels(): ActionLabels {
+        cachedActionLabels?.let { return it }
+        val c = localizedCtx
+        return ActionLabels(
+            hud = c.getString(R.string.action_toggle_hud),
+            mode = c.getString(R.string.action_toggle_mode),
+            stop = c.getString(R.string.action_stop_governor),
+            unlock = c.getString(R.string.action_unlock_overlay)
+        ).also { cachedActionLabels = it }
+    }
+
+    private fun signatureMix(h: Long, v: Int): Long = (h xor v.toLong()) * 1_099_511_628_211L
+
+    /** v6.1.8: cheap primitive fingerprint of everything [buildNotificationContent] renders. */
+    private fun notificationSignature(state: TelemetryState, showUnlock: Boolean): Long {
+        var h = -3_750_763_034_362_895_579L
+        val clusters = state.clusters
+        val capShown = state.effectiveCpuCapPct < 99.5f || state.effectiveGpuCapPct < 99.5f
+        h = signatureMix(h, if (state.isRunning) 1 else 0)
+        h = signatureMix(h, state.activeMode.ordinal)
+        h = signatureMix(h, if (capShown) 1 else 0)
+        h = signatureMix(h, state.effectiveCpuCapPct.toInt())
+        h = signatureMix(h, state.effectiveGpuCapPct.toInt())
+        h = signatureMix(h, clusters.size)
+        for (c in clusters) {
+            h = signatureMix(h, c.policyId)
+            h = signatureMix(h, (c.targetFreqKhz / 1000L).toInt())
+        }
+        h = signatureMix(h, if (state.gpu.available) 1 else 0)
+        h = signatureMix(h, (state.gpu.targetFreqKhz / 1000L).toInt())
+        h = signatureMix(h, state.batteryState.ordinal)
+        when (state.batteryState) {
+            BatteryState.CHARGING -> h = signatureMix(h, Math.round(state.chargeWatts * 100f))
+            BatteryState.DISCHARGING -> h = signatureMix(h, Math.round(state.watts * 100f))
+            else -> {}
+        }
+        h = signatureMix(h, Math.round(state.temperatureC * 10f))
+        h = signatureMix(h, if (showUnlock) 1 else 0)
+        return h
+    }
+
+    private fun buildNotificationContent(state: TelemetryState, showUnlock: Boolean): NotificationContent {
         val statusTitle = if (state.isRunning) {
             val modeLabel = localizedCtx.getString(
                 if (state.activeMode == GovernorMode.GAME) R.string.mode_game else R.string.mode_normal
@@ -413,19 +473,24 @@ class GovernorService : Service() {
             clustersSummary,
             gpuText
         ).trim()
-        val cfg = engine.config.value
-        val showUnlock = cfg.overlayEnabled && cfg.overlayClickThrough
         val key = "$statusTitle\u0000$telemetryLine\u0000$showUnlock"
         return NotificationContent(key, statusTitle, telemetryLine, showUnlock)
     }
 
+    @Synchronized
     private fun buildNotification(state: TelemetryState): Notification {
-        val content = buildNotificationContent(state)
+        val cfg = engine.config.value
+        val showUnlock = cfg.overlayEnabled && cfg.overlayClickThrough
+        val content = buildNotificationContent(state, showUnlock)
         lastNotificationKey = content.key
+        cachedContent = content
+        lastFormattedSignature = notificationSignature(state, showUnlock)
         return buildNotification(content)
     }
 
+    @Synchronized
     private fun buildNotification(content: NotificationContent): Notification {
+        val labels = actionLabels()
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(content.statusTitle)
@@ -434,30 +499,45 @@ class GovernorService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(openIntent)
-            .addAction(0, localizedCtx.getString(R.string.action_toggle_hud), hudIntent)
-            .addAction(0, localizedCtx.getString(R.string.action_toggle_mode), modeIntent)
-            .addAction(0, localizedCtx.getString(R.string.action_stop_governor), stopIntent)
+            .addAction(0, labels.hud, hudIntent)
+            .addAction(0, labels.mode, modeIntent)
+            .addAction(0, labels.stop, stopIntent)
 
         if (content.showUnlock) {
-            builder.addAction(0, localizedCtx.getString(R.string.action_unlock_overlay), unlockIntent)
+            builder.addAction(0, labels.unlock, unlockIntent)
         }
         return builder.build()
     }
 
     private var lastNotifyPostMs = 0L
-    private var lastNotifyStructKey: String? = null
+    private var lastNotifyStructKey = -1
 
     /**
      * v5.3.5: the notification text carries live watts, temperature, clock targets and the throttle cap percentages, which change
      * almost every tick. Each repost makes system_server and SystemUI rebuild it, which can hitch a game on throttled clocks
      * (a hitch about every second). A change of run state, mode or the unlock button is posted at once; plain number changes
      * at most once every [NOTIFY_MIN_INTERVAL_MS].
+     * v6.1.8: a primitive signature gates localized formatting so unchanged ticks only compare one Long.
      */
+    @Synchronized
     private fun notifyIfChanged(state: TelemetryState) {
-        val content = buildNotificationContent(state)
+        val cfg = engine.config.value
+        val showUnlock = cfg.overlayEnabled && cfg.overlayClickThrough
+        val signature = notificationSignature(state, showUnlock)
+        val cached = cachedContent
+        val content = if (cached != null && lastFormattedSignature == signature) {
+            cached
+        } else {
+            buildNotificationContent(state, showUnlock).also {
+                cachedContent = it
+                lastFormattedSignature = signature
+            }
+        }
         if (content.key == lastNotificationKey) return
         val now = android.os.SystemClock.elapsedRealtime()
-        val structKey = "${state.isRunning}|${state.activeMode}|${content.showUnlock}"
+        val structKey = (if (state.isRunning) 1 else 0) or
+            (state.activeMode.ordinal shl 1) or
+            (if (showUnlock) 1 shl 8 else 0)
         if (structKey == lastNotifyStructKey && now - lastNotifyPostMs < NOTIFY_MIN_INTERVAL_MS) return
         lastNotifyStructKey = structKey
         lastNotifyPostMs = now

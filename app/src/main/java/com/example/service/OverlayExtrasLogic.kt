@@ -136,40 +136,34 @@ object OverlayExtrasLogic {
         requireEstablished: Boolean = true
     ): List<GameRemoteEndpoint> {
         if (ssOutput.isBlank() || targetUid < 0) return emptyList()
-        val lines = ssOutput.lineSequence().toList()
         val results = mutableListOf<GameRemoteEndpoint>()
-        var i = 0
-        while (i < lines.size) {
-            val line = lines[i]
-            if (line.isBlank() || line.startsWith("Netid") || line.startsWith("State")) {
-                i++
-                continue
+        // v6.1.8: single pass with one-line lookahead (no intermediate line list).
+        val iterator = ssOutput.lineSequence().iterator()
+        var pending: String? = null
+        while (true) {
+            val line = pending ?: if (iterator.hasNext()) iterator.next() else break
+            pending = null
+            if (line.isBlank() || line.startsWith("Netid") || line.startsWith("State")) continue
+            if (line[0].isWhitespace()) continue
+            var nextInfo = ""
+            if (iterator.hasNext()) {
+                val nextLine = iterator.next()
+                if (nextLine.isNotEmpty() && nextLine[0].isWhitespace()) {
+                    nextInfo = nextLine
+                } else {
+                    pending = nextLine
+                }
             }
-            if (line[0].isWhitespace()) {
-                i++
-                continue
-            }
-            val nextInfo = if (i + 1 < lines.size && lines[i + 1].isNotEmpty() && lines[i + 1][0].isWhitespace()) {
-                i++
-                lines[i]
-            } else ""
 
             val tokens = line.trim().split(WHITESPACE_REGEX)
-            if (tokens.size < 4) {
-                i++
-                continue
-            }
+            if (tokens.size < 4) continue
             val state = tokens[0]
             if (requireEstablished && !state.equals("ESTAB", ignoreCase = true) && !state.equals("ESTABLISHED", ignoreCase = true)) {
-                i++
                 continue
             }
             val combined = if (nextInfo.isEmpty()) line else "$line $nextInfo"
             val uid = UID_REGEX.find(combined)?.groupValues?.get(1)?.toIntOrNull()
-            if (uid != targetUid) {
-                i++
-                continue
-            }
+            if (uid != targetUid) continue
 
             // ss -t/-u header columns: State Recv-Q Send-Q Local Peer ...
             val peerToken = when {
@@ -197,7 +191,6 @@ object OverlayExtrasLogic {
                     kernelRttVarMs = rttVarMs
                 )
             }
-            i++
         }
         return results
     }

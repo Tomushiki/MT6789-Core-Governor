@@ -34,6 +34,10 @@ import org.json.JSONObject
 import java.io.File
 import java.util.TimeZone
 
+private val SCREEN_OFF_UID_REGEX = Regex("uid=(\\d+)")
+private val SCREEN_OFF_WORKSOURCE_REGEX = Regex("WorkSource\\{([^}]*)\\}")
+private val SCREEN_OFF_PKG_REGEX = Regex("[A-Za-z][\\w]*(\\.[\\w]+)+")
+
 data class WakeStat(val name: String, val ms: Long, val count: Int)
 
 data class OffPeriod(
@@ -277,9 +281,9 @@ class ScreenOffAnalyzer(
                 val q2 = if (q1 >= 0) line.indexOf('\'', q1 + 1) else -1
                 if (q1 < 0 || q2 <= q1) continue
                 val tag = line.substring(q1 + 1, q2).take(40)
-                val uid = Regex("uid=(\\d+)").find(line)?.groupValues?.get(1)?.toIntOrNull()
-                var pkg = Regex("WorkSource\\{([^}]*)\\}").find(line)?.groupValues?.get(1)
-                    ?.let { ws -> Regex("[A-Za-z][\\w]*(\\.[\\w]+)+").find(ws)?.value }
+                val uid = SCREEN_OFF_UID_REGEX.find(line)?.groupValues?.get(1)?.toIntOrNull()
+                var pkg = SCREEN_OFF_WORKSOURCE_REGEX.find(line)?.groupValues?.get(1)
+                    ?.let { ws -> SCREEN_OFF_PKG_REGEX.find(ws)?.value }
                 if (pkg == null && uid != null) {
                     pkg = try { ctx.packageManager.getPackagesForUid(uid)?.firstOrNull() } catch (_: Throwable) { null }
                 }

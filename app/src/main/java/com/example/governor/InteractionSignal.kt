@@ -24,6 +24,12 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.RandomAccessFile
 
+private val INTERACTION_NAME_REGEX = Regex("N: Name=\"([^\"]*)\"")
+private val INTERACTION_PROP_REGEX = Regex("B: PROP=([0-9a-fA-F]+)")
+private val INTERACTION_EVENT_REGEX = Regex("event(\\d+)")
+private val INTERACTION_NON_ALNUM_REGEX = Regex("[^a-z0-9]+")
+private val INTERACTION_LEADING_NUM_REGEX = Regex("^\\s*(\\d+):")
+
 /**
  * Shared touch "interaction signal" (Smart app profiles + Adaptive refresh rate).
  * Primary: delta of the touchscreen IRQ counter in /proc/interrupts, polled ~10 Hz.
@@ -131,23 +137,23 @@ class InteractionSignal(
             for (blockRaw in dev.split("\n\n")) {
                 val block = blockRaw.trim()
                 if (block.isEmpty()) continue
-                val name = Regex("N: Name=\"([^\"]*)\"").find(block)?.groupValues?.get(1).orEmpty()
+                val name = INTERACTION_NAME_REGEX.find(block)?.groupValues?.get(1).orEmpty()
                 val lower = name.lowercase()
                 if (lower.contains("fingerprint") || lower.contains("key") || lower.contains("pwr") ||
                     lower.contains("hall") || lower.contains("headset") || lower.contains("sensor")
                 ) continue
-                val prop = Regex("B: PROP=([0-9a-fA-F]+)").find(block)?.groupValues?.get(1)?.toLongOrNull(16) ?: 0L
+                val prop = INTERACTION_PROP_REGEX.find(block)?.groupValues?.get(1)?.toLongOrNull(16) ?: 0L
                 val looksTouch = (prop and 2L) != 0L || lower.contains("touch") || lower.contains("tpd") ||
                     lower.contains("ts") && lower.length <= 12
                 if (!looksTouch) continue
                 names.add(lower)
                 if (eventNode == null) {
-                    val ev = Regex("event(\\d+)").find(block)?.value
+                    val ev = INTERACTION_EVENT_REGEX.find(block)?.value
                     if (ev != null) eventNode = "/dev/input/$ev"
                 }
             }
             val tokens = ArrayList<String>()
-            for (n in names) n.split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it != "touch" && it != "screen" && it != "input" }.forEach { tokens.add(it) }
+            for (n in names) n.split(INTERACTION_NON_ALNUM_REGEX).filter { it.length >= 3 && it != "touch" && it != "screen" && it != "input" }.forEach { tokens.add(it) }
             val generic = listOf("goodix", "gt9", "nvt", "nt36", "novatek", "fts", "focal", "synaptics", "himax", "hx83", "ilitek", "ili", "gsl", "chipone", "icnl", "tcs", "touch", "tpd")
             val ints = readText("/proc/interrupts").orEmpty().lines()
             val skip = listOf("key", "gpio-keys", "fingerprint", "volume", "pwr")
@@ -156,7 +162,7 @@ class InteractionSignal(
                     val l = ln.lowercase()
                     if (skip.any { l.contains(it) }) continue
                     if (tok.any { l.contains(it) }) {
-                        val m = Regex("^\\s*(\\d+):").find(l) ?: continue
+                        val m = INTERACTION_LEADING_NUM_REGEX.find(l) ?: continue
                         return m.groupValues[1].toInt()
                     }
                 }

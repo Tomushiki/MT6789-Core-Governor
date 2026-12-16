@@ -208,7 +208,6 @@ fun CoreGovernorRootScreen(
     // Only the active mode is read at the root, so the top bar does not recompose on every telemetry tick.
     val activeMode by vm.activeMode.collectAsStateWithLifecycle()
     val sensorPin by vm.sensorPin.collectAsStateWithLifecycle()
-    val logs by vm.logs.collectAsStateWithLifecycle()
     val installedApps by vm.installedApps.collectAsStateWithLifecycle()
     val isLoadingApps by vm.isLoadingApps.collectAsStateWithLifecycle()
     val usageStatsGranted by vm.usageStatsGranted.collectAsStateWithLifecycle()
@@ -1011,6 +1010,8 @@ fun CoreGovernorRootScreen(
                 )
             }
             NavTab.LOG -> {
+                // v6.1.8: logs are only read while the Log tab is open, so the root does not recompose on log bursts.
+                val logs by vm.logs.collectAsStateWithLifecycle()
                 // v6.0.0: the self-profiler updates about once a second, independent of the screen feed.
                 val profiler by vm.profiler.collectAsStateWithLifecycle()
                 LogOpsScreen(

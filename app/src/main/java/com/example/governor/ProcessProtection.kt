@@ -31,6 +31,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private val PROTECTION_WHITESPACE_REGEX = Regex("\\s+")
+
 data class ProtectionStatus(
     val enabled: Boolean = true,
     val rootAvailable: Boolean = false,
@@ -116,7 +118,7 @@ object ProtectionCommands {
         val dozeOk = dozeLines.any { it.contains(packageName) }
         val bucketText = bucketLines.joinToString(" ").trim().lowercase()
         val standbyOk = bucketText.contains("active") ||
-            bucketText.split(Regex("\\s+")).any { it == "5" || it == "10" }
+            bucketText.split(PROTECTION_WHITESPACE_REGEX).any { it == "5" || it == "10" }
         return dozeOk to standbyOk
     }
 

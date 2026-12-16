@@ -166,17 +166,21 @@ class RefreshRateController(
                 delay(if (uiActive) 1000 else 2000)
                 continue
             }
-            if (!screenOnProvider()) { delay(500); continue }
+            // v6.1.8: screen-off pauses the 200 ms loop to a slow wake; an on-screen idle stretch also slows down
+            // (a touch requests the active rate directly through onTouch, so responsiveness is unchanged).
+            if (!screenOnProvider()) { delay(2000); continue }
             val now = System.currentTimeMillis()
             accumulateShare(now)
+            var nextDelayMs = 200L
             if (!testing) {
                 val touchAge = now - interaction.lastTouchMs
                 val fps = fpsProvider()
                 val busy = touchAge < cfg.adaptiveIdleDelayMs || gameProvider() || fps >= FPS_ACTIVE_THRESHOLD
                 request(if (busy) activeHz(cfg) else idleHz(cfg), urgent = false)
+                if (!busy) nextDelayMs = 1000L
             }
             if (uiActive && now - lastPublishMs >= 1000L) publish(false, "")
-            delay(200)
+            delay(nextDelayMs)
         }
     }
 

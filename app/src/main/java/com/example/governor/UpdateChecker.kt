@@ -25,6 +25,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val UPDATE_CODE_BLOCK_REGEX = Regex("```[\\s\\S]*?```")
+private val UPDATE_MD_IMAGE_REGEX = Regex("!\\[([^\\]]*)\\]\\([^)]*\\)")
+private val UPDATE_MD_LINK_REGEX = Regex("\\[([^\\]]+)\\]\\([^)]*\\)")
+private val UPDATE_HEADING_REGEX = Regex("^#{1,6}\\s+")
+private val UPDATE_QUOTE_REGEX = Regex("^>+\\s?")
+private val UPDATE_RULE_REGEX = Regex("^[-*_]{3,}$")
+private val UPDATE_BULLET_REGEX = Regex("^[-*+]\\s+")
+private val UPDATE_BLANK_LINES_REGEX = Regex("\\n{3,}")
+
 /** Result of asking GitHub for the newest release. */
 sealed class UpdateState {
     object Idle : UpdateState()
@@ -182,21 +191,21 @@ object UpdateChecker {
     fun stripMarkdown(raw: String, maxChars: Int = MAX_NOTES_CHARS): String {
         if (raw.isBlank()) return ""
         var text = raw.replace("\r\n", "\n").replace('\r', '\n')
-        text = text.replace(Regex("```[\\s\\S]*?```"), " ")
-        text = text.replace(Regex("!\\[([^\\]]*)\\]\\([^)]*\\)"), "$1")
-        text = text.replace(Regex("\\[([^\\]]+)\\]\\([^)]*\\)"), "$1")
+        text = text.replace(UPDATE_CODE_BLOCK_REGEX, " ")
+        text = text.replace(UPDATE_MD_IMAGE_REGEX, "$1")
+        text = text.replace(UPDATE_MD_LINK_REGEX, "$1")
         text = text.lines().joinToString("\n") { line ->
             line.trim()
-                .replace(Regex("^#{1,6}\\s+"), "")
-                .replace(Regex("^>+\\s?"), "")
-                .replace(Regex("^[-*_]{3,}$"), "")
-                .replace(Regex("^[-*+]\\s+"), "• ")
+                .replace(UPDATE_HEADING_REGEX, "")
+                .replace(UPDATE_QUOTE_REGEX, "")
+                .replace(UPDATE_RULE_REGEX, "")
+                .replace(UPDATE_BULLET_REGEX, "• ")
         }
         text = text
             .replace("**", "")
             .replace("__", "")
             .replace("`", "")
-            .replace(Regex("\\n{3,}"), "\n\n")
+            .replace(UPDATE_BLANK_LINES_REGEX, "\n\n")
             .trim()
         if (text.length <= maxChars) return text
         val cut = text.take(maxChars - 1).trimEnd()

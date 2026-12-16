@@ -31,6 +31,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+private val SAFE_PACKAGE_CHARS_REGEX = Regex("[^A-Za-z0-9._-]")
+
 /**
  * One recorded point (about one per second).
  * [fps] is -1 when the app has no FPS reading. [work] is the "busy GHz" estimate, see [MetricsMath.workScore].
@@ -471,6 +473,7 @@ class MetricsRecorder(
     fun sessionFile(info: SessionInfo): File = File(dir, info.fileName)
 
     private val liveBuf = ArrayDeque<MetricSample>()
+    @Volatile
     private var lastSampleMs = 0L
 
     /** v2.7.4: the live list is only published while the Metrics tab is on screen. Recording is unaffected. */
@@ -506,9 +509,15 @@ class MetricsRecorder(
         }
     }
 
-    /** Called from the control loop after each telemetry push. Cheap unless a sample is due. */
-    @Synchronized
+    /** Called from the control loop after each telemetry push. Lock-free until a sample is due. */
     fun onTelemetry(t: TelemetryState, nowMs: Long) {
+        // v6.1.8: the 1 s interval is checked before taking the monitor; stopping still locks to close the session.
+        if (t.isRunning && nowMs - lastSampleMs < SAMPLE_INTERVAL_MS) return
+        onTelemetryLocked(t, nowMs)
+    }
+
+    @Synchronized
+    private fun onTelemetryLocked(t: TelemetryState, nowMs: Long) {
         if (!t.isRunning) {
             endSessionLocked()
             return
@@ -602,7 +611,7 @@ class MetricsRecorder(
                 val start = samples.first().tMs
                 val end = samples.last().tMs
                 val cleanPkg = pkg.ifBlank { "unknown" }
-                val safePkg = cleanPkg.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val safePkg = cleanPkg.replace(SAFE_PACKAGE_CHARS_REGEX, "_")
                 val fileName = "${start}_$safePkg.csv"
                 val file = File(dir, fileName)
                 val summary = MetricsMath.summarize(samples)

@@ -98,6 +98,7 @@ private const val LIVE_SAMPLER_PERIOD_MS = 120L
 
 /** v3.8.2: while the overlay's own reader has published this recently, the control tick leaves liveWatts alone. */
 private const val LIVE_SAMPLER_FRESH_MS = 600L
+private const val LOG_FLUSH_MIN_INTERVAL_MS = 250L
 
 /**
  * v6.0.0: the governor / min / max limits stay the same for long stretches, so they are read at most every
@@ -129,6 +130,13 @@ class GovernorEngine(context: Context) {
     private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())
     val logs: StateFlow<List<LogEntry>> = _logs.asStateFlow()
     private val logIdSeq = AtomicLong(1L)
+    // v6.1.8: coalesce log-publish snapshots (250 ms) so a burst does not copy the 400-entry list per line.
+    private val logLock = Any()
+    private val logRing = ArrayDeque<LogEntry>()
+    private var logLastFlushMs = 0L
+    private var logFlushScheduled = false
+    // v6.1.8: declared with the log state because log() may schedule flushes from early store constructors.
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val appContext = context.applicationContext
     val storage = ConfigStorage(appContext)
@@ -251,7 +259,6 @@ class GovernorEngine(context: Context) {
         log(level, tag, msg)
     }
 
-    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var controlJob: Job? = null
 
     /** Live and saved history for the Performance Metrics tab. */
@@ -1531,6 +1538,7 @@ class GovernorEngine(context: Context) {
 
     fun setInitialScreenInteractive(interactive: Boolean) {
         isScreenInteractive = interactive
+        foregroundDetector.setScreenInteractive(interactive)
     }
 
     /**
@@ -1610,6 +1618,7 @@ class GovernorEngine(context: Context) {
         interaction.setActive(false, false)
         appDemand.flush()
         isScreenInteractive = false
+        foregroundDetector.setScreenInteractive(false)
         sensorPinner.setScreenInteractive(false)
         engineScope.launch { foregroundPriority.restoreAll() }
         if (controlJob?.isActive == true && _config.value.screenOffSavingEnabled) {
@@ -1619,6 +1628,7 @@ class GovernorEngine(context: Context) {
 
     fun onScreenOn() {
         isScreenInteractive = true
+        foregroundDetector.setScreenInteractive(true)
         chargeGuard.onScreenOn()
         appControl.onScreenOn()
         if (ChargeGuardStore.load(appContext).fastWake) {
@@ -2004,8 +2014,9 @@ class GovernorEngine(context: Context) {
                             "Control reads now come from the root helper (${paths.size} files in ${tookUs / 1_000f} ms); the shell is only a fallback."
                         )
                     }
+                    // v6.1.8: the helper trims each value before replying, so the app does not allocate new strings here.
                     val map = LinkedHashMap<String, String>(paths.size)
-                    for (i in paths.indices) map[paths[i]] = values[i].trim()
+                    for (i in paths.indices) map[paths[i]] = values[i]
                     return map
                 }
                 profiler.onRead(viaHelper = true, tookUs = tookUs, ok = false)
@@ -3804,6 +3815,7 @@ class GovernorEngine(context: Context) {
         setTickPhase(TickPhase.TELEMETRY)
         // 8. Push telemetry & history sample
         val pollDuration = System.currentTimeMillis() - nowMs
+        var publishedTelemetry: TelemetryState? = null
         _telemetry.update { prev ->
             // v5.5.6: one copy per tick instead of two (same result as (history + sample).takeLast(90)).
             val prevHist = prev.history
@@ -3891,9 +3903,9 @@ class GovernorEngine(context: Context) {
                 effectiveGpuCapPct = effectiveGpuCapPct,
                 lastPollDurationMs = pollDuration,
                 history = nextHistory
-            )
+            ).also { publishedTelemetry = it }
         }
-        metrics.onTelemetry(_telemetry.value, nowMs)
+        metrics.onTelemetry(publishedTelemetry ?: _telemetry.value, nowMs)
 
         setTickPhase(TickPhase.THREAD_CTL)
         // 8b. v3.6.7 Game Thread Controller (runs >= 2s apart, only when enabled, Game mode, configured game foreground)
@@ -4620,7 +4632,9 @@ class GovernorEngine(context: Context) {
         if (markMidSession && metrics.recording.value && isTuningConfigChange(prev, next)) {
             metrics.recordMidSessionConfigChange()
         }
-        _telemetry.update { it.copy(modeOverride = next.modeOverride) }
+        if (prev.modeOverride != next.modeOverride) {
+            _telemetry.update { it.copy(modeOverride = next.modeOverride) }
+        }
 
         if (prev.batteryEstimationEnabled != next.batteryEstimationEnabled ||
             prev.batteryDesignCapacityOverrideMah != next.batteryDesignCapacityOverrideMah
@@ -4741,10 +4755,13 @@ class GovernorEngine(context: Context) {
 
     fun loadPreset(preset: PresetItem) {
         val populated = storage.populateDefaultsForHardware(preset.config.copy(gameHud = _config.value.gameHud), _hardwareSpec.value)
+        val prevMode = _config.value.modeOverride
         _config.value = populated
         storage.saveConfig(populated)
         if (metrics.recording.value) metrics.recordMidSessionConfigChange()
-        _telemetry.update { it.copy(modeOverride = populated.modeOverride) }
+        if (prevMode != populated.modeOverride) {
+            _telemetry.update { it.copy(modeOverride = populated.modeOverride) }
+        }
         log(LogLevel.INFO, "Presets", "Loaded preset '${preset.name}'.")
     }
 
@@ -4758,6 +4775,7 @@ class GovernorEngine(context: Context) {
 
     fun applyImportedData(importedConfig: GovernorConfig, importedPresets: List<PresetItem>) {
         val populated = storage.populateDefaultsForHardware(importedConfig, _hardwareSpec.value)
+        val prevMode = _config.value.modeOverride
         _config.value = populated
         storage.saveConfig(populated)
         if (metrics.recording.value) metrics.recordMidSessionConfigChange()
@@ -4767,12 +4785,27 @@ class GovernorEngine(context: Context) {
             _presets.value = merged.distinctBy { it.id }
             storage.saveUserPresets(_presets.value)
         }
-        _telemetry.update { it.copy(modeOverride = populated.modeOverride) }
+        if (prevMode != populated.modeOverride) {
+            _telemetry.update { it.copy(modeOverride = populated.modeOverride) }
+        }
         log(LogLevel.INFO, "Import", "Imported JSON configuration (${importedPresets.size} custom preset(s)).")
     }
 
     fun clearLogs() {
-        _logs.value = emptyList()
+        synchronized(logLock) {
+            logRing.clear()
+            logLastFlushMs = 0L
+            logFlushScheduled = false
+            _logs.value = emptyList()
+        }
+    }
+
+    private fun flushLogs() {
+        synchronized(logLock) {
+            logFlushScheduled = false
+            logLastFlushMs = System.currentTimeMillis()
+            _logs.value = ArrayList(logRing)
+        }
     }
 
     fun log(level: LogLevel, tag: String, message: String) {
@@ -4783,12 +4816,35 @@ class GovernorEngine(context: Context) {
             tag = tag,
             message = message
         )
-        // v5.5.6: one copy instead of two (same result as (listOf(entry) + curr).take(400)).
-        _logs.update { curr ->
-            ArrayList<LogEntry>(minOf(curr.size, 399) + 1).also { out ->
-                out.add(entry)
-                out.addAll(if (curr.size > 399) curr.subList(0, 399) else curr)
+        val waitMs = synchronized(logLock) {
+            if (logRing.size >= 400) logRing.removeLast()
+            logRing.addFirst(entry)
+            val now = System.currentTimeMillis()
+            val since = now - logLastFlushMs
+            if (since >= LOG_FLUSH_MIN_INTERVAL_MS) {
+                logLastFlushMs = now
+                logFlushScheduled = false
+                _logs.value = ArrayList(logRing)
+                -1L
+            } else if (logFlushScheduled) {
+                -1L
+            } else {
+                logFlushScheduled = true
+                LOG_FLUSH_MIN_INTERVAL_MS - since
             }
+        }
+        if (waitMs < 0L) return
+        if (!engineScope.isActive) {
+            flushLogs()
+            return
+        }
+        try {
+            engineScope.launch {
+                kotlinx.coroutines.delay(waitMs)
+                flushLogs()
+            }
+        } catch (_: Throwable) {
+            flushLogs()
         }
     }
 

@@ -6,6 +6,21 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.2] - 2026-12-16
+
+### Changed
+- **Efficiency pass from the 6.1.8 performance review.**
+  - Foreground detection uses an adaptive root fallback (500 ms burst / 1.5 s steady), skips probes while the screen is off, and keeps the cached package when Usage Access is granted.
+  - Quick-panel screen size is event-driven through `DisplayManager` instead of polling every 500 ms; the 6.1.8 landscape sizing math is unchanged.
+  - Notification work (formatting, signature gate, cached labels) runs off the main thread with the existing 10 s numeric post throttle; locale refresh still clears caches immediately.
+  - Ping monitor UDP `/proc/net` fallback runs every third poll; `ss` parsing is single-pass.
+  - Cached regexes across hot parsers; shared cached UI/export date formatters.
+  - Compact internal JSON config writes with pretty-printed exports retained; redundant telemetry mode emits guarded.
+  - Narrower UI telemetry projections for Tuning, Afterburn, Battery and Energy screens; metrics sampling gets a lock-free 1 s fast path.
+  - Root helper trims sysfs values once; log snapshots use a 400-entry ring published at most every 250 ms; logs are collected only on the Log tab.
+  - Overlay display data reuses config, caches refresh rate (1 s) and sorted cluster CPUs; adaptive refresh loop slows when screen-off or idle; hardware discovery/OPP refresh moved off main.
+- Version 6.2 (versionCode 157).
+
 ## [6.1.8] - 2026-12-15
 
 ### Fixed

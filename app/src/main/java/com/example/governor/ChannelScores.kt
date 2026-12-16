@@ -87,6 +87,18 @@ object ChannelScores {
     private const val PREVIEW = "https://t.me/s/$CHANNEL"
     private const val MAX_PAGES = 5
 
+    private val HOURS_REGEX = Regex("""\d+(\.\d+)?""")
+    private val INT_REGEX = Regex("""\d+""")
+    private val POST_REGEX = Regex("""data-post="[^"/]+/(\d+)"""")
+    private val POST_TEXT_REGEX = Regex(
+        """<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>""",
+        RegexOption.DOT_MATCHES_ALL
+    )
+    private val BR_REGEX = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+    private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
+    private val HTML_ENTITY_NUM_REGEX = Regex("""&#(\d+);""")
+    private val TAG_SPLIT_REGEX = Regex("(?=#cgscore)", RegexOption.IGNORE_CASE)
+
     /**
      * Where "send my score" takes the user: the score channel itself, opened directly, so there is no
      * share-sheet decision. The post is put on the clipboard at the same time.
@@ -251,39 +263,34 @@ object ChannelScores {
             android = map["android"] ?: "",
             rom = map["rom"] ?: "",
             parts = parts,
-            hours = map["hours"]?.let { Regex("""\d+(\.\d+)?""").find(it)?.value?.toFloatOrNull() },
+            hours = map["hours"]?.let { HOURS_REGEX.find(it)?.value?.toFloatOrNull() },
             app = map["app"] ?: "",
             devId = (map["devid"] ?: map["device id"] ?: map["deviceid"] ?: "").lowercase(Locale.US),
             postId = postId
         )
     }
 
-    private fun firstInt(s: String): Int? = Regex("""\d+""").find(s)?.value?.toIntOrNull()
+    private fun firstInt(s: String): Int? = INT_REGEX.find(s)?.value?.toIntOrNull()
 
     /** Splits a t.me/s page into (postId, plain text) for each message. */
     fun parsePage(html: String): List<Pair<Long, String>> {
         val out = ArrayList<Pair<Long, String>>()
-        val postRe = Regex("""data-post="[^"/]+/(\d+)"""")
-        val textRe = Regex(
-            """<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>""",
-            RegexOption.DOT_MATCHES_ALL
-        )
-        val starts = postRe.findAll(html).toList()
+        val starts = POST_REGEX.findAll(html).toList()
         for ((i, m) in starts.withIndex()) {
             val end = if (i + 1 < starts.size) starts[i + 1].range.first else html.length
             val block = html.substring(m.range.first, end)
-            val t = textRe.find(block)?.groupValues?.get(1) ?: continue
+            val t = POST_TEXT_REGEX.find(block)?.groupValues?.get(1) ?: continue
             out += m.groupValues[1].toLong() to htmlToText(t)
         }
         return out
     }
 
     fun htmlToText(h: String): String = h
-        .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
-        .replace(Regex("""<[^>]+>"""), "")
+        .replace(BR_REGEX, "\n")
+        .replace(HTML_TAG_REGEX, "")
         .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
         .replace("&#39;", "'").replace("&nbsp;", " ")
-        .replace(Regex("""&#(\d+);""")) { it.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: "" }
+        .replace(HTML_ENTITY_NUM_REGEX) { it.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: "" }
         .replace("&amp;", "&")
 
     /** Every parsed score post, newest first, without per-device de-duplication (upload timeline). */
@@ -291,7 +298,7 @@ object ChannelScores {
         messages.flatMap { (id, text) ->
             // A post may hold the whole line, or wrap it onto several lines: join them back.
             val joined = text.replace('\n', ' ')
-            val parts = joined.split(Regex("(?=$TAG)", RegexOption.IGNORE_CASE))
+            val parts = joined.split(TAG_SPLIT_REGEX)
             parts.mapNotNull { parseLine(it, id) }
         }.sortedByDescending { it.postId }
 
