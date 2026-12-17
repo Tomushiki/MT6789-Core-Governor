@@ -33,6 +33,9 @@ import com.example.governor.KswapdPrefs
 import com.example.governor.LmkPrefs
 import com.example.governor.LmkSettings
 import com.example.governor.MemoryTuning
+import com.example.governor.WbRates
+import com.example.governor.ZramWbSetup
+import com.example.governor.ZwbLive
 import com.example.governor.ZswapSetup
 import com.example.governor.SwapPriorityMode
 import com.example.service.MemoryStore
@@ -1373,6 +1376,16 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     private val _zswapSaved = MutableStateFlow(MemoryStore.zswap(application))
     val zswapSaved: StateFlow<ZswapSetup?> = _zswapSaved.asStateFlow()
 
+    // v6.3: saved ZRAM writeback setup (null = none saved)
+    private val _zwbSaved = MutableStateFlow(MemoryStore.zwb(application))
+    val zwbSaved: StateFlow<ZramWbSetup?> = _zwbSaved.asStateFlow()
+    private val _zwbLive = MutableStateFlow<ZwbLive?>(null)
+    val zwbLive: StateFlow<ZwbLive?> = _zwbLive.asStateFlow()
+    private val _zwbRates = MutableStateFlow(WbRates())
+    val zwbRates: StateFlow<WbRates> = _zwbRates.asStateFlow()
+    private val _zwbLifetime = MutableStateFlow(MemoryStore.lifetimeWrittenBytes(application))
+    val zwbLifetimeBytes: StateFlow<Long> = _zwbLifetime.asStateFlow()
+
     // v5.6.1: lmkd thresholds chosen in the Memory tab
     private val _lmkPrefs = MutableStateFlow(MemoryStore.lmk(application))
     val lmkPrefs: StateFlow<LmkPrefs> = _lmkPrefs.asStateFlow()
@@ -1423,10 +1436,18 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         if (rr.stdout.isNotBlank()) _memSnapshot.value = MemoryTuning.parse(rr.stdout)
     }
 
-    fun applyZram(sizeMb: Int, alg: String) =
-        applyMemory("ZRAM", MemoryTuning.zramScript(sizeMb, alg, _swapMode.value.zramPrio)) {
+    fun applyZram(sizeMb: Int, alg: String) {
+        // v6.3: a saved enabled writeback setup is re-attached on every ZRAM rebuild so it is not silently lost.
+        val zwb = _zwbSaved.value?.takeIf { it.enabled && sizeMb > 0 }
+        val script = if (zwb != null) {
+            MemoryTuning.zramWritebackScript(sizeMb, alg, _swapMode.value.zramPrio, zwb)
+        } else {
+            MemoryTuning.zramScript(sizeMb, alg, _swapMode.value.zramPrio)
+        }
+        applyMemory("ZRAM", script) {
             MemoryStore.saveZram(getApplication(), sizeMb, alg)
         }
+    }
     fun applySwapFile(path: String, sizeMb: Int) =
         applyMemory("Swap file", MemoryTuning.swapFileScript(path, sizeMb, _swapMode.value.filePrio)) {
             MemoryStore.saveSwapFile(getApplication(), path, sizeMb)
@@ -1491,6 +1512,58 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     fun forgetZswap() {
         MemoryStore.clearZswap(getApplication())
         _zswapSaved.value = null
+    }
+
+    /** v6.3: attaches/detaches ZRAM writeback (rebuilds ZRAM with the backing device) and saves the setup. */
+    fun applyZramWriteback(setup: ZramWbSetup) {
+        val snap = _memSnapshot.value
+        val zramMb = when {
+            snap != null && snap.zramDiskBytes > 0L -> (snap.zramDiskBytes / (1024L * 1024L)).toInt()
+            snap != null -> 0
+            else -> MemoryStore.load(getApplication()).zramMb ?: 0
+        }
+        val alg = snap?.zramAlg.orEmpty()
+        val script = when {
+            setup.enabled && zramMb > 0 -> MemoryTuning.zramWritebackScript(zramMb, alg, _swapMode.value.zramPrio, setup)
+            setup.enabled -> null
+            else -> MemoryTuning.zramScript(zramMb, alg, _swapMode.value.zramPrio)
+        }
+        applyMemory("ZRAM writeback", script) {
+            MemoryStore.saveZwb(getApplication(), setup)
+            _zwbSaved.value = setup
+        }
+    }
+
+    /** v6.3: forgets the saved writeback setup (the kernel keeps whatever is attached right now). */
+    fun forgetZramWriteback() {
+        MemoryStore.clearZwb(getApplication())
+        _zwbSaved.value = null
+    }
+
+    /** v6.3: runs one writeback pass right now using the saved pass limit (or the default). */
+    fun writeBackNow() {
+        val limit = _zwbSaved.value?.passLimitMb ?: 256
+        applyMemory("ZRAM writeback", MemoryTuning.zramWritebackTickScript(limit))
+    }
+
+    /** v6.3: light live read of the writeback counters, refreshed while the Swap page is visible. */
+    fun refreshZwb() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = engine.rootShell.exec(MemoryTuning.ZWB_LIVE_SCRIPT)
+            if (r.stdout.isNotBlank()) {
+                val prev = _zwbLive.value
+                val cur = MemoryTuning.parseZwbLive(r.stdout, prev)
+                val now = System.currentTimeMillis()
+                if (prev != null && prev.atMs > 0L) _zwbRates.value = WbRates.between(prev, cur, now - prev.atMs)
+                _zwbLive.value = cur.copy(atMs = now)
+                _zwbLifetime.value = MemoryStore.noteBdWrites(getApplication(), cur.bdWrites)
+            }
+        }
+    }
+
+    fun resetZwbLifetime() {
+        MemoryStore.resetLifetime(getApplication())
+        _zwbLifetime.value = 0L
     }
 
     /** v5.6.1: applies lmkd thresholds from the Memory tab and asks lmkd to re-read them at once. */

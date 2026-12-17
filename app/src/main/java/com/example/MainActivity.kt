@@ -861,6 +861,10 @@ fun CoreGovernorRootScreen(
                 val kswapdPrefs by vm.kswapdPrefs.collectAsStateWithLifecycle()
                 val artPrefs by vm.artPrefs.collectAsStateWithLifecycle()
                 val zswapSaved by vm.zswapSaved.collectAsStateWithLifecycle()
+                val zwbSaved by vm.zwbSaved.collectAsStateWithLifecycle()
+                val zwbLive by vm.zwbLive.collectAsStateWithLifecycle()
+                val zwbRates by vm.zwbRates.collectAsStateWithLifecycle()
+                val zwbLifetime by vm.zwbLifetimeBytes.collectAsStateWithLifecycle()
                 val lmkPrefs by vm.lmkPrefs.collectAsStateWithLifecycle()
                 val acSettings by vm.appControlSettings.collectAsStateWithLifecycle()
                 MemoryScreen(
@@ -890,6 +894,15 @@ fun CoreGovernorRootScreen(
                     relaxInAppControl = acSettings.relaxLmkd,
                     onApplyLmk = vm::applyLmk,
                     onResetLmk = vm::resetLmk,
+                    zwbSaved = zwbSaved,
+                    onApplyZramWriteback = vm::applyZramWriteback,
+                    onWriteBackNow = vm::writeBackNow,
+                    onForgetZramWriteback = vm::forgetZramWriteback,
+                    onRefreshZwb = vm::refreshZwb,
+                    zwbLive = zwbLive,
+                    zwbRates = zwbRates,
+                    zwbLifetimeBytes = zwbLifetime,
+                    onResetZwbLifetime = vm::resetZwbLifetime,
                     page = memoryPage,
                     onPage = { memoryPage = it },
                     modifier = Modifier

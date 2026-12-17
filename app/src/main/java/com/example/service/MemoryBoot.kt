@@ -19,7 +19,10 @@ import com.example.governor.LmkSettings
 import com.example.governor.MemSetup
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
+import com.example.governor.ZramWbHistory
+import com.example.governor.ZramWbSetup
 import com.example.governor.ZswapSetup
+import com.example.governor.ZwbLive
 
 /** Saved memory setup (ZRAM, swap file, priority, kernel tunables) and the apply-on-boot switch. */
 object MemoryStore {
@@ -125,6 +128,69 @@ object MemoryStore {
             .remove("zs_acc").remove("zs_same").remove("zs_nonsame").remove("zs_wb").apply()
     }
 
+    /** v6.3: saved ZRAM writeback setup, or null when none was ever applied (or it was forgotten). */
+    fun zwb(c: Context): ZramWbSetup? {
+        val sp = p(c)
+        if (!sp.contains("zwb_enabled")) return null
+        val path = sp.getString("zwb_path", null)?.takeIf { it.isNotBlank() } ?: MemoryTuning.DEFAULT_WB_FILE
+        val interval = sp.getInt("zwb_interval", 5).let { if (it == 1 || it == 5 || it == 10) it else 5 }
+        return ZramWbSetup(
+            enabled = sp.getBoolean("zwb_enabled", true),
+            path = path,
+            sizeMb = sp.getInt("zwb_size", 2048).coerceIn(512, 4096),
+            thresholdPct = sp.getInt("zwb_threshold", 85).coerceIn(50, 95),
+            intervalMin = interval,
+            passLimitMb = sp.getInt("zwb_pass", 256).coerceIn(64, 1024)
+        )
+    }
+
+    fun saveZwb(c: Context, v: ZramWbSetup) {
+        p(c).edit()
+            .putBoolean("zwb_enabled", v.enabled)
+            .putString("zwb_path", v.path)
+            .putInt("zwb_size", v.sizeMb)
+            .putInt("zwb_threshold", v.thresholdPct)
+            .putInt("zwb_interval", v.intervalMin)
+            .putInt("zwb_pass", v.passLimitMb)
+            .apply()
+    }
+
+    fun clearZwb(c: Context) {
+        p(c).edit().remove("zwb_enabled").remove("zwb_path").remove("zwb_size")
+            .remove("zwb_threshold").remove("zwb_interval").remove("zwb_pass").apply()
+    }
+
+    private const val KEY_ZWB_LAST_BD = "zwb_last_bd"
+    private const val KEY_ZWB_LIFETIME = "zwb_lifetime_written"
+
+    /** v6.3: last bd_writes sample, used to add the written delta to the lifetime counter. */
+    fun lastBdWrites(c: Context): Long = p(c).getLong(KEY_ZWB_LAST_BD, 0L)
+
+    fun lifetimeWrittenBytes(c: Context): Long = p(c).getLong(KEY_ZWB_LIFETIME, 0L)
+
+    /**
+     * v6.3: records one bd_writes sample. If the counter went backwards (zram reset), the new value is the delta.
+     * Returns the updated lifetime written pages. Synchronized so keeper and live monitor cannot double count.
+     */
+    @Synchronized
+    fun noteBdWrites(c: Context, bdWrites: Long): Long {
+        val sp = p(c)
+        val last = sp.getLong(KEY_ZWB_LAST_BD, 0L)
+        val life = sp.getLong(KEY_ZWB_LIFETIME, 0L)
+        val delta = if (bdWrites >= last) bdWrites - last else bdWrites
+        val now = life + delta
+        sp.edit().putLong(KEY_ZWB_LAST_BD, bdWrites).putLong(KEY_ZWB_LIFETIME, now).apply()
+        return now
+    }
+
+    /** v6.3: resets the lifetime written total without counting the current counter as new writes. */
+    @Synchronized
+    fun resetLifetime(c: Context) {
+        val sp = p(c)
+        val last = sp.getLong(KEY_ZWB_LAST_BD, 0L)
+        sp.edit().putLong(KEY_ZWB_LIFETIME, 0L).putLong(KEY_ZWB_LAST_BD, last).apply()
+    }
+
     /** v5.6.1: lmkd thresholds chosen in the Memory tab, and whether they are kept applied. */
     fun lmk(c: Context): LmkPrefs {
         val sp = p(c)
@@ -173,7 +239,8 @@ object MemoryStore {
             vm = vm,
             kswapdMask = ks.mask,
             pinKcompactd = ks.kcompactd,
-            zswap = zswap(c)
+            zswap = zswap(c),
+            zwb = zwb(c)
         )
     }
 }
@@ -232,6 +299,72 @@ object KswapdKeeper {
                 }
             }
             kotlinx.coroutines.delay(PERIOD_MS)
+        }
+    }
+}
+
+/**
+ * v6.3: manual-style ZRAM writeback on a timer. While enabled and the screen is on, every interval it checks the
+ * zram swap fullness; at/above the threshold it writes back idle pages (one pass, capped by passLimitMb), otherwise
+ * it only re-marks all pages idle so the age tracking stays meaningful.
+ */
+object ZramWritebackKeeper {
+    private const val FIRST_DELAY_MS = 20_000L
+
+    suspend fun run(
+        context: Context,
+        exec: suspend (String) -> Int,
+        screenOn: () -> Boolean,
+        log: (String) -> Unit,
+        read: suspend (String) -> String = { "" }
+    ) {
+        kotlinx.coroutines.delay(FIRST_DELAY_MS)
+        var lastFailed = false
+        var prev: ZwbLive? = null
+        while (true) {
+            val prefs = MemoryStore.zwb(context)
+            if (prefs != null && prefs.enabled && screenOn()) {
+                val beforeText = try { read(MemoryTuning.ZWB_LIVE_SCRIPT) } catch (t: Throwable) { "" }
+                val before = if (beforeText.isNotBlank()) MemoryTuning.parseZwbLive(beforeText, prev) else prev
+                if (before != null) prev = before
+                val should = before != null &&
+                    MemoryTuning.shouldWriteback(before.zramUsedKb, before.zramSizeKb, prefs.thresholdPct)
+                val now = System.currentTimeMillis()
+                if (should) {
+                    val start = System.currentTimeMillis()
+                    val code = try { exec(MemoryTuning.zramWritebackTickScript(prefs.passLimitMb)) } catch (t: Throwable) { -1 }
+                    val duration = System.currentTimeMillis() - start
+                    val afterText = try { read(MemoryTuning.ZWB_LIVE_SCRIPT) } catch (t: Throwable) { "" }
+                    val after = if (afterText.isNotBlank()) MemoryTuning.parseZwbLive(afterText, before) else before
+                    if (after != null) prev = after
+                    val beforePct = before?.zramFullnessPct ?: 0
+                    val afterPct = after?.zramFullnessPct ?: beforePct
+                    val prevBd = MemoryStore.lastBdWrites(context)
+                    val nowBd = after?.bdWrites ?: before?.bdWrites ?: prevBd
+                    val delta = if (nowBd >= prevBd) nowBd - prevBd else nowBd
+                    MemoryStore.noteBdWrites(context, nowBd)
+                    ZramWbHistory.add(
+                        ZramWbHistory.Entry(now, beforePct, afterPct, delta, duration, code, skippedBelowThreshold = false)
+                    )
+                    if (code == 0) {
+                        val mb = delta * 4096L / (1024L * 1024L)
+                        log("ZRAM writeback: $mb MB written, zram $beforePct% -> $afterPct%")
+                    } else if (!lastFailed) {
+                        log("Memory: ZRAM writeback pass failed (exit $code).")
+                    }
+                    lastFailed = code != 0
+                } else {
+                    val code = try { exec("echo all > ${MemoryTuning.ZRAM_SYS}/idle 2>/dev/null") } catch (t: Throwable) { -1 }
+                    val pct = before?.zramFullnessPct ?: 0
+                    ZramWbHistory.add(
+                        ZramWbHistory.Entry(now, pct, pct, 0L, 0L, code, skippedBelowThreshold = true)
+                    )
+                    if (code != 0 && !lastFailed) log("Memory: could not re-mark ZRAM idle pages (exit $code).")
+                    lastFailed = code != 0
+                }
+            }
+            val minutes = prefs?.intervalMin?.let { if (it == 1 || it == 5 || it == 10) it else 5 } ?: 5
+            kotlinx.coroutines.delay(minutes * 60_000L)
         }
     }
 }

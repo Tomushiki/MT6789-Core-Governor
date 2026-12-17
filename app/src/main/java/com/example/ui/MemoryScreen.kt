@@ -10,6 +10,7 @@
 
 package com.example.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -50,6 +52,10 @@ import com.example.governor.LmkdTuning
 import com.example.governor.MemSnapshot
 import com.example.governor.MemoryTuning
 import com.example.governor.SwapPriorityMode
+import com.example.governor.WbRates
+import com.example.governor.ZramWbHistory
+import com.example.governor.ZramWbSetup
+import com.example.governor.ZwbLive
 import com.example.governor.ZswapInfo
 import com.example.governor.ZswapPreset
 import com.example.governor.ZswapSetup
@@ -59,6 +65,20 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private fun snap256(v: Float): Int = (v / 256f).roundToInt() * 256
+
+private fun snapTo(v: Float, step: Int): Int = (v / step).roundToInt() * step
+
+private fun fmtClock(ms: Long): String = if (ms > 0L) formatUiDate("HH:mm:ss", ms) else "--:--:--"
+
+private fun fmtMbPages(pages: Long): Long = pages * 4096L / (1024L * 1024L)
+
+private fun zramSwapUsedKb(snap: MemSnapshot): Long =
+    snap.swapDevs.firstOrNull { it.name.contains("zram") }?.usedKb ?: 0L
+
+private fun zramFullnessPct(snap: MemSnapshot): Int {
+    if (snap.zramDiskBytes <= 0L) return 0
+    return ((zramSwapUsedKb(snap) * 1024L * 100L / snap.zramDiskBytes).coerceIn(0L, 100L)).toInt()
+}
 
 private fun fmtKb(kb: Long): String = fmtBytes(kb * 1024L)
 
@@ -96,24 +116,70 @@ fun MemoryScreen(
     relaxInAppControl: Boolean,
     onApplyLmk: (LmkSettings) -> Unit,
     onResetLmk: () -> Unit,
+    zwbSaved: ZramWbSetup? = null,
+    onApplyZramWriteback: (ZramWbSetup) -> Unit = {},
+    onWriteBackNow: () -> Unit = {},
+    onForgetZramWriteback: () -> Unit = {},
+    onRefreshZwb: () -> Unit = {},
+    zwbLive: ZwbLive? = null,
+    zwbRates: WbRates = WbRates(),
+    zwbLifetimeBytes: Long = 0L,
+    onResetZwbLifetime: () -> Unit = {},
     page: Int = 0,
     onPage: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snap = snapshot ?: MemSnapshot()
+    // v6.3: remembers which card was most recently applied so it re-expands after the layout refactor.
+    var lastApplied by rememberSaveable { mutableStateOf("") }
     // v5.7.0: four pages so the tab opens on one short list instead of ten cards. The page is held by the caller,
     // so it survives switching to another tab and back.
     Column(modifier.fillMaxWidth()) {
         MemoryPageBar(page, onPage)
         when (page) {
-            0 -> UsagePage(snap, busy, note, onRefresh, onDismissNote, bootApply, onBootApply)
-            1 -> SwapPage(
-                snap, busy, onApplyZram, onApplySwapFile,
-                zswapSaved, onApplyZswap, onForgetZswap, onRefreshZswap,
-                swapMode, onApplyPriority
+            0 -> UsagePage(
+                snap, busy, note, onRefresh, onDismissNote, bootApply,
+                onBootApply = { lastApplied = "boot"; onBootApply(it) },
+                zwbSaved = zwbSaved, zwbLifetimeBytes = zwbLifetimeBytes, lastApplied = lastApplied
             )
-            2 -> KernelPage(snap, busy, onApplyVm, kswapdPrefs, onApplyKswapd, onResetKswapd, artPrefs, onApplyArt, onResetArt)
-            else -> LmkPage(snap, lmkPrefs, busy, relaxInAppControl, onApplyLmk, onResetLmk)
+            1 -> SwapPage(
+                snap, busy,
+                onApplyZram = { a, b -> lastApplied = "zram"; onApplyZram(a, b) },
+                onApplySwapFile = { p, s -> lastApplied = "swapfile"; onApplySwapFile(p, s) },
+                zswapSaved = zswapSaved,
+                onApplyZswap = { lastApplied = "zswap"; onApplyZswap(it) },
+                onForgetZswap = onForgetZswap,
+                onRefreshZswap = onRefreshZswap,
+                swapMode = swapMode,
+                onApplyPriority = { lastApplied = "priority"; onApplyPriority(it) },
+                zwbSaved = zwbSaved,
+                onApplyZramWriteback = { lastApplied = "zwb"; onApplyZramWriteback(it) },
+                onWriteBackNow = onWriteBackNow,
+                onForgetZramWriteback = onForgetZramWriteback,
+                onRefreshZwb = onRefreshZwb,
+                zwbLive = zwbLive,
+                zwbRates = zwbRates,
+                zwbLifetimeBytes = zwbLifetimeBytes,
+                onResetZwbLifetime = onResetZwbLifetime,
+                lastApplied = lastApplied
+            )
+            2 -> KernelPage(
+                snap, busy,
+                onApplyVm = { a, b, c, d, e -> lastApplied = "vm"; onApplyVm(a, b, c, d, e) },
+                kswapdPrefs = kswapdPrefs,
+                onApplyKswapd = { a, b, c, d -> lastApplied = "kswapd"; onApplyKswapd(a, b, c, d) },
+                onResetKswapd = { lastApplied = "kswapd"; onResetKswapd() },
+                artPrefs = artPrefs,
+                onApplyArt = { a, b -> lastApplied = "art"; onApplyArt(a, b) },
+                onResetArt = { lastApplied = "art"; onResetArt() },
+                lastApplied = lastApplied
+            )
+            else -> LmkPage(
+                snap, lmkPrefs, busy, relaxInAppControl,
+                onApply = { lastApplied = "lmk"; onApplyLmk(it) },
+                onReset = { lastApplied = "lmk"; onResetLmk() },
+                lastApplied = lastApplied
+            )
         }
     }
 }
@@ -154,6 +220,113 @@ private fun MemoryPage(
 }
 
 @Composable
+private fun CollapsibleCard(
+    title: String,
+    summary: String,
+    defaultExpanded: Boolean,
+    content: @Composable () -> Unit
+) {
+    var expanded by rememberSaveable(title) { mutableStateOf(defaultExpanded) }
+    LaunchedEffect(defaultExpanded) { if (defaultExpanded) expanded = true }
+    EcuCard {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!expanded) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                Text(if (expanded) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
+            }
+            if (!expanded) {
+                if (summary.isNotEmpty()) {
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PipelineBox(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** v6.3: read-only swap pipeline built from MemSnapshot only. Boxes for absent layers are hidden. */
+@Composable
+private fun SwapPipelineCard(snap: MemSnapshot) {
+    val zs = snap.zswap
+    val zramUsed = zramSwapUsedKb(snap)
+    val fileDev = snap.swapDevs.firstOrNull { it.type == "file" }
+    EcuCard {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mem_ui_pipeline), style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PipelineBox(
+                    stringResource(R.string.mem_ui_pipeline_ram),
+                    stringResource(
+                        R.string.mem_ui_pipeline_ram_val,
+                        fmtKb(snap.totalKb - snap.availKb), fmtKb(snap.totalKb)
+                    )
+                )
+                if (zs.present) {
+                    Text("→", style = MaterialTheme.typography.titleMedium)
+                    PipelineBox(
+                        stringResource(R.string.mem_ui_pipeline_zswap),
+                        if (zs.enabled) stringResource(R.string.mem_ui_pipeline_zswap_val, fmtBytes(zs.savedBytes))
+                        else stringResource(R.string.mem_ui_off)
+                    )
+                }
+                if (snap.zramPresent) {
+                    Text("→", style = MaterialTheme.typography.titleMedium)
+                    PipelineBox(
+                        stringResource(R.string.mem_ui_pipeline_zram),
+                        stringResource(
+                            R.string.mem_ui_pipeline_zram_val,
+                            fmtBytes(zramUsed * 1024L), fmtBytes(snap.zramDiskBytes), zramFullnessPct(snap)
+                        )
+                    )
+                }
+                if (snap.zwbSupported) {
+                    Text("→", style = MaterialTheme.typography.titleMedium)
+                    PipelineBox(
+                        stringResource(R.string.mem_ui_pipeline_backing),
+                        if (snap.zwbBackingDev.isNotEmpty()) {
+                            stringResource(R.string.mem_ui_pipeline_backing_val, fmtBytes(snap.zwbBdCount * 4096L))
+                        } else {
+                            stringResource(R.string.mem_ui_off)
+                        }
+                    )
+                }
+                if (snap.swapFilePath != null || fileDev != null) {
+                    Text("→", style = MaterialTheme.typography.titleMedium)
+                    PipelineBox(
+                        stringResource(R.string.mem_ui_pipeline_swapfile),
+                        stringResource(
+                            R.string.mem_ui_pipeline_swapfile_val,
+                            fmtKb(fileDev?.usedKb ?: 0L), fmtKb(snap.swapFileKb)
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun UsagePage(
     snap: MemSnapshot,
     busy: Boolean,
@@ -161,11 +334,16 @@ private fun UsagePage(
     onRefresh: () -> Unit,
     onDismissNote: () -> Unit,
     bootApply: Boolean,
-    onBootApply: (Boolean) -> Unit
+    onBootApply: (Boolean) -> Unit,
+    zwbSaved: ZramWbSetup?,
+    zwbLifetimeBytes: Long,
+    lastApplied: String
 ) {
     MemoryPage {
         item {
-            EcuCard {
+            val ramTitle = stringResource(R.string.mem_title_ram)
+            val ramSummary = stringResource(R.string.mem_ram_line, fmtKb(snap.availKb), fmtKb(snap.totalKb), fmtKb(snap.cachedKb))
+            CollapsibleCard(title = ramTitle, summary = ramSummary, defaultExpanded = true) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.mem_title_ram), style = MaterialTheme.typography.titleMedium)
@@ -186,6 +364,34 @@ private fun UsagePage(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                    // v6.3: one-line summaries of ZRAM, writeback and zswap kept under the existing RAM lines.
+                    if (snap.zramPresent) {
+                        Text(
+                            stringResource(R.string.mem_ui_summary_zram, fmtBytes(snap.zramDiskBytes), snap.zramAlg.ifEmpty { "?" }, zramFullnessPct(snap)),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (snap.zwbSupported) {
+                        val on = zwbSaved?.enabled == true || snap.zwbBackingDev.isNotEmpty()
+                        Text(
+                            stringResource(
+                                R.string.mem_ui_summary_zwb,
+                                stringResource(if (on) R.string.mem_ui_on else R.string.mem_ui_off),
+                                fmtBytes(snap.zwbBdCount * 4096L), fmtBytes(zwbLifetimeBytes)
+                            ),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (zs.present) {
+                        Text(
+                            stringResource(
+                                R.string.mem_ui_summary_zswap,
+                                stringResource(if (zs.enabled) R.string.mem_ui_on else R.string.mem_ui_off),
+                                zs.compressor.ifEmpty { "?" }, fmtBytes(zs.savedBytes)
+                            ),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     if (busy) {
                         Text(stringResource(R.string.mem_working), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
@@ -198,7 +404,7 @@ private fun UsagePage(
                 }
             }
         }
-        item { BootCard(bootApply, onBootApply) }
+        item { BootCard(bootApply, onBootApply, defaultExpanded = lastApplied == "boot") }
     }
 }
 
@@ -213,18 +419,47 @@ private fun SwapPage(
     onForgetZswap: () -> Unit,
     onRefreshZswap: () -> Unit,
     swapMode: SwapPriorityMode,
-    onApplyPriority: (SwapPriorityMode) -> Unit
+    onApplyPriority: (SwapPriorityMode) -> Unit,
+    zwbSaved: ZramWbSetup?,
+    onApplyZramWriteback: (ZramWbSetup) -> Unit,
+    onWriteBackNow: () -> Unit,
+    onForgetZramWriteback: () -> Unit,
+    onRefreshZwb: () -> Unit,
+    zwbLive: ZwbLive?,
+    zwbRates: WbRates,
+    zwbLifetimeBytes: Long,
+    onResetZwbLifetime: () -> Unit,
+    lastApplied: String
 ) {
+    // v6.3: live counters refresh about every 2 s only while the Swap page is composed (visible).
+    LaunchedEffect(snap.zwbSupported) {
+        if (snap.zwbSupported) {
+            while (true) {
+                onRefreshZwb()
+                delay(2000L)
+            }
+        }
+    }
     MemoryPage {
-        item { ZramCard(snap, busy, onApplyZram) }
-        item { SwapFileCard(snap, busy, onApplySwapFile) }
+        item { SwapPipelineCard(snap) }
+        item { ZramCard(snap, busy, onApplyZram, defaultExpanded = lastApplied == "zram") }
+        item {
+            ZramWritebackCard(
+                snap, zwbSaved, busy,
+                onApplyZramWriteback, onWriteBackNow, onForgetZramWriteback,
+                zwbLive, zwbRates, zwbLifetimeBytes, onResetZwbLifetime,
+                defaultExpanded = lastApplied == "zwb"
+            )
+        }
+        item { SwapFileCard(snap, busy, onApplySwapFile, defaultExpanded = lastApplied == "swapfile") }
         item {
             ZswapCard(
                 snap, zswapSaved, busy, onApplyZswap, onForgetZswap, onRefreshZswap,
-                onZramOff = { onApplyZram(0, snap.zramAlg) }
+                onZramOff = { onApplyZram(0, snap.zramAlg) },
+                defaultExpanded = lastApplied == "zswap"
             )
         }
-        item { PriorityCard(swapMode, busy, onApplyPriority) }
+        item { PriorityCard(swapMode, busy, onApplyPriority, defaultExpanded = lastApplied == "priority") }
     }
 }
 
@@ -238,12 +473,13 @@ private fun KernelPage(
     onResetKswapd: () -> Unit,
     artPrefs: com.example.governor.ArtPrefs,
     onApplyArt: (mask: Int, keep: Boolean) -> Unit,
-    onResetArt: () -> Unit
+    onResetArt: () -> Unit,
+    lastApplied: String
 ) {
     MemoryPage {
-        item { VmCard(snap, busy, onApplyVm) }
-        item { KswapdCard(snap, kswapdPrefs, busy, onApplyKswapd, onResetKswapd) }
-        item { ArtCard(snap, artPrefs, busy, onApplyArt, onResetArt) }
+        item { VmCard(snap, busy, onApplyVm, defaultExpanded = lastApplied == "vm") }
+        item { KswapdCard(snap, kswapdPrefs, busy, onApplyKswapd, onResetKswapd, defaultExpanded = lastApplied == "kswapd") }
+        item { ArtCard(snap, artPrefs, busy, onApplyArt, onResetArt, defaultExpanded = lastApplied == "art") }
     }
 }
 
@@ -254,19 +490,22 @@ private fun LmkPage(
     busy: Boolean,
     relaxInAppControl: Boolean,
     onApply: (LmkSettings) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    lastApplied: String
 ) {
     MemoryPage {
-        item { LmkCard(snap, prefs, busy, relaxInAppControl, onApply, onReset) }
+        item { LmkCard(snap, prefs, busy, relaxInAppControl, onApply, onReset, defaultExpanded = lastApplied == "lmk") }
     }
 }
 
 @Composable
-private fun ZramCard(snap: MemSnapshot, busy: Boolean, onApply: (Int, String) -> Unit) {
+private fun ZramCard(snap: MemSnapshot, busy: Boolean, onApply: (Int, String) -> Unit, defaultExpanded: Boolean = false) {
     val curMb = (snap.zramDiskBytes / (1024L * 1024L)).toInt()
     var sizeMb by remember(snap.zramDiskBytes) { mutableFloatStateOf(curMb.toFloat()) }
     var alg by remember(snap.zramAlg) { mutableStateOf(snap.zramAlg) }
-    EcuCard {
+    val summary = if (!snap.zramPresent) stringResource(R.string.mem_zram_none)
+        else stringResource(R.string.mem_ui_summary_zram, fmtBytes(snap.zramDiskBytes), snap.zramAlg.ifEmpty { "?" }, zramFullnessPct(snap))
+    CollapsibleCard(title = stringResource(R.string.mem_title_zram), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_zram), style = MaterialTheme.typography.titleMedium)
             if (!snap.zramPresent) {
@@ -300,11 +539,233 @@ private fun ZramCard(snap: MemSnapshot, busy: Boolean, onApply: (Int, String) ->
 }
 
 @Composable
-private fun SwapFileCard(snap: MemSnapshot, busy: Boolean, onApply: (String, Int) -> Unit) {
+private fun ZramWritebackCard(
+    snap: MemSnapshot,
+    saved: ZramWbSetup?,
+    busy: Boolean,
+    onApply: (ZramWbSetup) -> Unit,
+    onWriteBackNow: () -> Unit,
+    onForget: () -> Unit,
+    live: ZwbLive?,
+    rates: WbRates,
+    lifetimeBytes: Long,
+    onResetLifetime: () -> Unit,
+    defaultExpanded: Boolean = false
+) {
+    var enabled by remember(saved?.enabled) { mutableStateOf(saved?.enabled ?: false) }
+    var sizeMb by remember(saved?.sizeMb) { mutableFloatStateOf((saved?.sizeMb ?: 2048).toFloat().coerceIn(512f, 4096f)) }
+    var threshold by remember(saved?.thresholdPct) { mutableFloatStateOf((saved?.thresholdPct ?: 85).toFloat().coerceIn(50f, 95f)) }
+    var interval by remember(saved?.intervalMin) { mutableStateOf(saved?.intervalMin ?: 5) }
+    var passMb by remember(saved?.passLimitMb) { mutableFloatStateOf((saved?.passLimitMb ?: 256).toFloat().coerceIn(64f, 1024f)) }
+    val path = saved?.path ?: MemoryTuning.DEFAULT_WB_FILE
+    val summary = if (!snap.zwbSupported) stringResource(R.string.mem_zwb_unsupported)
+        else stringResource(
+            R.string.mem_ui_summary_zwb,
+            stringResource(if (snap.zwbBackingDev.isNotEmpty()) R.string.mem_ui_on else R.string.mem_ui_off),
+            fmtBytes(snap.zwbBdCount * 4096L), fmtBytes(lifetimeBytes)
+        )
+    CollapsibleCard(title = stringResource(R.string.mem_zwb_title), summary = summary, defaultExpanded = defaultExpanded) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mem_zwb_title), style = MaterialTheme.typography.titleMedium)
+            if (!snap.zwbSupported) {
+                Text(stringResource(R.string.mem_zwb_unsupported), style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(stringResource(R.string.mem_zwb_exp), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (snap.zwbBackingDev.isNotEmpty()) stringResource(R.string.mem_zwb_current, snap.zwbBackingDev)
+                    else stringResource(R.string.mem_zwb_none),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.mem_zwb_enabled), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = !busy, modifier = Modifier.testTag("mem_zwb_enabled"))
+                }
+                SettingSliderRow(
+                    title = stringResource(R.string.mem_zwb_size),
+                    valueText = "${snap256(sizeMb).coerceIn(512, 4096)} MB",
+                    explanation = stringResource(R.string.mem_zwb_size_exp),
+                    value = sizeMb, valueRange = 512f..4096f, steps = 13,
+                    onValueChange = { sizeMb = it }, enabled = !busy, testTag = "mem_zwb_size"
+                )
+                SettingSliderRow(
+                    title = stringResource(R.string.mem_zwb_threshold),
+                    valueText = "${threshold.roundToInt().coerceIn(50, 95)}%",
+                    explanation = stringResource(R.string.mem_zwb_threshold_exp),
+                    value = threshold, valueRange = 50f..95f, steps = 8,
+                    onValueChange = { threshold = it }, enabled = !busy, testTag = "mem_zwb_threshold"
+                )
+                Text(stringResource(R.string.mem_zwb_interval), style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 5, 10).forEach { m ->
+                        FilterChip(
+                            selected = interval == m,
+                            onClick = { interval = m },
+                            label = { Text(stringResource(R.string.mem_zwb_interval_val, m)) },
+                            enabled = !busy,
+                            modifier = Modifier.testTag("mem_zwb_interval_$m")
+                        )
+                    }
+                }
+                SettingSliderRow(
+                    title = stringResource(R.string.mem_zwb_pass),
+                    valueText = "${snapTo(passMb, 64).coerceIn(64, 1024)} MB",
+                    explanation = stringResource(R.string.mem_zwb_pass_exp),
+                    value = passMb, valueRange = 64f..1024f, steps = 14,
+                    onValueChange = { passMb = it }, enabled = !busy, testTag = "mem_zwb_pass"
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            onApply(
+                                ZramWbSetup(
+                                    enabled = enabled,
+                                    path = path,
+                                    sizeMb = snap256(sizeMb).coerceIn(512, 4096),
+                                    thresholdPct = threshold.roundToInt().coerceIn(50, 95),
+                                    intervalMin = interval,
+                                    passLimitMb = snapTo(passMb, 64).coerceIn(64, 1024)
+                                )
+                            )
+                        },
+                        enabled = !busy, modifier = Modifier.testTag("mem_zwb_apply")
+                    ) { Text(stringResource(R.string.mem_zwb_apply)) }
+                    OutlinedButton(onClick = onWriteBackNow, enabled = !busy, modifier = Modifier.testTag("mem_zwb_now")) {
+                        Text(stringResource(R.string.mem_zwb_now))
+                    }
+                    OutlinedButton(onClick = onForget, enabled = !busy && saved != null, modifier = Modifier.testTag("mem_zwb_forget")) {
+                        Text(stringResource(R.string.mem_zwb_forget))
+                    }
+                }
+                if (saved != null) {
+                    Text(stringResource(R.string.mem_zwb_saved_note), style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    stringResource(R.string.mem_zwb_warn_flash),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                ZramWritebackMonitor(live, rates, lifetimeBytes, saved, onResetLifetime)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZramWritebackMonitor(
+    live: ZwbLive?,
+    rates: WbRates,
+    lifetimeBytes: Long,
+    saved: ZramWbSetup?,
+    onResetLifetime: () -> Unit
+) {
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    val history = ZramWbHistory.entries()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.mem_wbm_title), style = MaterialTheme.typography.labelLarge)
+        if (live == null) {
+            Text(stringResource(R.string.mem_wbm_reading), style = MaterialTheme.typography.bodySmall)
+            return@Column
+        }
+        val onDisk = live.bdCount * 4096L
+        val readBack = live.bdReads * 4096L
+        Text(
+            stringResource(R.string.mem_wbm_summary, fmtBytes(onDisk), fmtBytes(lifetimeBytes), fmtBytes(readBack)),
+            style = MaterialTheme.typography.bodySmall
+        )
+        LinearProgressIndicator(progress = { live.zramFullnessPct / 100f }, modifier = Modifier.fillMaxWidth())
+        DetailLine(stringResource(R.string.mem_wbm_fullness), "${live.zramFullnessPct}%")
+        LinearProgressIndicator(progress = { live.backingUseFrac }, modifier = Modifier.fillMaxWidth())
+        DetailLine(
+            stringResource(R.string.mem_wbm_backing_use),
+            if (live.backingApparentBytes > 0L) "${fmtBytes(onDisk)} / ${fmtBytes(live.backingApparentBytes)}" else fmtBytes(onDisk)
+        )
+        Text(stringResource(R.string.mem_wbm_details), style = MaterialTheme.typography.labelLarge)
+        DetailLine(stringResource(R.string.mem_wbm_bd_count), "${live.bdCount} pages · ${fmtBytes(onDisk)}")
+        DetailLine(stringResource(R.string.mem_wbm_bd_reads), "${live.bdReads} pages · ${fmtBytes(readBack)}")
+        DetailLine(stringResource(R.string.mem_wbm_bd_writes), "${live.bdWrites} pages · ${fmtBytes(live.bdWrites * 4096L)}")
+        DetailLine(stringResource(R.string.mem_wbm_lifetime), fmtBytes(lifetimeBytes))
+        DetailLine(stringResource(R.string.mem_wbm_rate), stringResource(R.string.mem_wbm_rate_val, String.format("%.2f", rates.writebackMbPerMin)))
+        val last = history.firstOrNull()
+        val lastText = when {
+            last == null -> stringResource(R.string.mem_wbm_last_none)
+            last.skippedBelowThreshold -> stringResource(R.string.mem_wbm_last_skip, fmtClock(last.atMs))
+            else -> stringResource(
+                R.string.mem_wbm_last_ok,
+                fmtClock(last.atMs), fmtMbPages(last.pagesWritten).toInt(), last.exitCode
+            )
+        }
+        DetailLine(stringResource(R.string.mem_wbm_last), lastText)
+        val budgetMb = saved?.passLimitMb ?: 256
+        DetailLine(
+            stringResource(R.string.mem_wbm_budget),
+            stringResource(R.string.mem_wbm_budget_val, fmtBytes(live.limitBlocks * 4096L), "$budgetMb MB")
+        )
+        DetailLine(stringResource(R.string.mem_wbm_huge), stringResource(R.string.mem_wbm_huge_val, live.mmHugePages, live.mmHugePagesSince))
+        DetailLine(stringResource(R.string.mem_wbm_failed), stringResource(R.string.mem_wbm_failed_val, live.failedReads, live.failedWrites))
+        DetailLine(stringResource(R.string.mem_wbm_invalid), "${live.invalidIo}")
+        DetailLine(stringResource(R.string.mem_wbm_notify), "${live.notifyFree}")
+        DetailLine(
+            stringResource(R.string.mem_wbm_swap_rate),
+            stringResource(R.string.mem_wbm_swap_rate_val, String.format("%.1f", rates.swapInPagesPerSec), String.format("%.1f", rates.swapOutPagesPerSec))
+        )
+        DetailLine(stringResource(R.string.mem_wbm_majfault), stringResource(R.string.mem_wbm_majfault_val, String.format("%.2f", rates.majorFaultsPerSec)))
+        DetailLine(stringResource(R.string.mem_wbm_stalls), stringResource(R.string.mem_wbm_stalls_val, String.format("%.2f", rates.directStallPerSec)))
+        if (live.psiPresent) {
+            DetailLine(
+                stringResource(R.string.mem_wbm_psi),
+                stringResource(
+                    R.string.mem_wbm_psi_val,
+                    live.psiSome10.ifEmpty { "-" }, live.psiFull10.ifEmpty { "-" },
+                    live.psiSome60.ifEmpty { "-" }, live.psiFull60.ifEmpty { "-" },
+                    live.psiSome300.ifEmpty { "-" }, live.psiFull300.ifEmpty { "-" }
+                )
+            )
+        }
+        DetailLine(
+            stringResource(R.string.mem_wbm_backing_file),
+            stringResource(R.string.mem_wbm_backing_file_val, fmtBytes(live.backingAllocatedBytes), fmtBytes(live.backingApparentBytes))
+        )
+        DetailLine(stringResource(R.string.mem_wbm_loop), live.loopLine.ifEmpty { live.backingDev.ifEmpty { "-" } })
+        DetailLine(
+            stringResource(R.string.mem_wbm_active),
+            if (saved != null) stringResource(R.string.mem_wbm_active_val, saved.intervalMin, saved.thresholdPct) else "-"
+        )
+        OutlinedButton(onClick = onResetLifetime, modifier = Modifier.testTag("mem_wbm_reset_lifetime")) {
+            Text(stringResource(R.string.mem_wbm_reset_lifetime))
+        }
+        TextButton(onClick = { showHistory = !showHistory }, modifier = Modifier.testTag("mem_wbm_history_toggle")) {
+            Text((if (showHistory) "▾ " else "▸ ") + stringResource(R.string.mem_wbm_history))
+        }
+        if (showHistory) {
+            if (history.isEmpty()) {
+                Text(stringResource(R.string.mem_wbm_history_empty), style = MaterialTheme.typography.bodySmall)
+            } else {
+                history.forEach { e ->
+                    val line = if (e.skippedBelowThreshold) {
+                        stringResource(R.string.mem_wbm_history_skip, fmtClock(e.atMs))
+                    } else {
+                        stringResource(
+                            R.string.mem_wbm_history_line,
+                            fmtClock(e.atMs), e.fullnessBeforePct, e.fullnessAfterPct,
+                            fmtMbPages(e.pagesWritten).toInt(), e.durationMs, e.exitCode
+                        )
+                    }
+                    Text(line, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwapFileCard(snap: MemSnapshot, busy: Boolean, onApply: (String, Int) -> Unit, defaultExpanded: Boolean = false) {
     val path = snap.swapFilePath ?: MemoryTuning.DEFAULT_SWAPFILE
     val curMb = (snap.swapFileKb / 1024L).toInt()
     var sizeMb by remember(snap.swapFileKb) { mutableFloatStateOf(curMb.toFloat()) }
-    EcuCard {
+    val fileUsed = snap.swapDevs.firstOrNull { it.type == "file" }?.usedKb ?: 0L
+    val summary = if (snap.swapFilePath == null) stringResource(R.string.mem_swapfile_none)
+        else stringResource(R.string.mem_ui_summary_swapfile, fmtKb(snap.swapFileKb), fmtKb(fileUsed))
+    CollapsibleCard(title = stringResource(R.string.mem_title_swapfile), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_swapfile), style = MaterialTheme.typography.titleMedium)
             Text(
@@ -335,7 +796,8 @@ private fun ZswapCard(
     onApply: (ZswapSetup) -> Unit,
     onForget: () -> Unit,
     onRefreshStats: () -> Unit,
-    onZramOff: () -> Unit
+    onZramOff: () -> Unit,
+    defaultExpanded: Boolean = false
 ) {
     val z = snap.zswap
     var live by remember { mutableStateOf(false) }
@@ -355,7 +817,13 @@ private fun ZswapCard(
     var same by remember(z.sameFilled) { mutableStateOf(z.sameFilled ?: true) }
     var nonSame by remember(z.nonSameFilled) { mutableStateOf(z.nonSameFilled ?: true) }
     var writeback by remember(z.writeback) { mutableStateOf(z.writeback ?: true) }
-    EcuCard {
+    val summary = if (!z.present) stringResource(R.string.mem_zswap_none)
+        else stringResource(
+            R.string.mem_ui_summary_zswap,
+            stringResource(if (z.enabled) R.string.mem_ui_on else R.string.mem_ui_off),
+            z.compressor.ifEmpty { "?" }, fmtBytes(z.savedBytes)
+        )
+    CollapsibleCard(title = stringResource(R.string.mem_title_zswap), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_zswap), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.mem_zswap_exp), style = MaterialTheme.typography.bodySmall)
@@ -540,13 +1008,14 @@ private fun ZswapCard(
 }
 
 @Composable
-private fun VmCard(snap: MemSnapshot, busy: Boolean, onApply: (Int, Int, Int, Int, Int) -> Unit) {
+private fun VmCard(snap: MemSnapshot, busy: Boolean, onApply: (Int, Int, Int, Int, Int) -> Unit, defaultExpanded: Boolean = false) {
     var swp by remember(snap.swappiness) { mutableFloatStateOf(snap.swappiness.toFloat()) }
     var vfs by remember(snap.vfsCachePressure) { mutableFloatStateOf(snap.vfsCachePressure.toFloat()) }
     var minFree by remember(snap.minFreeKb) { mutableFloatStateOf(snap.minFreeKb.toFloat().coerceIn(1024f, 65536f)) }
     var dirty by remember(snap.dirtyRatio) { mutableFloatStateOf(snap.dirtyRatio.toFloat().coerceIn(2f, 90f)) }
     var dirtyBg by remember(snap.dirtyBgRatio) { mutableFloatStateOf(snap.dirtyBgRatio.toFloat().coerceIn(1f, 90f)) }
-    EcuCard {
+    val summary = stringResource(R.string.mem_ui_summary_vm, snap.swappiness, snap.vfsCachePressure)
+    CollapsibleCard(title = stringResource(R.string.mem_title_vm), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_vm), style = MaterialTheme.typography.titleMedium)
             SettingSliderRow(stringResource(R.string.mem_swappiness), "${swp.roundToInt()}", stringResource(R.string.mem_swappiness_exp),
@@ -574,7 +1043,8 @@ private fun KswapdCard(
     prefs: KswapdPrefs,
     busy: Boolean,
     onApply: (Int, Boolean, Boolean, Int) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    defaultExpanded: Boolean = false
 ) {
     val cpus = snap.cpus
     // v5.5.3: derived lists reused across recompositions until the snapshot's daemon list actually changes.
@@ -594,7 +1064,13 @@ private fun KswapdCard(
     var keep by remember(prefs.keep) { mutableStateOf(prefs.keep) }
     var relief by remember(prefs.relief) { mutableFloatStateOf(prefs.relief.toFloat()) }
     val groups = remember(cpus) { MemoryTuning.coreGroups(cpus) }
-    EcuCard {
+    val firstKswapd = memD.firstOrNull()
+    val summary = if (firstKswapd != null) {
+        stringResource(R.string.mem_ui_summary_kswapd, firstKswapd.name, firstKswapd.cpus.ifEmpty { "?" })
+    } else {
+        stringResource(R.string.mem_kswapd_none)
+    }
+    CollapsibleCard(title = stringResource(R.string.mem_title_kswapd), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_kswapd), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.mem_kswapd_exp), style = MaterialTheme.typography.bodySmall)
@@ -694,7 +1170,8 @@ private fun ArtCard(
     prefs: com.example.governor.ArtPrefs,
     busy: Boolean,
     onApply: (Int, Boolean) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    defaultExpanded: Boolean = false
 ) {
     val cpus = snap.cpus
     val procs = snap.memDaemons.filter { it.name.startsWith("dex2oat") || it.name.startsWith("odrefresh") }
@@ -704,7 +1181,13 @@ private fun ArtCard(
     var selected by remember(initial) { mutableStateOf(initial) }
     var keep by remember(prefs.keep) { mutableStateOf(prefs.keep) }
     val groups = remember(cpus) { MemoryTuning.coreGroups(cpus) }
-    EcuCard {
+    val firstProc = procs.firstOrNull()
+    val summary = if (firstProc != null) {
+        stringResource(R.string.mem_ui_summary_kswapd, firstProc.name, firstProc.cpus.ifEmpty { "?" })
+    } else {
+        stringResource(R.string.mem_art_running_none)
+    }
+    CollapsibleCard(title = stringResource(R.string.mem_title_art), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_art), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.mem_art_exp), style = MaterialTheme.typography.bodySmall)
@@ -745,7 +1228,8 @@ private fun LmkCard(
     busy: Boolean,
     relaxInAppControl: Boolean,
     onApply: (LmkSettings) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    defaultExpanded: Boolean = false
 ) {
     val cur = prefs.settings
     var partial by remember(cur) { mutableFloatStateOf(cur.partialMs.toFloat()) }
@@ -783,7 +1267,15 @@ private fun LmkCard(
         mediumKb = p.mediumKb.toFloat()
         killHeaviest = p.killHeaviestTask
     }
-    EcuCard {
+    val lmkSummary = if (!snap.lmk.available) stringResource(R.string.mem_lmk_unavailable)
+        else {
+            val partialVal = LmkValueText(snap.lmk, LmkdTuning.KEY_PARTIAL)
+            val completeVal = LmkValueText(snap.lmk, LmkdTuning.KEY_COMPLETE)
+            val partialName = stringResource(R.string.mem_lmk_partial)
+            val completeName = stringResource(R.string.mem_lmk_complete)
+            "$partialName $partialVal · $completeName $completeVal"
+        }
+    CollapsibleCard(title = stringResource(R.string.mem_title_lmk), summary = lmkSummary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_lmk), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.mem_lmk_exp), style = MaterialTheme.typography.bodySmall)
@@ -923,9 +1415,16 @@ private fun LmkCard(
 }
 
 @Composable
-private fun PriorityCard(current: SwapPriorityMode, busy: Boolean, onApply: (SwapPriorityMode) -> Unit) {
+private fun PriorityCard(current: SwapPriorityMode, busy: Boolean, onApply: (SwapPriorityMode) -> Unit, defaultExpanded: Boolean = false) {
     var mode by remember(current) { mutableStateOf(current) }
-    EcuCard {
+    val summary = stringResource(
+        when (current) {
+            SwapPriorityMode.ZRAM_FIRST -> R.string.mem_prio_zram
+            SwapPriorityMode.EQUAL -> R.string.mem_prio_equal
+            SwapPriorityMode.FILE_FIRST -> R.string.mem_prio_file
+        }
+    )
+    CollapsibleCard(title = stringResource(R.string.mem_title_priority), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mem_title_priority), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.mem_priority_exp), style = MaterialTheme.typography.bodySmall)
@@ -1018,8 +1517,9 @@ private fun SwapFileDetails(snap: MemSnapshot) {
 }
 
 @Composable
-private fun BootCard(on: Boolean, onChange: (Boolean) -> Unit) {
-    EcuCard {
+private fun BootCard(on: Boolean, onChange: (Boolean) -> Unit, defaultExpanded: Boolean = false) {
+    val summary = stringResource(if (on) R.string.mem_ui_on else R.string.mem_ui_off)
+    CollapsibleCard(title = stringResource(R.string.mem_boot_title), summary = summary, defaultExpanded = defaultExpanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.mem_boot_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

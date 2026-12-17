@@ -282,6 +282,15 @@ class GovernorService : Service() {
             )
         }
         serviceScope.launch(Dispatchers.IO) {
+            ZramWritebackKeeper.run(
+                context = applicationContext,
+                exec = { script -> engine.rootShell.exec(script).exitCode },
+                screenOn = { screenInteractiveFlag },
+                log = { engine.log(com.example.model.LogLevel.INFO, "Memory", it) },
+                read = { script -> engine.rootShell.exec(script).stdout }
+            )
+        }
+        serviceScope.launch(Dispatchers.IO) {
             ArtWatcher.run(
                 context = applicationContext,
                 exec = { script -> engine.rootShell.exec(script).exitCode },

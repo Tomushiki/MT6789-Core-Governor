@@ -27,8 +27,129 @@ data class MemSetup(
     val kswapdMask: Int? = null, // v5.4.0: CPU bit mask the memory daemons are pinned to (null = left alone)
     val pinKcompactd: Boolean = true,
     val zswap: ZswapSetup? = null, // v5.6.0: saved zswap settings (null = left alone)
+    val zwb: ZramWbSetup? = null // v6.3: saved ZRAM writeback setup (null = left alone)
 ) {
-    val isEmpty: Boolean get() = zramMb == null && swapMb == null && vm == null && kswapdMask == null && zswap == null
+    val isEmpty: Boolean get() = zramMb == null && swapMb == null && vm == null && kswapdMask == null && zswap == null && zwb == null
+}
+
+/** v6.3: ZRAM writeback to a backing file on disk (loop device). Threshold in percent, interval in minutes. */
+data class ZramWbSetup(
+    val enabled: Boolean = true,
+    val path: String = MemoryTuning.DEFAULT_WB_FILE,
+    val sizeMb: Int = 2048,
+    val thresholdPct: Int = 85,
+    val intervalMin: Int = 5,
+    val passLimitMb: Int = 256
+)
+
+/** v6.3: one light live read of the ZRAM writeback counters (all fields defaulted; missing nodes give defaults). */
+data class ZwbLive(
+    val bdCount: Long = 0,
+    val bdReads: Long = 0,
+    val bdWrites: Long = 0,
+    val mmOrigBytes: Long = 0,
+    val mmComprBytes: Long = 0,
+    val mmMemUsedBytes: Long = 0,
+    val mmMemLimitBytes: Long = 0,
+    val mmMemUsedMaxBytes: Long = 0,
+    val mmSamePages: Long = 0,
+    val mmCompactedPages: Long = 0,
+    val mmHugePages: Long = 0,
+    val mmHugePagesSince: Long = 0,
+    val failedReads: Long = 0,
+    val failedWrites: Long = 0,
+    val invalidIo: Long = 0,
+    val notifyFree: Long = 0,
+    val limitEnable: Boolean = false,
+    val limitBlocks: Long = 0,
+    val pswpin: Long = 0,
+    val pswpout: Long = 0,
+    val pgmajfault: Long = 0,
+    val pgscanKswapd: Long = 0,
+    val pgscanDirect: Long = 0,
+    val pgstealKswapd: Long = 0,
+    val pgstealDirect: Long = 0,
+    val allocStall: Long = 0,
+    val workingsetRefaultAnon: Long = 0,
+    val workingsetRefaultFile: Long = 0,
+    val psiPresent: Boolean = false,
+    val psiSome10: String = "",
+    val psiSome60: String = "",
+    val psiSome300: String = "",
+    val psiFull10: String = "",
+    val psiFull60: String = "",
+    val psiFull300: String = "",
+    val backingAllocatedBytes: Long = 0,
+    val backingApparentBytes: Long = 0,
+    val backingDev: String = "",
+    val loopLine: String = "",
+    val zramSizeKb: Long = 0,
+    val zramUsedKb: Long = 0,
+    val atMs: Long = 0
+) {
+    val zramFullnessPct: Int
+        get() = if (zramSizeKb > 0L) ((zramUsedKb * 100L / zramSizeKb).coerceIn(0L, 100L)).toInt() else 0
+    val backingUseFrac: Float
+        get() = if (backingApparentBytes > 0L) (bdCount * 4096.0 / backingApparentBytes).coerceIn(0.0, 1.0).toFloat() else 0f
+    /** Backing file path from the losetup -a line, e.g. "/dev/block/loop0: ... (/data/cg_zram_wb.img)". */
+    val backingPath: String
+        get() = loopLine.substringAfter('(', "").substringBeforeLast(')', "")
+}
+
+/** v6.3: per-second / per-minute rates between two live samples. Reset counters contribute 0. */
+data class WbRates(
+    val writebackMbPerMin: Double = 0.0,
+    val swapInPagesPerSec: Double = 0.0,
+    val swapOutPagesPerSec: Double = 0.0,
+    val majorFaultsPerSec: Double = 0.0,
+    val readBackMbPerMin: Double = 0.0,
+    val directStallPerSec: Double = 0.0
+) {
+    companion object {
+        fun between(prev: ZwbLive, cur: ZwbLive, elapsedMs: Long): WbRates {
+            val seconds = elapsedMs.coerceAtLeast(0L) / 1000.0
+            if (seconds <= 0.0) return WbRates()
+            fun delta(old: Long, now: Long): Long = if (now >= old) now - old else 0L
+            val wbMb = delta(prev.bdWrites, cur.bdWrites) * 4096.0 / (1024.0 * 1024.0)
+            val rdMb = delta(prev.bdReads, cur.bdReads) * 4096.0 / (1024.0 * 1024.0)
+            return WbRates(
+                writebackMbPerMin = wbMb / seconds * 60.0,
+                swapInPagesPerSec = delta(prev.pswpin, cur.pswpin) / seconds,
+                swapOutPagesPerSec = delta(prev.pswpout, cur.pswpout) / seconds,
+                majorFaultsPerSec = delta(prev.pgmajfault, cur.pgmajfault) / seconds,
+                readBackMbPerMin = rdMb / seconds * 60.0,
+                directStallPerSec = delta(prev.allocStall, cur.allocStall) / seconds
+            )
+        }
+    }
+}
+
+/** v6.3: last 50 writeback passes (in memory only). Newest first. Thread-safe. */
+object ZramWbHistory {
+    data class Entry(
+        val atMs: Long = 0L,
+        val fullnessBeforePct: Int = 0,
+        val fullnessAfterPct: Int = 0,
+        val pagesWritten: Long = 0L,
+        val durationMs: Long = 0L,
+        val exitCode: Int = 0,
+        val skippedBelowThreshold: Boolean = false
+    )
+
+    const val MAX_ENTRIES = 50
+    private val items = ArrayDeque<Entry>()
+
+    @Synchronized
+    fun add(e: Entry) {
+        items.addFirst(e)
+        while (items.size > MAX_ENTRIES) items.removeLast()
+    }
+
+    @Synchronized
+    fun entries(): List<Entry> = items.toList()
+
+    @Synchronized
+    fun clear() = items.clear()
 }
 
 /** v5.6.0: zswap settings the user chose (written to /sys/module/zswap/parameters). Blank compressor/zpool = leave as is. */
@@ -141,7 +262,15 @@ data class MemSnapshot(
     val cpus: List<CpuInfo> = emptyList(),
     val zswap: ZswapInfo = ZswapInfo(),
     /** v5.6.1: lmkd thresholds currently set (numbers only change when the Memory tab applies them). */
-    val lmk: LmkInfo = LmkInfo()
+    val lmk: LmkInfo = LmkInfo(),
+    /** v6.3: ZRAM writeback support and current backing device counters (all defaulted for older reads). */
+    val zwbSupported: Boolean = false,
+    val zwbBackingDev: String = "",
+    val zwbLimitEnable: Boolean = false,
+    val zwbLimitBlocks: Long = 0L,
+    val zwbBdCount: Long = 0L,
+    val zwbBdReads: Long = 0L,
+    val zwbBdWrites: Long = 0L
 )
 
 enum class SwapPriorityMode(val zramPrio: Int, val filePrio: Int) {
@@ -159,6 +288,8 @@ object MemoryTuning {
 
     const val ZSWAP_SYS = "/sys/module/zswap/parameters"
     const val ZSWAP_DBG = "/sys/kernel/debug/zswap"
+    /** v6.3: default backing file for ZRAM writeback (on /data, separate from the swap file). */
+    const val DEFAULT_WB_FILE = "/data/cg_zram_wb.img"
 
     /**
      * v5.6.0: the zswap numbers that change (settings and debugfs counters). Small enough for a live view. debugfs is
@@ -199,6 +330,16 @@ object MemoryTuning {
         echo '##ZDISK'; cat $ZRAM_SYS/disksize 2>/dev/null
         echo '##ZALG'; cat $ZRAM_SYS/comp_algorithm 2>/dev/null
         echo '##ZSTAT'; cat $ZRAM_SYS/mm_stat 2>/dev/null
+        echo '##ZWB'
+        if [ -e $ZRAM_SYS/backing_dev ]; then
+          echo "supported=1"
+          echo "backing=${'$'}(cat $ZRAM_SYS/backing_dev 2>/dev/null)"
+          echo "limit_enable=${'$'}(cat $ZRAM_SYS/writeback_limit_enable 2>/dev/null)"
+          echo "limit=${'$'}(cat $ZRAM_SYS/writeback_limit 2>/dev/null)"
+          echo "bd=${'$'}(cat $ZRAM_SYS/bd_stat 2>/dev/null)"
+        else
+          echo "supported=0"
+        fi
         echo '##VM'
         for f in swappiness vfs_cache_pressure min_free_kbytes dirty_ratio dirty_background_ratio; do
           echo "${'$'}f=${'$'}(cat /proc/sys/vm/${'$'}f 2>/dev/null)"
@@ -226,6 +367,36 @@ object MemoryTuning {
           done
         fi
     """.trimIndent() + "\n" + ZSWAP_READ_SCRIPT + "\n" + ZSWAP_STATIC_SCRIPT
+
+    /** v6.3: light live read of ZRAM writeback counters, swap use, vmstat, PSI and backing file usage. */
+    val ZWB_LIVE_SCRIPT: String = """
+        echo '##ZWBSWAPS'
+        cat /proc/swaps 2>/dev/null
+        echo '##ZWBBD'
+        cat $ZRAM_SYS/bd_stat 2>/dev/null
+        echo '##ZWBMM'
+        cat $ZRAM_SYS/mm_stat 2>/dev/null
+        echo '##ZWBIO'
+        cat $ZRAM_SYS/io_stat 2>/dev/null
+        echo '##ZWBLIM'
+        echo "en=${'$'}(cat $ZRAM_SYS/writeback_limit_enable 2>/dev/null)"
+        echo "limit=${'$'}(cat $ZRAM_SYS/writeback_limit 2>/dev/null)"
+        echo '##ZWBVM'
+        for k in pswpin pswpout pgmajfault pgscan_kswapd pgscan_direct pgsteal_kswapd pgsteal_direct workingset_refault_anon workingset_refault_file; do
+          echo "${'$'}k=${'$'}(grep "^${'$'}k " /proc/vmstat 2>/dev/null | head -n1 | cut -d' ' -f2)"
+        done
+        echo "allocstall=${'$'}(awk '/^allocstall/ {s+=${'$'}2} END {print s+0}' /proc/vmstat 2>/dev/null)"
+        echo '##ZWBPSI'
+        if [ -f /proc/pressure/memory ]; then cat /proc/pressure/memory 2>/dev/null; fi
+        echo '##ZWBFILE'
+        BD=${'$'}(cat $ZRAM_SYS/backing_dev 2>/dev/null | head -n1)
+        LINE=""
+        [ -n "${'$'}BD" ] && LINE=${'$'}(losetup -a 2>/dev/null | grep -F "${'$'}BD:" | head -n1)
+        echo "dev=${'$'}BD"
+        echo "line=${'$'}LINE"
+        F=${'$'}(printf '%s' "${'$'}LINE" | sed -n 's/.*(\(.*\))/\1/p')
+        if [ -n "${'$'}F" ]; then echo "stat=${'$'}(stat -c '%b %s' "${'$'}F" 2>/dev/null)"; fi
+    """.trimIndent()
 
     private fun sections(text: String): Map<String, List<String>> {
         val out = LinkedHashMap<String, MutableList<String>>()
@@ -273,6 +444,8 @@ object MemoryTuning {
             val id = f.getOrNull(0)?.toIntOrNull()
             if (id == null) null else CpuInfo(id, f.getOrNull(1)?.toLongOrNull() ?: 0L)
         }.sortedBy { it.id }
+        val zwb = keyValues(s["ZWB"].orEmpty())
+        val bdStat = zwb["bd"].orEmpty().trim().split(MEM_WHITESPACE_REGEX)
         return MemSnapshot(
             totalKb = meminfoKb(mi, "MemTotal"),
             availKb = meminfoKb(mi, "MemAvailable"),
@@ -300,7 +473,14 @@ object MemoryTuning {
             memDaemons = daemons,
             cpus = cpuList,
             zswap = zswapFrom(s, null),
-            lmk = LmkdTuning.parseInfo(s["LMK"].orEmpty())
+            lmk = LmkdTuning.parseInfo(s["LMK"].orEmpty()),
+            zwbSupported = zwb["supported"] == "1",
+            zwbBackingDev = zwb["backing"].orEmpty().trim(),
+            zwbLimitEnable = yesNo(zwb["limit_enable"]) ?: false,
+            zwbLimitBlocks = zwb["limit"]?.trim()?.toLongOrNull() ?: 0L,
+            zwbBdCount = bdStat.getOrNull(0)?.toLongOrNull() ?: 0L,
+            zwbBdReads = bdStat.getOrNull(1)?.toLongOrNull() ?: 0L,
+            zwbBdWrites = bdStat.getOrNull(2)?.toLongOrNull() ?: 0L
         )
     }
 
@@ -476,6 +656,180 @@ object MemoryTuning {
         return sb.toString()
     }
 
+    // ---- v6.3: ZRAM writeback (backing_dev + backing file on disk) ----
+
+    private fun validZwbPath(p: String): Boolean = p.startsWith("/data/") && validSwapPath(p)
+
+    /**
+     * Rebuilds ZRAM with writeback enabled. backing_dev must be set after reset and before disksize.
+     * Exit codes 61..64 name the failing backing step; on any of those the plain ZRAM rebuild runs first so
+     * swap is still enabled, then the script exits with the 6x code.
+     */
+    fun zramWritebackScript(sizeMb: Int, alg: String, priority: Int = 5, wb: ZramWbSetup): String? {
+        if (!validZwbPath(wb.path)) return null
+        if (wb.sizeMb !in 16..MAX_ZRAM_MB) return null
+        val mb = sizeMb.coerceIn(0, MAX_ZRAM_MB)
+        if (alg.isNotEmpty() && !ALG_OK.matches(alg)) return null
+        val prio = priority.coerceIn(-1, 32767)
+        val bytes = mb.toLong() * 1024L * 1024L
+        val sb = StringBuilder()
+        sb.append("swapoff $ZRAM_DEV 2>/dev/null\n")
+        sb.append("echo 1 > $ZRAM_SYS/reset || exit 11\n")
+        if (mb == 0) return sb.toString()
+        // Plain rebuild fallback: never leave zram reset with no swapon just because writeback failed.
+        sb.append("fb() {\n")
+        if (alg.isNotEmpty()) sb.append("  echo $alg > $ZRAM_SYS/comp_algorithm 2>/dev/null\n")
+        sb.append("  echo $bytes > $ZRAM_SYS/disksize 2>/dev/null\n")
+        sb.append("  mkswap $ZRAM_DEV >/dev/null 2>&1\n")
+        sb.append("  swapon $ZRAM_DEV -p $prio 2>/dev/null\n")
+        sb.append("  exit \$1\n")
+        sb.append("}\n")
+        sb.append("F=${wb.path}\n")
+        sb.append("[ -f \$F ] || { dd if=/dev/zero of=\$F bs=1048576 count=${wb.sizeMb} 2>/dev/null || fb 61; }\n")
+        sb.append("L=\$(losetup -j \$F 2>/dev/null | cut -d: -f1 | head -n1)\n")
+        sb.append("[ -n \"\$L\" ] || L=\$(losetup -a 2>/dev/null | grep -F \"(\$F)\" | cut -d: -f1 | head -n1)\n")
+        sb.append("[ -n \"\$L\" ] || { L=\$(losetup -f 2>/dev/null); [ -n \"\$L\" ] && losetup \"\$L\" \"\$F\" 2>/dev/null; }\n")
+        sb.append("[ -n \"\$L\" ] || fb 62\n")
+        sb.append("[ -e $ZRAM_SYS/backing_dev ] || fb 63\n")
+        sb.append("echo \"\$L\" > $ZRAM_SYS/backing_dev 2>/dev/null || fb 64\n")
+        if (alg.isNotEmpty()) sb.append("echo $alg > $ZRAM_SYS/comp_algorithm 2>/dev/null\n")
+        sb.append("echo $bytes > $ZRAM_SYS/disksize || exit 12\n")
+        sb.append("mkswap $ZRAM_DEV >/dev/null 2>&1 || exit 13\n")
+        sb.append("swapon $ZRAM_DEV -p $prio || exit 14\n")
+        return sb.toString()
+    }
+
+    /** One writeback pass in a subshell: limit in 4 KiB blocks, then write idle pages, then re-mark all idle. */
+    fun zramWritebackTickScript(passLimitMb: Int): String {
+        val blocks = passLimitMb.coerceIn(1, MAX_ZRAM_MB).toLong() * 256L
+        return buildString {
+            append("(\n")
+            append("echo 1 > $ZRAM_SYS/writeback_limit_enable 2>/dev/null\n")
+            append("echo $blocks > $ZRAM_SYS/writeback_limit 2>/dev/null\n")
+            append("echo idle > $ZRAM_SYS/writeback 2>/dev/null\n")
+            append("echo all > $ZRAM_SYS/idle 2>/dev/null\n")
+            append(")\n")
+        }
+    }
+
+    /** True when the zram swap device's used share (from parsed /proc/swaps) reaches [thresholdPct]. */
+    fun shouldWriteback(snap: MemSnapshot, thresholdPct: Int): Boolean {
+        val dev = snap.swapDevs.firstOrNull { it.name.contains("zram") } ?: return false
+        return shouldWriteback(dev.usedKb, dev.sizeKb, thresholdPct)
+    }
+
+    fun shouldWriteback(usedKb: Long, sizeKb: Long, thresholdPct: Int): Boolean {
+        if (sizeKb <= 0L) return false
+        val t = thresholdPct.coerceIn(1, 100)
+        return usedKb * 100L >= sizeKb * t
+    }
+
+    /**
+     * v6.3: parses one [ZWB_LIVE_SCRIPT] read. Missing sections inherit only static-ish live fields from [prev];
+     * missing fields inside a present section default to 0/empty.
+     */
+    fun parseZwbLive(text: String, prev: ZwbLive? = null): ZwbLive {
+        val s = sections(text)
+        fun part(key: String): List<String>? = if (s.containsKey(key)) s[key].orEmpty() else null
+        fun cell(parts: List<String>?, idx: Int, fallback: Long): Long =
+            if (parts == null) fallback else parts.getOrNull(idx)?.toLongOrNull() ?: 0L
+
+        val bd = part("ZWBBD")?.firstOrNull()?.trim()?.split(MEM_WHITESPACE_REGEX)
+        val mm = part("ZWBMM")?.firstOrNull()?.trim()?.split(MEM_WHITESPACE_REGEX)
+        val io = part("ZWBIO")?.firstOrNull()?.trim()?.split(MEM_WHITESPACE_REGEX)
+
+        val lim = part("ZWBLIM")?.let { keyValues(it) }
+        val vm = part("ZWBVM")?.let { keyValues(it) }
+        fun vmVal(key: String, fallback: Long): Long =
+            if (vm == null) fallback else vm[key]?.trim()?.toLongOrNull() ?: 0L
+
+        var psiPresent = false
+        var some10 = ""; var some60 = ""; var some300 = ""
+        var full10 = ""; var full60 = ""; var full300 = ""
+        for (line in part("ZWBPSI").orEmpty()) {
+            val tokens = line.trim().split(MEM_WHITESPACE_REGEX)
+            if (tokens.isEmpty()) continue
+            val map = buildMap {
+                for (t in tokens.drop(1)) {
+                    val i = t.indexOf('=')
+                    if (i > 0) put(t.substring(0, i), t.substring(i + 1))
+                }
+            }
+            when (tokens[0]) {
+                "some" -> {
+                    psiPresent = true
+                    some10 = map["avg10"].orEmpty(); some60 = map["avg60"].orEmpty(); some300 = map["avg300"].orEmpty()
+                }
+                "full" -> {
+                    psiPresent = true
+                    full10 = map["avg10"].orEmpty(); full60 = map["avg60"].orEmpty(); full300 = map["avg300"].orEmpty()
+                }
+            }
+        }
+
+        val file = part("ZWBFILE")?.let { keyValues(it) }
+        val fileStat = file?.get("stat").orEmpty().trim().split(MEM_WHITESPACE_REGEX)
+        val fileBlocks = fileStat.getOrNull(0)?.toLongOrNull() ?: 0L
+        val fileBytes = fileStat.getOrNull(1)?.toLongOrNull() ?: 0L
+
+        val swaps = part("ZWBSWAPS")
+        var zSize = if (swaps == null) prev?.zramSizeKb ?: 0L else 0L
+        var zUsed = if (swaps == null) prev?.zramUsedKb ?: 0L else 0L
+        for (line in swaps.orEmpty()) {
+            val f = line.trim().split(MEM_WHITESPACE_REGEX)
+            if (f.size >= 5 && f[0].contains("zram")) {
+                zSize = f[2].toLongOrNull() ?: 0L
+                zUsed = f[3].toLongOrNull() ?: 0L
+                break
+            }
+        }
+
+        val dev = if (file == null) prev?.backingDev.orEmpty() else file["dev"].orEmpty().trim()
+        val loopLine = if (file == null) prev?.loopLine.orEmpty() else file["line"].orEmpty().trim()
+        val allocated = if (file == null) prev?.backingAllocatedBytes ?: 0L else fileBlocks * 512L
+        val apparent = if (file == null) prev?.backingApparentBytes ?: 0L else fileBytes
+
+        return ZwbLive(
+            bdCount = cell(bd, 0, prev?.bdCount ?: 0L),
+            bdReads = cell(bd, 1, prev?.bdReads ?: 0L),
+            bdWrites = cell(bd, 2, prev?.bdWrites ?: 0L),
+            mmOrigBytes = cell(mm, 0, prev?.mmOrigBytes ?: 0L),
+            mmComprBytes = cell(mm, 1, prev?.mmComprBytes ?: 0L),
+            mmMemUsedBytes = cell(mm, 2, prev?.mmMemUsedBytes ?: 0L),
+            mmMemLimitBytes = cell(mm, 3, prev?.mmMemLimitBytes ?: 0L),
+            mmMemUsedMaxBytes = cell(mm, 4, prev?.mmMemUsedMaxBytes ?: 0L),
+            mmSamePages = cell(mm, 5, prev?.mmSamePages ?: 0L),
+            mmCompactedPages = cell(mm, 6, prev?.mmCompactedPages ?: 0L),
+            mmHugePages = cell(mm, 7, prev?.mmHugePages ?: 0L),
+            mmHugePagesSince = cell(mm, 8, prev?.mmHugePagesSince ?: 0L),
+            failedReads = cell(io, 0, prev?.failedReads ?: 0L),
+            failedWrites = cell(io, 1, prev?.failedWrites ?: 0L),
+            invalidIo = cell(io, 2, prev?.invalidIo ?: 0L),
+            notifyFree = cell(io, 3, prev?.notifyFree ?: 0L),
+            limitEnable = if (lim == null) prev?.limitEnable ?: false else yesNo(lim["en"]) ?: false,
+            limitBlocks = if (lim == null) prev?.limitBlocks ?: 0L else lim["limit"]?.trim()?.toLongOrNull() ?: 0L,
+            pswpin = vmVal("pswpin", prev?.pswpin ?: 0L),
+            pswpout = vmVal("pswpout", prev?.pswpout ?: 0L),
+            pgmajfault = vmVal("pgmajfault", prev?.pgmajfault ?: 0L),
+            pgscanKswapd = vmVal("pgscan_kswapd", prev?.pgscanKswapd ?: 0L),
+            pgscanDirect = vmVal("pgscan_direct", prev?.pgscanDirect ?: 0L),
+            pgstealKswapd = vmVal("pgsteal_kswapd", prev?.pgstealKswapd ?: 0L),
+            pgstealDirect = vmVal("pgsteal_direct", prev?.pgstealDirect ?: 0L),
+            allocStall = vmVal("allocstall", prev?.allocStall ?: 0L),
+            workingsetRefaultAnon = vmVal("workingset_refault_anon", prev?.workingsetRefaultAnon ?: 0L),
+            workingsetRefaultFile = vmVal("workingset_refault_file", prev?.workingsetRefaultFile ?: 0L),
+            psiPresent = psiPresent,
+            psiSome10 = some10, psiSome60 = some60, psiSome300 = some300,
+            psiFull10 = full10, psiFull60 = full60, psiFull300 = full300,
+            backingAllocatedBytes = allocated,
+            backingApparentBytes = apparent,
+            backingDev = dev,
+            loopLine = loopLine,
+            zramSizeKb = zSize,
+            zramUsedKb = zUsed
+        )
+    }
+
     /** Recreate the swap file. sizeMb 0 removes it. Exit codes 21..24 name the failing step. */
     fun swapFileScript(path: String, sizeMb: Int, priority: Int = 1): String? {
         if (!validSwapPath(path)) return null
@@ -634,7 +988,15 @@ object MemoryTuning {
         val sb = StringBuilder()
         // v5.6.0: zswap first and in its own subshell, so a refused write (exit 51/52) cannot stop the swap setup below.
         setup.zswap?.let { z -> zswapScript(z)?.let { sb.append("(\n").append(it).append(")\n") } }
-        setup.zramMb?.let { sb.append(zramScript(it, setup.zramAlg, setup.mode.zramPrio) ?: return null).append("\n") }
+        setup.zramMb?.let { mb ->
+            val zwb = setup.zwb
+            val sc = if (zwb != null && zwb.enabled && mb > 0) {
+                zramWritebackScript(mb, setup.zramAlg, setup.mode.zramPrio, zwb)
+            } else {
+                zramScript(mb, setup.zramAlg, setup.mode.zramPrio)
+            }
+            sb.append(sc ?: return null).append("\n")
+        }
         val path = setup.swapPath
         val mb = setup.swapMb
         if (path != null && mb != null) {

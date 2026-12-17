@@ -6,6 +6,17 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.3] - 2026-12-17
+
+### Added
+- **ZRAM writeback (Memory › Swap).** A new ZRAM writeback card is offered only when the kernel exposes `/sys/block/zram0/backing_dev`. It keeps a backing file on `/data`, resets ZRAM and attaches the backing device before setting the disk size, and saves the setup so boot apply or a ZRAM rebuild can re-attach it. While enabled and the screen is on, writeback runs on the chosen interval once ZRAM use reaches the threshold, marks idle pages and caps each pass; setup failures use exit codes 61–64 and fall back to a plain ZRAM rebuild.
+- **Live writeback monitor.** Shows ZRAM fullness, backing-file size and usage, writeback limits and rates, swap and page-fault counters, PSI memory pressure, failed/invalid I/O and notify-free counts, the last writeback pass, and the last 50 passes. A lifetime written-bytes total survives counter resets and can be reset from the card. Live counters refresh every 2 seconds while the Swap page is visible.
+- **Writeback keeper.** The background service checks the saved writeback setup on its interval and keeps an enabled setup running while the screen is on, logging failures once until they change.
+
+### Changed
+- **Collapsible Memory cards.** Every Memory card now collapses to a title and one-line summary; RAM starts expanded, and the most recently applied card expands automatically after Apply or Reset.
+- Version 6.3 (versionCode 158).
+
 ## [6.2] - 2026-12-16
 
 ### Changed

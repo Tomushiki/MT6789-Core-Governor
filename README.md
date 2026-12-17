@@ -34,9 +34,9 @@ No external rule engine, profile daemon, or competing writer runs inside the app
   - Both caps stack (`min` cap wins) and never drop below your **Safety Floor %**.
 - **Performance Metrics**:
   - A Metrics tab with live and saved-session graphs for power, temperature, FPS, FPS per watt and an estimated work-per-watt, with a shared drag-to-inspect cursor. Game sessions are saved automatically.
-- **Memory Tuning** (Memory tab, split into Usage, Swap, Kernel and LMK pages):
+- **Memory Tuning** (Memory tab, split into Usage, Swap, Kernel and LMK pages; every card collapses to a one-line summary):
   - **Usage**: RAM, cache and swap overview, plus the apply-saved-setup-on-boot switch.
-  - **Swap**: ZRAM size and algorithm, a swap file, zswap (compressor, pool, live debugfs counters) and the ZRAM/swap-file priority order.
+  - **Swap**: ZRAM size and algorithm, ZRAM writeback to a backing file on disk with a live writeback monitor (rates, pressure, I/O, pass history and lifetime bytes), a swap file, zswap (compressor, pool, live debugfs counters) and the ZRAM/swap-file priority order.
   - **Kernel**: `vm.swappiness`, VFS cache pressure, `min_free_kbytes` and dirty ratios, kswapd / kcompactd core pinning with throttle relief, and ART compile-core limiting.
   - **LMK**: lmkd pressure-stall thresholds, free-swap floor and swap-use ceiling, thrashing and downgrade limits, kill timeout and heaviest-task switch, and the low/medium min-free levels, with Stock / Relaxed / Aggressive presets; the phone's own values are remembered and can be put back.
 - **Presets, JSON Backup & Diagnostics**:

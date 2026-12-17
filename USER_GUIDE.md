@@ -269,6 +269,26 @@ and only the oldest ones are written to the swap device when the pool is full. I
 - **Boot.** Applied settings are saved. With "Apply saved setup on boot" on they are written again about 15 seconds
   after startup, before the swap setup. "Forget saved setup" removes them; the kernel keeps whatever is set now.
 
+## 7r2b. ZRAM writeback (Memory › Swap, 6.3)
+
+ZRAM writeback keeps a copy of idle ZRAM pages in a backing file on disk, so compressed swap can grow beyond RAM.
+The **ZRAM writeback** card is shown only when the kernel exposes `/sys/block/zram0/backing_dev`; otherwise it says
+the kernel's zram module does not support it. Writeback uses flash, so enable it only when you need the extra swap.
+
+- **Setup.** Choose the backing file size (stored under `/data` and reused once created), the ZRAM fullness threshold,
+  the check interval (1, 5 or 10 minutes) and the maximum megabytes per pass. Apply rebuilds ZRAM in the safe order:
+  reset, attach the backing device, set the disk size, then swap on. The setup is saved and re-attached at boot and
+  after any ZRAM rebuild when writeback is enabled.
+- **Background passes.** While enabled and the screen is on, the keeper checks ZRAM use on the chosen interval. At or
+  above the threshold it marks idle pages and writes them back up to the pass limit; below it, it only re-marks pages
+  idle. Setup failures use exit codes 61–64 and fall back to a plain ZRAM rebuild so swap stays available.
+- **Live writeback monitor.** Expand **Live writeback monitor** to see backing-file usage, ZRAM fullness, the active
+  interval and threshold, live write/read-back rates, swap and page-fault counters, PSI memory pressure, huge pages,
+  failed/invalid I/O, notify-free count, the last pass and the last 50 passes. Live counters refresh every 2 seconds
+  only while the Swap page is visible. Lifetime written bytes survive zram counter resets and can be reset from the
+  card. **Write back now** runs one pass immediately; **Forget saved setup** removes the saved setup without detaching
+  the device in the kernel.
+
 ## 7r3. Low-memory killer (Memory › LMK, 5.6.1, extended 5.7.1)
 
 lmkd is the system process that decides which app to close when RAM runs short. The "Low-memory killer (lmkd)" card
@@ -299,7 +319,7 @@ shows the thresholds it has right now and lets you set them:
 
 - **Monitor**: Live, Metrics, Presets and HUD pages behind one switch on top (Metrics used to be its own tab).
 - **Apps**: Apps and Control pages behind one switch (Control used to be its own tab).
-- **Memory**: Usage, Swap, Kernel and LMK pages behind one switch on top. Usage holds the RAM overview and the boot switch, Swap holds ZRAM, the swap file, zswap and swap priority, Kernel holds the VM values, kswapd and ART compile cores, and LMK holds the low-memory killer card. The app remembers the last page you were on.
+- **Memory**: Usage, Swap, Kernel and LMK pages behind one switch on top. Usage holds the RAM overview and the boot switch, Swap holds ZRAM, ZRAM writeback and its live monitor, the swap file, zswap and swap priority, Kernel holds the VM values, kswapd and ART compile cores, and LMK holds the low-memory killer card. The app remembers the last page you were on. Every Memory card collapses to a title and one-line summary; RAM starts expanded and the most recently applied card expands automatically.
 - **Tuning**: opens on a list of groups (Speed ranges, Response & startup, Heat limits, Power limit, Screen-off saving, Overlay, Game boosts & extras, Game threads, Presets & hardware). Tap one to open it; use the back arrow to return. Groups with an On/Off badge show whether the feature is active.
 
 ## 7s2. Foreground priority (Energy tab, 6.1.0)
