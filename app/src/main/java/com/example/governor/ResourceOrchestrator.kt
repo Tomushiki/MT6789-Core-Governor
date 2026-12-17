@@ -56,6 +56,9 @@ object OrchestratorStatus {
 }
 
 class ResourceOrchestrator {
+    /** One /proc/<pid>/stat sample: utime+stime jiffies and the last CPU it ran on (-1 if unknown). */
+    data class ProcStatSample(val ticks: Long, val lastCpu: Int)
+
     private var current = Bottleneck.BALANCED
     private var candidate = Bottleneck.BALANCED
     private var candidateTicks = 0
@@ -140,13 +143,19 @@ class ResourceOrchestrator {
             return (total - n[3] - n[4]) to total
         }
 
-        /** pid to utime + stime, one /proc/<pid>/stat line each. */
-        fun processJiffies(stats: String): Map<Int, Long> = stats.lineSequence().mapNotNull { line ->
+        /** pid to utime+stime and last CPU, parsed from one /proc/<pid>/stat line each (no extra read). */
+        fun processCpuSamples(stats: String): Map<Int, ProcStatSample> = stats.lineSequence().mapNotNull { line ->
             val pid = line.substringBefore(' ').toIntOrNull() ?: return@mapNotNull null
             val f = line.substringAfterLast(')', "").trim().split(ORCH_WHITESPACE_REGEX)
             val u = f.getOrNull(11)?.toLongOrNull() ?: return@mapNotNull null
             val s = f.getOrNull(12)?.toLongOrNull() ?: return@mapNotNull null
-            pid to u + s
+            // Field 39 (processor / last CPU) is index 36 after the comm field.
+            val lastCpu = f.getOrNull(36)?.toIntOrNull() ?: -1
+            pid to ProcStatSample(u + s, lastCpu)
         }.toMap()
+
+        /** pid to utime + stime, one /proc/<pid>/stat line each. */
+        fun processJiffies(stats: String): Map<Int, Long> =
+            processCpuSamples(stats).mapValues { it.value.ticks }
     }
 }

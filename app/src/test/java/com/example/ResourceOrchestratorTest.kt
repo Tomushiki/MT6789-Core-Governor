@@ -30,6 +30,18 @@ class ResourceOrchestratorTest {
     }
 
     @Test
+    fun parsesLastCpuFromProcStat() {
+        // comm, then fields 4..: state, 10 fields, utime, stime, 23 fields, last CPU at index 36 after comm.
+        val fields = listOf("S") + List(10) { "1" } + listOf("3", "4") + List(23) { "0" } + listOf("5")
+        val line = "42 (game thread) " + fields.joinToString(" ")
+        val sample = ResourceOrchestrator.processCpuSamples(line).getValue(42)
+        assertEquals(7L, sample.ticks)
+        assertEquals(5, sample.lastCpu)
+        // A shorter line still gives the CPU time, with an unknown last CPU.
+        assertEquals(-1, ResourceOrchestrator.processCpuSamples("1 (a b) S 1 1 1 1 1 1 1 1 1 1 3 4 0").getValue(1).lastCpu)
+    }
+
+    @Test
     fun backgroundContentionWorksOutsideGames() {
         val o = ResourceOrchestrator()
         var v = Bottleneck.BALANCED

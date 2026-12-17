@@ -539,6 +539,7 @@ class ConfigStorage(private val context: Context) {
                 put("budgetAware", c.powerThrottle.budgetAware)
                 put("budgetMaxOverPct", c.powerThrottle.budgetMaxOverPct.toDouble())
                 put("powerAwareSplit", c.powerThrottle.powerAwareSplit)
+                put("smartPowerPriority", c.powerThrottle.smartPowerPriority)
             })
             put("powerModelLearningEnabled", c.powerModelLearningEnabled)
             put("efficiencyLearningEnabled", c.efficiencyLearningEnabled)
@@ -969,7 +970,8 @@ class ConfigStorage(private val context: Context) {
                 smoothPowerLimit = pObj.optBoolean("smoothPowerLimit", false),
                 budgetAware = pObj.optBoolean("budgetAware", true),
                 budgetMaxOverPct = pObj.optDouble("budgetMaxOverPct", 25.0).toFloat().coerceIn(0f, 50f),
-                powerAwareSplit = pObj.optBoolean("powerAwareSplit", true)
+                powerAwareSplit = pObj.optBoolean("powerAwareSplit", true),
+                smartPowerPriority = pObj.optBoolean("smartPowerPriority", false)
             ) else default.powerThrottle,
             powerModelLearningEnabled = obj.optBoolean("powerModelLearningEnabled", default.powerModelLearningEnabled),
             efficiencyLearningEnabled = obj.optBoolean("efficiencyLearningEnabled", default.efficiencyLearningEnabled),

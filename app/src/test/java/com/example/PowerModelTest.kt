@@ -300,4 +300,94 @@ class PowerModelTest {
             assertEquals(1_500_000L, c)
         }
     }
+
+    // ---- v7.0: clean-window attribution, brightness gating and recent error ---------------------------
+
+    private fun freshModel(): PowerModel {
+        val f = File(tempDir, "m_${System.nanoTime()}.json")
+        return PowerModel(f).also { it.updateHardwareSpec(sampleHw) }
+    }
+
+    private fun tick(
+        m: PowerModel,
+        t: Long,
+        watts: Float,
+        cpuFreq: Int,
+        cpuUtil: Float = 40f,
+        gpuFreq: Int = 600,
+        gpuUtil: Float = 30f,
+        charging: Boolean = false,
+        brightness: Float = 50f
+    ) {
+        m.trainStepInternal(
+            timestampMs = t, watts = watts, isCharging = charging, isInteractive = true,
+            isSleepSaving = false, isGame = false, fgPkg = "com.app",
+            learningEnabled = true, efficiencyEnabled = false,
+            clusterCount = 1, clusterPolicyIds = intArrayOf(0), clusterFreqMhz = intArrayOf(cpuFreq),
+            clusterUtilPct = floatArrayOf(cpuUtil), clusterCoreCounts = intArrayOf(6),
+            gpuAvailable = true, gpuFreqMhz = gpuFreq, gpuUtilPct = gpuUtil,
+            batteryState = if (charging) BatteryState.CHARGING else BatteryState.DISCHARGING,
+            brightnessPct = brightness
+        )
+    }
+
+    @Test
+    fun cleanWindowCreditsOnlyTheComponentWhoseClockChanged() {
+        val m = freshModel()
+        val key = PowerModel.scenarioKeyFor("com.app", false, true)
+        tick(m, 10_000L, 3.0f, cpuFreq = 1000)
+        val cpuBefore = m.predictPowerMw("cpu_0", 1500, 40f, key).first
+        val gpuBefore = m.predictPowerMw("gpu", 600, 30f, key).first
+        // Same load, same brightness, one clock changed: the watt residual is cpu_0's.
+        tick(m, 11_000L, 3.6f, cpuFreq = 1500)
+        assertEquals(1L, m.cleanWindowCount())
+        val cpuAfter = m.predictPowerMw("cpu_0", 1500, 40f, key).first
+        val gpuAfter = m.predictPowerMw("gpu", 600, 30f, key).first
+        assertTrue("the changed component learns more", cpuAfter > cpuBefore)
+        assertEquals("the untouched component is not blamed", gpuBefore, gpuAfter, 0.01f)
+    }
+
+    @Test
+    fun cleanWindowIsRejectedOnChargingBrightnessLoadMultiFreqAndGap() {
+        fun twoTicks(second: (PowerModel) -> Unit): PowerModel {
+            val m = freshModel()
+            tick(m, 10_000L, 3.0f, cpuFreq = 1000)
+            second(m)
+            return m
+        }
+        assertEquals(0L, twoTicks { tick(it, 11_000L, 3.6f, cpuFreq = 1500, charging = true) }.cleanWindowCount())
+        assertEquals(0L, twoTicks { tick(it, 11_000L, 3.6f, cpuFreq = 1500, brightness = 80f) }.cleanWindowCount())
+        assertEquals(0L, twoTicks { tick(it, 11_000L, 3.6f, cpuFreq = 1500, cpuUtil = 80f) }.cleanWindowCount())
+        assertEquals(0L, twoTicks { tick(it, 11_000L, 3.6f, cpuFreq = 1500, gpuFreq = 800) }.cleanWindowCount())
+        assertEquals(0L, twoTicks { tick(it, 14_000L, 3.6f, cpuFreq = 1500) }.cleanWindowCount())
+    }
+
+    @Test
+    fun recentErrorNeedsThreeMeasuredTicks() {
+        val m = freshModel()
+        assertEquals(100f, m.recentErrorPct(), 0.01f)
+        // A draw far from the model's estimate pins the clamped error at 200%, so the value cannot be the sentinel.
+        tick(m, 10_000L, 0.1f, cpuFreq = 1000)
+        tick(m, 11_000L, 0.1f, cpuFreq = 1000)
+        assertEquals(100f, m.recentErrorPct(), 0.01f)
+        tick(m, 12_000L, 0.1f, cpuFreq = 1000)
+        assertEquals(200f, m.recentErrorPct(), 0.1f)
+    }
+
+    @Test
+    fun learnedModelSurvivesSaveAndLoad() {
+        val file = File(tempDir, "persisted.json")
+        val m = PowerModel(file)
+        m.updateHardwareSpec(sampleHw)
+        tick(m, 10_000L, 3.0f, cpuFreq = 1000)
+        tick(m, 11_000L, 3.4f, cpuFreq = 1000)
+        tick(m, 12_000L, 3.7f, cpuFreq = 1000)
+        val key = PowerModel.scenarioKeyFor("com.app", false, true)
+        val before = m.predictPowerMw("cpu_0", 1000, 40f, key).first
+        m.flush()
+        val reloaded = PowerModel(file)
+        reloaded.updateHardwareSpec(sampleHw)
+        reloaded.load()
+        assertEquals(before, reloaded.predictPowerMw("cpu_0", 1000, 40f, key).first, 0.5f)
+    }
 }

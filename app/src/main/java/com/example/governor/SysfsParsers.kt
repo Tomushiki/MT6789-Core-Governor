@@ -711,10 +711,14 @@ object GovernorMath {
         return min(tempCapPct, powerCapPct).coerceIn(safetyFloorPct, 100f)
     }
 
+    fun splitFactors(gpuShare: Float): Pair<Float, Float> {
+        val gpuFactor = (2f * gpuShare.coerceIn(0f, 1f)).coerceIn(0.4f, 1.6f)
+        return (2f - gpuFactor) to gpuFactor
+    }
+
     fun splitPowerCap(basePowerCapPct: Float, gpuShare: Float, floorPct: Float): Pair<Float, Float> {
         val deficit = (100f - basePowerCapPct).coerceAtLeast(0f)
-        val gpuFactor = (2f * gpuShare.coerceIn(0f, 1f)).coerceIn(0.4f, 1.6f)
-        val cpuFactor = 2f - gpuFactor
+        val (cpuFactor, gpuFactor) = splitFactors(gpuShare)
         val cpuCap = (100f - deficit * cpuFactor).coerceIn(floorPct, 100f)
         val gpuCap = (100f - deficit * gpuFactor).coerceIn(floorPct, 100f)
         return cpuCap to gpuCap

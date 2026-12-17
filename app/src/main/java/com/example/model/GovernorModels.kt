@@ -260,7 +260,9 @@ data class PowerThrottleConfig(
     /** v5.3.2: how far above its budget a part may run while the bank has saved energy (0..50). */
     val budgetMaxOverPct: Float = 25f,
     /** v5.3.3: split the CPU/GPU power from the power model's real estimates (scaled to the measured watts) instead of the load x freq^2 proxy. Off = the previous proxy. */
-    val powerAwareSplit: Boolean = true
+    val powerAwareSplit: Boolean = true,
+    /** v7.0.0: Smart power priority. Cuts background-heavy clusters first, then spare headroom, and foreground-critical parts last, with measured watts still final. Off = the previous behaviour. */
+    val smartPowerPriority: Boolean = false
 )
 
 enum class BoostStrength(val label: String, val factor: Float, @StringRes val labelRes: Int) {

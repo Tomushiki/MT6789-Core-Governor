@@ -627,14 +627,20 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /** v5.3.2: budget-aware smooth limiter (energy bank). */
-    fun updateBudgetSmooth(budgetAware: Boolean? = null, maxOverPct: Float? = null, powerAwareSplit: Boolean? = null) {
+    fun updateBudgetSmooth(
+        budgetAware: Boolean? = null,
+        maxOverPct: Float? = null,
+        powerAwareSplit: Boolean? = null,
+        smartPowerPriority: Boolean? = null
+    ) {
         engine.updateConfig { cfg ->
             val pt = cfg.powerThrottle
             cfg.copy(
                 powerThrottle = pt.copy(
                     budgetAware = budgetAware ?: pt.budgetAware,
                     budgetMaxOverPct = (maxOverPct ?: pt.budgetMaxOverPct).coerceIn(0f, 50f),
-                    powerAwareSplit = powerAwareSplit ?: pt.powerAwareSplit
+                    powerAwareSplit = powerAwareSplit ?: pt.powerAwareSplit,
+                    smartPowerPriority = smartPowerPriority ?: pt.smartPowerPriority
                 )
             )
         }

@@ -294,7 +294,12 @@ fun TuningScreen(
         agreementEnabled: Boolean?,
         agreementBlend: Float?
     ) -> Unit,
-    onUpdateBudgetSmooth: (budgetAware: Boolean?, maxOverPct: Float?, powerAwareSplit: Boolean?) -> Unit,
+    onUpdateBudgetSmooth: (
+        budgetAware: Boolean?,
+        maxOverPct: Float?,
+        powerAwareSplit: Boolean?,
+        smartPowerPriority: Boolean?
+    ) -> Unit,
     onUpdatePowerThrottle: (
         enabled: Boolean?,
         limitWatts: Float?,

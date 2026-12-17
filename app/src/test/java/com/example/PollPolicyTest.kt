@@ -36,7 +36,9 @@ class PollPolicyTest {
         spike: Float = 0f,
         touch: Long = 0L,
         screen: Boolean = true,
-        fgChanged: Boolean = false
+        fgChanged: Boolean = false,
+        powerDraw: Float = 0f,
+        powerLimit: Float = 0f
     ) = PollPolicy.Inputs(
         nowMs = nowMs,
         enabled = enabled,
@@ -50,7 +52,9 @@ class PollPolicyTest {
         maxLoadSpikePct = spike,
         lastTouchMs = touch,
         screenInteractive = screen,
-        foregroundChanged = fgChanged
+        foregroundChanged = fgChanged,
+        powerDrawWatts = powerDraw,
+        powerLimitWatts = powerLimit
     )
 
     /** Runs calm ticks every [stepMs] from [startMs] until [endMs] and returns the last decision. */
@@ -142,6 +146,7 @@ class PollPolicyTest {
             "burst" to inputs(now, burst = true),
             "temp throttle" to inputs(now, temp = true),
             "power throttle" to inputs(now, power = true),
+            "near power limit" to inputs(now, powerDraw = 4.8f, powerLimit = 6f),
             "cpu load" to inputs(now, cpu = PollPolicy.CALM_CPU_LOAD_PCT + 1f),
             "gpu load" to inputs(now, gpu = PollPolicy.CALM_GPU_LOAD_PCT + 1f),
             "spike" to inputs(now, spike = PollPolicy.SPIKE_PCT),
@@ -220,6 +225,29 @@ class PollPolicyTest {
         val d = PollPolicy.decide(calm.state, inputs(1_000L))
         assertFalse(d.stretched)
         assertEquals(150L, d.intervalMs)
+    }
+
+    @Test
+    fun drawNearWattLimitKeepsBasePollInterval() {
+        // v6.4.2: at or above 80% of the 6 W limit (4.8 W), calm sleep is not allowed.
+        val nearFirst = PollPolicy.decide(PollPolicy.State(), inputs(0L, powerDraw = 4.8f, powerLimit = 6f))
+        assertFalse(nearFirst.stretched)
+        assertEquals(150L, nearFirst.intervalMs)
+        val near = PollPolicy.decide(
+            nearFirst.state,
+            inputs(PollPolicy.CALM_HOLD_MS + PollPolicy.STRETCH_RAMP_MS, powerDraw = 4.8f, powerLimit = 6f)
+        )
+        assertFalse(near.stretched)
+        assertEquals(150L, near.intervalMs)
+
+        // Just below the 80% share stays calm and still stretches after the hold.
+        val belowFirst = PollPolicy.decide(PollPolicy.State(), inputs(0L, powerDraw = 4.7f, powerLimit = 6f))
+        val below = PollPolicy.decide(
+            belowFirst.state,
+            inputs(PollPolicy.CALM_HOLD_MS + PollPolicy.STRETCH_RAMP_MS, powerDraw = 4.7f, powerLimit = 6f)
+        )
+        assertTrue(below.stretched)
+        assertTrue(below.intervalMs > 150L)
     }
 
     @Test

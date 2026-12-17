@@ -2,9 +2,35 @@
 
 All notable changes to **CoreGovernor** will be documented in this file.
 
-## [Unreleased]
+## [7.1] - 2026-12-17
 
-No changes yet.
+### Fixed
+- **Build error in 7.0.** `GovernorEngine` called `capacityTargetKhz` / `capacityTargetPos` through `SysfsParsers`, but both live in `GovernorMath` (same file, same package). The smart-priority projections now call `GovernorMath` directly.
+- Version 7.1 (versionCode 163).
+
+## [7.0] - 2026-12-17
+
+### Added
+- **Smart power priority (Power › Smooth limit budget).** A new opt-in switch that decides *where* the existing power cut goes instead of spreading it:
+  - **Background-heavy clusters are cut first**, then parts with spare headroom, and the foreground-critical game cluster / GPU last. Freed headroom is handed back to what the game needs, and release is the exact reverse order. Little cores keep a usable floor (55% of their allowed range).
+  - **Cleaner learned power map.** A window where exactly one component's clock changed while load, brightness and battery state stayed stable credits its watt residual to that component with a stronger step. Charging, screen/brightness changes, load jumps and multi-frequency windows are skipped. The saved model format is unchanged.
+  - **Background attribution per cluster** reuses the `/proc/<pid>/stat` lines the existing background scan already reads (each process's CPU-time delta is assigned to the CPU it last ran on). It is an estimate, not exact per-cluster accounting; with no fresh sample the smart path falls back to the normal caps.
+  - **Predictive early action**, bounded to 6% of the limit and only while the recent model error is small: the projected draw includes the higher utilisation that comes with a lower frequency plus the short draw trend. The measured draw always has the final say.
+  - **Rate-limited logs** show measured vs predicted watts, model error, draw trend and what was cut and why (about every 4 s while active, 15 s or on change for fallbacks).
+  - With the switch off, 6.4.2 behaviour is unchanged (fast watt response, sample gate, 350 ms step interval).
+- Version 7.0 (versionCode 162).
+
+## [6.4.2] - 2026-12-17
+
+### Fixed
+- **ZRAM writeback exit 64 ("Device or resource busy").** The kernel refused to claim the reused loop device. The writeback script now detaches stale loop devices on the backing file, attaches a fresh one, and if the kernel still reports busy tries up to 6 different free loop devices, detaching the failed ones. Diagnostics from 6.4.1 are kept for the case where every attempt fails.
+- Version 6.4.2 (versionCode 161).
+
+## [6.4.1] - 2026-12-17
+
+### Fixed
+- **ZRAM writeback exit 64 diagnostics.** The failed `backing_dev` write now reports the kernel's real error (via `cat`, since the shell `echo` hides write errors) and saves a full diagnostic (loop device, backing file, SELinux mode, kernel version, zram/loop kernel messages) to `/data/local/tmp/cg_zwb_diag.txt`.
+- Version 6.4.1 (versionCode 160).
 
 ## [6.4] - 2026-12-17
 

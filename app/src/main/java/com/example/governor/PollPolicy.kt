@@ -49,6 +49,9 @@ object PollPolicy {
     /** All calm conditions must hold this long before the sleep is stretched. */
     const val CALM_HOLD_MS = 2_000L
 
+    /** v6.4.2: while draw is at or above this share of the user's watt limit, never stretch the poll. */
+    const val CALM_POWER_RATIO = 0.80f
+
     /** No touch for this long before the device can count as calm. */
     const val TOUCH_QUIET_MS = 1_500L
 
@@ -79,7 +82,10 @@ object PollPolicy {
         /** v3.8.1: the overlay is showing, so live watts need the loop at its base rate (never stretched). */
         val overlayLive: Boolean = false,
         /** v6.0.0: the longest sleep allowed while calm (user setting, clamped by the settings screen). */
-        val maxStretchMs: Long = MAX_STRETCH_MS
+        val maxStretchMs: Long = MAX_STRETCH_MS,
+        /** v6.4.2: current fast draw and the configured watt limit; 0 limit = unknown/disabled (no gate). */
+        val powerDrawWatts: Float = 0f,
+        val powerLimitWatts: Float = 0f
     )
 
     /** Result for one tick: the sleep to use and the state to carry forward. */
@@ -95,6 +101,9 @@ object PollPolicy {
         if (i.overlayLive) return false
         if (i.cpuLoadPct > CALM_CPU_LOAD_PCT) return false
         if (i.gpuLoadPct > CALM_GPU_LOAD_PCT) return false
+        // v6.4.2: keep the base poll interval while the draw is near the watt limit, so a small rise
+        // above the limit is seen before an 800 ms calm sleep hides it. (Previously only CPU load woke it.)
+        if (i.powerLimitWatts > 0f && i.powerDrawWatts >= i.powerLimitWatts * CALM_POWER_RATIO) return false
         if (i.maxLoadSpikePct >= SPIKE_PCT) return false
         // lastTouchMs of 0 means "never touched" (or touch detection is off): no touch to wait for.
         if (i.lastTouchMs > 0L && i.nowMs - i.lastTouchMs < TOUCH_QUIET_MS) return false

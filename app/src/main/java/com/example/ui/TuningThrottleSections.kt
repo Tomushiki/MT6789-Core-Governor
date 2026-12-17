@@ -743,7 +743,12 @@ fun ThermalAgreementSection(
 fun BudgetSmoothSection(
     config: GovernorConfig,
     telemetryFlow: StateFlow<TelemetryState>,
-    onUpdate: (budgetAware: Boolean?, maxOverPct: Float?, powerAwareSplit: Boolean?) -> Unit
+    onUpdate: (
+        budgetAware: Boolean?,
+        maxOverPct: Float?,
+        powerAwareSplit: Boolean?,
+        smartPowerPriority: Boolean?
+    ) -> Unit
 ) {
     val p = config.powerThrottle
     val live by remember(telemetryFlow) {
@@ -761,7 +766,7 @@ fun BudgetSmoothSection(
             title = stringResource(R.string.budget_enable),
             explanation = stringResource(R.string.budget_enable_desc),
             checked = p.budgetAware,
-            onCheckedChange = { onUpdate(it, null, null) },
+            onCheckedChange = { onUpdate(it, null, null, null) },
             testTag = "budget_aware_switch"
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -771,7 +776,7 @@ fun BudgetSmoothSection(
             explanation = stringResource(R.string.budget_over_desc),
             value = p.budgetMaxOverPct,
             valueRange = 0f..50f,
-            onValueChange = { onUpdate(null, (it / 5f).roundToInt() * 5f, null) },
+            onValueChange = { onUpdate(null, (it / 5f).roundToInt() * 5f, null, null) },
             enabled = p.budgetAware && p.smoothPowerLimit,
             testTag = "budget_over_slider"
         )
@@ -780,7 +785,7 @@ fun BudgetSmoothSection(
             title = stringResource(R.string.power_split_enable),
             explanation = stringResource(R.string.power_split_enable_desc),
             checked = p.powerAwareSplit,
-            onCheckedChange = { onUpdate(null, null, it) },
+            onCheckedChange = { onUpdate(null, null, it, null) },
             testTag = "power_split_switch"
         )
         if (p.powerAwareSplit && live.splitActive) {
@@ -798,5 +803,13 @@ fun BudgetSmoothSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingSwitchRow(
+            title = stringResource(R.string.smart_priority_enable),
+            explanation = stringResource(R.string.smart_priority_enable_desc),
+            checked = p.smartPowerPriority,
+            onCheckedChange = { onUpdate(null, null, null, it) },
+            testTag = "smart_priority_switch"
+        )
     }
 }
