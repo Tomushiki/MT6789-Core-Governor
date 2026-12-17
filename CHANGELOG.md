@@ -6,6 +6,14 @@ All notable changes to **CoreGovernor** will be documented in this file.
 
 No changes yet.
 
+## [6.4] - 2026-12-17
+
+### Fixed
+- **ZRAM writeback setup failing with exit 63/64.** After `reset` the script now waits up to 1 second for `/sys/block/zram0/backing_dev`, and if writing the loop device is refused it retries with the `/dev/block/loopN` and `/dev/loopN` paths. When every attempt fails, the failure line now includes the kernel's error and the last `dmesg` lines, and ZRAM is still rebuilt without writeback so swap stays on.
+
+### Changed
+- Version 6.4 (versionCode 159).
+
 ## [6.3] - 2026-12-17
 
 ### Added
