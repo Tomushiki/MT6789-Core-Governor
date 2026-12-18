@@ -2,6 +2,28 @@
 
 All notable changes to **CoreGovernor** will be documented in this file.
 
+## [7.3] - 2026-12-18
+
+### Changed
+- **Smart power priority model-error gate loosened near the limit (switch on only; off stays identical to 7.2).**
+  - Enter smart mode when the recent error is ≤ 12% or the absolute watt error is ≤ 6% of the limit; once active, leave only when the error is > 15% and the absolute watt error is > 6% of the limit. The watt rule keeps its overflow-safe form (`error * measured <= limit * 6`).
+  - The predictive early cut keeps its own stricter band: it is only added while the error is ≤ 8%.
+  - The 30-second summary counts only ticks where smart priority can act (power cap active or draw ≥ 88% of the limit), so ticks where it is not needed no longer count as inactive.
+  - The projection cache key now includes a raw-load bucket (10% steps) in addition to the smoothed-load bucket, so a raw load spike is seen immediately instead of waiting for the 2-second cache age.
+- Version 7.3 (versionCode 165).
+
+## [7.2] - 2026-12-18
+
+### Changed
+- **Smart power priority refinements (switch on only; off stays identical to 7.1).**
+  - The background process scan is only requested for smart priority when a power cap is active or measured/fast draw is at least 80% of the watt limit. Orchestrator and foreground-priority scan rules are unchanged.
+  - Soft fallbacks hold the saved cuts for 3 consecutive fallback ticks (clamped to current capacity, caps never above baseline), then decay them to zero over about 1 second. Hard-invalid inputs (no parts, invalid/empty model, invalid scale) still fall back immediately.
+  - The model error gate enters smart mode at error ≤ 8%, and once active only leaves when error > 10%. The model is also trusted when the absolute watt error is ≤ 4% of the limit. A 30-second summary logs the active-tick percentage and most common fallback reason while the switch is on.
+  - A paused background scan (all clusters below the load threshold) now counts as reliable attribution with 0 background share for every CPU cluster; a stale active scan remains unavailable.
+  - Projection confidence is checked: points between the part's floor and 100% must meet the configured minimum confidence, otherwise the reason is "low model confidence for <id>". The unused `Part.floorPct` and redundant GPU load condition were removed.
+  - Frequency ladders and projections are cached per cluster (rebuild only on ladder/allowed-range, scenario key, smoothed-load 5% bucket change, or every 2 s). The projection is normalised once per step (including fallbacks), `capacityTargetKhz` uses an index overload instead of `subList` allocations, `capForCut` uses 12 bisection iterations, and `powerAt` scans without allocations.
+- Version 7.2 (versionCode 164).
+
 ## [7.1] - 2026-12-17
 
 ### Fixed

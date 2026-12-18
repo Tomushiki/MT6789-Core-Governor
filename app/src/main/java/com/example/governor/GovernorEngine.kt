@@ -117,6 +117,32 @@ private const val STATIC_READ_MIN_GAP_MS = 500L
  */
 private const val BG_SCAN_MIN_CPU_PCT = 30f
 
+/**
+ * v7.2.0: same result as `GovernorMath.capacityTargetKhz(ladder.subList(0, endIndex + 1), utilPct)`
+ * without allocating the subList on every projection point.
+ */
+private fun capacityTargetKhz(ladder: List<Long>, endIndex: Int, utilPct: Float): Long {
+    if (ladder.isEmpty() || endIndex < 0) return 0L
+    val end = endIndex.coerceAtMost(ladder.lastIndex)
+    val floor = ladder[0]
+    if (end == 0) return floor
+    val ceiling = ladder[end]
+    val needKhz = (ceiling * (utilPct.coerceIn(0f, 100f) / 100f)).toLong()
+    var best = floor
+    var bestDiff = Long.MAX_VALUE
+    var i = 0
+    while (i <= end) {
+        val f = ladder[i]
+        val d = abs(f - needKhz)
+        if (d < bestDiff || (d == bestDiff && f < best)) {
+            best = f
+            bestDiff = d
+        }
+        i++
+    }
+    return best
+}
+
 /** v6.0.0: after this many untrusted helper read replies, reads fall back to the shared shell for the session. */
 private const val MAX_HELPER_READ_FAILURES = 3
 
@@ -836,6 +862,20 @@ class GovernorEngine(context: Context) {
     private val smartPriority = SmartPowerPriority.Controller()
     private var lastSmartLogMs = 0L
     private var lastSmartLogKey = ""
+    // v7.2.0: per-cluster smart ladder and projection caches (rebuild only on key change or every 2 s).
+    private class SmartLadderEntry(
+        val freqSource: List<Long>,
+        val minKhz: Long,
+        val maxKhz: Long,
+        val ladder: List<Long>
+    )
+    private val smartLadderCache = HashMap<Int, SmartLadderEntry>()
+    private val smartProjectionCache = SmartPowerPriority.ProjectionCache()
+    // v7.2.0: 30 s rolling smart-priority activity / fallback log counters.
+    private var smartStatWindowStartMs = 0L
+    private var smartStatTicks = 0
+    private var smartStatActiveTicks = 0
+    private val smartStatFallbackCounts = HashMap<String, Int>()
     @Volatile private var cachedBrightnessPct = -1f
     private var lastBrightnessReadMs = 0L
 
@@ -1150,6 +1190,40 @@ class GovernorEngine(context: Context) {
     private fun splitAllowFor(idx: Int): Float =
         if (splitAllowActive && idx >= 0) powerSplitter.allowMw(idx, splitLimitW) else -1f
 
+    /** v7.2.0: resets the rolling 30 s smart-priority activity counters. */
+    private fun resetSmartStats() {
+        smartStatWindowStartMs = 0L
+        smartStatTicks = 0
+        smartStatActiveTicks = 0
+        smartStatFallbackCounts.clear()
+    }
+
+    /** v7.2.0: counts one switch-on tick and logs active% + most common fallback reason about every 30 s. */
+    private fun recordSmartTick(nowMs: Long, active: Boolean, fallbackReason: String?) {
+        if (smartStatWindowStartMs <= 0L) smartStatWindowStartMs = nowMs
+        smartStatTicks += 1
+        if (active) {
+            smartStatActiveTicks += 1
+        } else if (fallbackReason != null) {
+            smartStatFallbackCounts[fallbackReason] = (smartStatFallbackCounts[fallbackReason] ?: 0) + 1
+        }
+        val elapsed = nowMs - smartStatWindowStartMs
+        if (elapsed >= 30_000L && smartStatTicks > 0) {
+            val activePct = smartStatActiveTicks * 100 / smartStatTicks
+            val common = smartStatFallbackCounts.maxByOrNull { it.value }
+            val commonText = if (common == null) "none" else "${common.key} (${common.value})"
+            log(
+                LogLevel.INFO,
+                "SmartPower",
+                "Last ${elapsed / 1000L}s: smart active $activePct% of $smartStatTicks ticks, most common fallback: $commonText."
+            )
+            smartStatWindowStartMs = nowMs
+            smartStatTicks = 0
+            smartStatActiveTicks = 0
+            smartStatFallbackCounts.clear()
+        }
+    }
+
     /** v7.0.0: pure model projection for one CPU cluster: power at every frequency the cap can reach. */
     private fun buildSmartCpuProjection(
         compId: String,
@@ -1166,7 +1240,7 @@ class GovernorEngine(context: Context) {
         for (i in ladder.indices) {
             val capPct = if (i == 0) 0f else ((ladder[i] - minFreq).toFloat() * 100f / span).coerceIn(0f, 100f)
             // Same capacity choice the clock selector makes for this cap: ladder up to the cap, then load target.
-            val target = GovernorMath.capacityTargetKhz(ladder.subList(0, i + 1), selectedLoadPct)
+            val target = capacityTargetKhz(ladder, i, selectedLoadPct)
             val util = if (currentFreqKhz > 0L && target > 0L) {
                 (utilPct * currentFreqKhz.toFloat() / target.toFloat()).coerceIn(1f, 100f)
             } else {
@@ -1210,10 +1284,22 @@ class GovernorEngine(context: Context) {
         return out
     }
 
+    /** v7.2.0: cached per-cluster allowed frequency ladder (rebuilt on source/range change only). */
+    private fun smartLadderFor(p: CpuPolicySpec, minKhz: Long, maxKhz: Long): List<Long> {
+        val c = smartLadderCache[p.policyId]
+        if (c != null && c.freqSource === p.availableFreqsKhz && c.minKhz == minKhz && c.maxKhz == maxKhz) {
+            return c.ladder
+        }
+        val ladder = ladderInRange(cpuSortedLadder(p), minKhz, maxKhz)
+        smartLadderCache[p.policyId] = SmartLadderEntry(p.availableFreqsKhz, minKhz, maxKhz, ladder)
+        return ladder
+    }
+
     /**
      * v7.0.0: builds one smart-priority part per CPU cluster and the GPU from data the tick already has.
      * Background share per cluster comes from the existing BackgroundIsolator sample (no extra scan); the GPU
      * is treated as foreground-valued while a foreground app/game is active (backgroundShare = 0).
+     * v7.2.0: ladders/projections are cached; a paused scan means attribution is reliable with zero bg share.
      */
     private fun buildSmartPowerParts(
         hw: HardwareSpec,
@@ -1224,7 +1310,9 @@ class GovernorEngine(context: Context) {
         smoothedCoreLoad: Map<Int, Float>,
         smoothedClusterLoad: Map<Int, Float>,
         scenarioKey: String,
-        baseCaps: Map<String, Float>
+        baseCaps: Map<String, Float>,
+        nowMs: Long,
+        attributionPaused: Boolean
     ): List<SmartPowerPriority.Part> {
         val parts = ArrayList<SmartPowerPriority.Part>(hw.cpuPolicies.size + 1)
         val minOrigMax = hw.cpuPolicies.minOfOrNull { it.origMaxFreqKhz } ?: 0L
@@ -1245,17 +1333,32 @@ class GovernorEngine(context: Context) {
             val range = modeProfile.cpuRangesKhz[p.policyId]
             val allowedMin = (range?.minKhz ?: availMin).coerceIn(availMin, availMax)
             val allowedMax = (range?.maxKhz ?: availMax).coerceIn(allowedMin, availMax)
-            val ladder = ladderInRange(cpuSortedLadder(p), allowedMin, allowedMax)
+            val ladder = smartLadderFor(p, allowedMin, allowedMax)
             val curFreq = batch["${p.path}/scaling_cur_freq"]?.trim()?.toLongOrNull()
                 ?: prevTelemetry.clusters.firstOrNull { it.policyId == p.policyId }?.actualFreqKhz
                 ?: 0L
-            val projection = buildSmartCpuProjection(id, ladder, rawLoad, curFreq, smoothed, scenarioKey)
-            val bgShare = BackgroundIsolator.clusterBackgroundShare(
-                perCpuBackgroundPct = bgByCpu,
-                clusterCpus = p.relatedCpus,
-                coreLoadPct = smoothedCoreLoad,
-                fallbackLoadPct = rawLoad
-            )
+            val projection = smartProjectionCache.projectionFor(
+                id = id,
+                ladderKey = ladder,
+                allowedMinKhz = allowedMin,
+                allowedMaxKhz = allowedMax,
+                scenarioKey = scenarioKey,
+                smoothedLoadPct = smoothed,
+                rawLoadPct = rawLoad,
+                nowMs = nowMs
+            ) {
+                buildSmartCpuProjection(id, ladder, rawLoad, curFreq, smoothed, scenarioKey)
+            }
+            val bgShare = if (attributionPaused) {
+                0f
+            } else {
+                BackgroundIsolator.clusterBackgroundShare(
+                    perCpuBackgroundPct = bgByCpu,
+                    clusterCpus = p.relatedCpus,
+                    coreLoadPct = smoothedCoreLoad,
+                    fallbackLoadPct = rawLoad
+                )
+            }
             parts.add(
                 SmartPowerPriority.Part(
                     id = id,
@@ -1267,7 +1370,6 @@ class GovernorEngine(context: Context) {
                     foregroundShare = (1f - bgShare).coerceIn(0f, 1f),
                     currentFreqKhz = curFreq,
                     baselineCapPct = baseCaps[id] ?: 100f,
-                    floorPct = 0f,
                     projection = projection
                 )
             )
@@ -1284,15 +1386,26 @@ class GovernorEngine(context: Context) {
             val utilRaw = pg.loadPct.coerceIn(0f, 100f)
             val selectedLoad = pg.smoothedLoadPct.coerceIn(0f, 100f)
             val curGpuFreq = if (pg.currentFreqKhz > 0L) pg.currentFreqKhz else pg.targetFreqKhz
-            val projection = buildSmartGpuProjection(
-                opps = opps,
+            val projection = smartProjectionCache.projectionFor(
+                id = "gpu",
+                ladderKey = opps,
                 allowedMinKhz = gAllowedMin,
                 allowedMaxKhz = gAllowedMax,
-                utilPct = utilRaw,
-                currentFreqKhz = curGpuFreq,
-                selectedLoadPct = selectedLoad,
-                scenarioKey = scenarioKey
-            )
+                scenarioKey = scenarioKey,
+                smoothedLoadPct = selectedLoad,
+                rawLoadPct = utilRaw,
+                nowMs = nowMs
+            ) {
+                buildSmartGpuProjection(
+                    opps = opps,
+                    allowedMinKhz = gAllowedMin,
+                    allowedMaxKhz = gAllowedMax,
+                    utilPct = utilRaw,
+                    currentFreqKhz = curGpuFreq,
+                    selectedLoadPct = selectedLoad,
+                    scenarioKey = scenarioKey
+                )
+            }
             parts.add(
                 SmartPowerPriority.Part(
                     id = "gpu",
@@ -1304,7 +1417,6 @@ class GovernorEngine(context: Context) {
                     foregroundShare = 1f,
                     currentFreqKhz = curGpuFreq,
                     baselineCapPct = baseCaps["gpu"] ?: 100f,
-                    floorPct = 0f,
                     projection = projection
                 )
             )
@@ -3397,8 +3509,15 @@ class GovernorEngine(context: Context) {
         val orchBgScopeOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
         val orchBgOn = orchOn && orchBgScopeOn
         // v7.0.0: smart priority reuses the same background scan (no extra scan); it only asks for it while its switch is on.
-        val smartCpuScan = smartPowerWanted && clusterRawLoads.values.any { it >= BG_SCAN_MIN_CPU_PCT }
-        val needBgSample = orchBgOn || fgPriorityOn || smartPowerWanted
+        // v7.2.0: ... and only when power is capped or the draw is at least 80% of the limit.
+        val smartScanWanted = smartPowerWanted && SmartPowerPriority.smartScanNeeded(
+            powerThrottleActive = powerThrottleActive,
+            avgWatts = avgWatts,
+            fastWatts = tickFastWatts,
+            limitWatts = effPowerThrottle.limitWatts
+        )
+        val smartCpuScan = smartScanWanted && clusterRawLoads.values.any { it >= BG_SCAN_MIN_CPU_PCT }
+        val needBgSample = orchBgOn || fgPriorityOn || smartScanWanted
         if (needBgSample) {
             if (fgPriorityOn || smoothedTotalCpuLoad >= BG_SCAN_MIN_CPU_PCT || smartCpuScan) {
                 if (bgScanPaused) {
@@ -3443,19 +3562,22 @@ class GovernorEngine(context: Context) {
         run {
             val smartLimit = effPowerThrottle.limitWatts
             val smartShouldRun = smartPowerWanted && (powerThrottleActive || smartNearLimitNow)
+            if (!smartPowerWanted) resetSmartStats()
             if (!smartShouldRun) {
                 smartPriority.reset()
                 lastSmartLogKey = ""
+                // v7.3: ticks where smart priority cannot act are not counted as inactive in the 30 s summary.
             } else {
-                val attributionOk = backgroundIsolator.attributionFresh(nowMs) && backgroundIsolator.backgroundPct >= 0f
+                val attributionPaused = bgScanPaused
+                val attributionOk = SmartPowerPriority.attributionReliable(
+                    attributionFresh = backgroundIsolator.attributionFresh(nowMs),
+                    backgroundPct = backgroundIsolator.backgroundPct,
+                    scanPaused = attributionPaused
+                )
                 val modelErrorPct = powerModel.recentErrorPct()
-                if (!attributionOk || !splitModelBacked || smartBaseCaps == null) {
+                if (smartBaseCaps == null) {
                     smartPriority.reset()
-                    val reason = when {
-                        !attributionOk -> "background attribution unavailable"
-                        !splitModelBacked -> "power model not ready"
-                        else -> "no smart base"
-                    }
+                    val reason = "no smart base"
                     if (reason != lastSmartLogKey || nowMs - lastSmartLogMs >= 15_000L) {
                         lastSmartLogKey = reason
                         lastSmartLogMs = nowMs
@@ -3467,6 +3589,7 @@ class GovernorEngine(context: Context) {
                             }%)."
                         )
                     }
+                    recordSmartTick(nowMs, false, reason)
                 } else {
                     val smartParts = buildSmartPowerParts(
                         hw = hw,
@@ -3477,7 +3600,9 @@ class GovernorEngine(context: Context) {
                         smoothedCoreLoad = smoothedCoreLoad,
                         smoothedClusterLoad = smoothedClusterLoad,
                         scenarioKey = scenarioKey,
-                        baseCaps = smartBaseCaps
+                        baseCaps = smartBaseCaps,
+                        nowMs = nowMs,
+                        attributionPaused = attributionPaused
                     )
                     val smartOut = smartPriority.step(
                         SmartPowerPriority.Input(
@@ -3491,10 +3616,19 @@ class GovernorEngine(context: Context) {
                             modelTrusted = splitModelBacked,
                             attributionReliable = attributionOk,
                             safetyFloorPct = cfg.safetyFloorPct,
+                            minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
                             parts = smartParts
                         )
                     )
-                    if (smartOut.fallbackReason == null) {
+                    val fallbackReason = smartOut.fallbackReason
+                    val loggedReason = if (fallbackReason != null && !splitModelBacked && attributionOk) {
+                        "power model not ready"
+                    } else {
+                        fallbackReason
+                    }
+                    // v7.2.0: soft fallbacks may hold/decay the last cuts, so keep applying those caps while any cut remains.
+                    val applySmartCaps = fallbackReason == null || smartOut.cutMw.values.any { it > 0.01f }
+                    if (applySmartCaps) {
                         for (p in hw.cpuPolicies) {
                             val id = "cpu_${p.policyId}"
                             val chosen = smartOut.capsPct[id] ?: continue
@@ -3522,6 +3656,8 @@ class GovernorEngine(context: Context) {
                                 agreementBlend
                             )
                         }
+                    }
+                    if (fallbackReason == null) {
                         if (lastSmartLogKey != "active" || nowMs - lastSmartLogMs >= 4_000L) {
                             lastSmartLogKey = "active"
                             lastSmartLogMs = nowMs
@@ -3534,7 +3670,7 @@ class GovernorEngine(context: Context) {
                             )
                         }
                     } else {
-                        val reason = smartOut.fallbackReason ?: "fallback"
+                        val reason = loggedReason ?: "fallback"
                         if (reason != lastSmartLogKey || nowMs - lastSmartLogMs >= 15_000L) {
                             lastSmartLogKey = reason
                             lastSmartLogMs = nowMs
@@ -3546,6 +3682,7 @@ class GovernorEngine(context: Context) {
                             )
                         }
                     }
+                    recordSmartTick(nowMs, fallbackReason == null, if (fallbackReason == null) null else loggedReason)
                 }
             }
         }
@@ -5491,6 +5628,9 @@ class GovernorEngine(context: Context) {
         smartPriority.reset()
         lastSmartLogMs = 0L
         lastSmartLogKey = ""
+        smartLadderCache.clear()
+        smartProjectionCache.clear()
+        resetSmartStats()
         cachedBrightnessPct = -1f
         lastBrightnessReadMs = 0L
         ramPinned = false
