@@ -360,18 +360,26 @@ object OverlayExtrasLogic {
      * traffic. It also sticks to the endpoint it already locked on to (while it is still there and of the same protocol)
      * so the reading does not jump between servers every poll.
      */
-    fun pickGameEndpoint(candidates: List<GameRemoteEndpoint>, previousKey: String = ""): GameRemoteEndpoint? {
+    fun pickGameEndpoint(
+        candidates: List<GameRemoteEndpoint>,
+        previousKey: String = "",
+        gamePackage: String = ""
+    ): GameRemoteEndpoint? {
         val usable = candidates.filter { endpointTier(it) > 0 }
         if (usable.isEmpty()) return null
         val bestTier = usable.maxOf { endpointTier(it) }
         val top = usable.filter { endpointTier(it) == bestTier }
         val best = top.maxWithOrNull(
-            compareBy<GameRemoteEndpoint> { if (it.protocol == "UDP") 1 else 0 }
+            // v7.5.1: a port the publisher documents for this game's match traffic outranks everything else.
+            compareBy<GameRemoteEndpoint> { if (GamePortHints.isMatchPort(gamePackage, it.protocol, it.port)) 1 else 0 }
+                .thenBy { if (it.protocol == "UDP") 1 else 0 }
                 .thenBy { it.trafficScore }
                 .thenBy { if (it.kernelRttMs != null) 1 else 0 }
         ) ?: return null
         val prev = top.firstOrNull { "${it.protocol}:${it.ip}:${it.port}" == previousKey }
-        return if (prev != null && prev.protocol == best.protocol) prev else best
+        val prevHinted = prev != null && GamePortHints.isMatchPort(gamePackage, prev.protocol, prev.port)
+        val bestHinted = GamePortHints.isMatchPort(gamePackage, best.protocol, best.port)
+        return if (prev != null && prev.protocol == best.protocol && (prevHinted || !bestHinted)) prev else best
     }
 
     /** Median of the samples (robust against a single spike); returns [fallback] when empty. */
@@ -386,6 +394,14 @@ object OverlayExtrasLogic {
     fun parseIcmpPingMs(pingOutput: String): Float? {
         val m = Regex("""time[=<]([0-9]+(?:\.[0-9]+)?)\s*ms""", RegexOption.IGNORE_CASE).find(pingOutput)
         return m?.groupValues?.get(1)?.toFloatOrNull()
+    }
+
+    /** v7.5.1: median of every `time=` value in a multi-packet `ping` output, or null when none replied. */
+    fun parseIcmpPingMedianMs(pingOutput: String): Float? {
+        val all = Regex("""time[=<]([0-9]+(?:\.[0-9]+)?)\s*ms""", RegexOption.IGNORE_CASE)
+            .findAll(pingOutput).mapNotNull { it.groupValues[1].toFloatOrNull() }.toList()
+        if (all.isEmpty()) return null
+        return medianMs(all, all.first())
     }
 
     /** Parses `/proc/meminfo` text (stops scanning once required keys are collected). */
@@ -559,5 +575,25 @@ object FlagshipHudMath {
         val clamped = pct.coerceIn(0, 100)
         if (clamped == 0) return 0
         return ((clamped / 100f) * totalSegments).roundToInt().coerceIn(1, totalSegments)
+    }
+}
+
+/**
+ * v7.5.1: ports a game's publisher documents for its match traffic. Only publisher-documented ports are listed here:
+ * community port lists for mobile games (router/QoS forums) are unverified and differ per region, so they are not used.
+ * An empty entry means "not documented": the endpoint is then chosen from what the phone actually shows (see the
+ * `Ping candidates` log line, which records the real ports so a verified entry can be added).
+ *
+ * Sources: Activision Support, "Ports Used for Call of Duty Games" - Call of Duty: Mobile (Android / iOS):
+ * TCP 80, 443, 65010 (lobby), 65050 (chat); UDP 7500-8000.
+ */
+object GamePortHints {
+    private val UDP_MATCH_PORTS: Map<String, List<IntRange>> = mapOf(
+        "com.activision.callofduty.shooter" to listOf(7500..8000)
+    )
+
+    fun isMatchPort(gamePackage: String, protocol: String, port: Int): Boolean {
+        if (gamePackage.isEmpty() || protocol != "UDP") return false
+        return UDP_MATCH_PORTS[gamePackage]?.any { port in it } == true
     }
 }

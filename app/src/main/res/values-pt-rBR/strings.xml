@@ -57,7 +57,6 @@
     <string name="nav_metrics">Métricas</string>
     <string name="nav_energy">Energia</string>
     <string name="nav_tuning">Ajustes</string>
-    <string name="nav_opps">OPPs</string>
     <string name="nav_system">Sistema</string>
     <string name="nav_apps">Apps</string>
     <string name="nav_log">Registro</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">COMO SÃO CALCULADOS</string>
     <string name="metrics_how_calc_body">FPS por watt = FPS exibido dividido pelo consumo da bateria. Trabalho por watt = (clock CPU × núcleos × carga + clock GPU × carga), em GHz ativos, dividido pela potência. É uma estimativa, não um benchmark; compare apenas neste aparelho. Maior é mais eficiente. Usa média de 5 s e fica vazio abaixo de 0,3 W ou sem FPS.</string>
     <string name="metrics_delete_all_title">Excluir todas as sessões salvas?</string>
-    <string name="metrics_delete_all_body">Isso removerá permanentemente todas as sessões salvas e não pode ser desfeito.</string>
     <string name="metrics_chg_val">Carg %1$s W</string>
     <string name="metrics_plug_val">Tom 0.0 W</string>
     <string name="metrics_chg_val_unit">Carg %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">Fino: controles ampliados ±10 pts ao redor do valor atual.</string>
     <string name="tuning_overlay_fine_off">Ative Fino para ampliar controles ou use − / + passo a passo.</string>
     <string name="tuning_overlay_fine_chip">Fino</string>
-    <string name="tuning_overlay_compact_size">Tamanho compacto (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">Escala a pílula compacta (%1$d%%–%2$d%% nesta tela).</string>
-    <string name="tuning_overlay_expanded_size">Tamanho expandido (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">Escala o cartão expandido (%1$d%%–%2$d%% nesta tela).</string>
-    <string name="tuning_overlay_pos_x">Posição horizontal (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">Posiciona horizontalmente na largura disponível da tela.</string>
-    <string name="tuning_overlay_pos_y">Posição vertical (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">Posiciona verticalmente na altura disponível da tela.</string>
     <string name="tuning_overlay_reset_pos">Redefinir posição</string>
     <string name="tuning_presets_header">PERFIS E BACKUP JSON</string>
@@ -876,10 +868,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN PARADO</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • bloqueado por calor</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • bloqueado pela bateria</string>
-    <string name="batt_charge_bands_session">Carregado nesta sessão: %1$s</string>
-    <string name="batt_charge_bands_lifetime">Carregado no total: %1$s</string>
-    <string name="batt_charge_voltage">Tensão máxima de carga: %1$s V (sessão) • %2$s V (total)</string>
-    <string name="batt_charge_trust">Confiança dos dados de carga: %1$d%% (carga rápida pesa menos na capacidade)</string>
     <string name="cg_header">PROTEÇÃO DE SUSPENSÃO NA CARGA</string>
     <string name="cg_enable">Proteção de suspensão na carga</string>
     <string name="cg_enable_desc">Com a tela apagada e o celular carregando, interrompe apps em segundo plano que acordam a CPU e esquentam o celular. Requer root.</string>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Choisissez un groupe pour modifier ses paramètres. Les groupes marqués On sont actuellement actifs.</string>
+    <string name="tuning_hub_back">Retour au réglage</string>
+    <string name="tuning_hub_on">Activé</string>
+    <string name="tuning_hub_off">Désactivé</string>
+    <string name="tuning_hub_ranges">Plages de vitesse</string>
+    <string name="tuning_hub_ranges_d">Vitesse CPU et GPU la plus basse et la plus élevée, pour les applications normales et pour les jeux.</string>
+    <string name="tuning_hub_control">Réponse et démarrage</string>
+    <string name="tuning_hub_control_d">À quelle vitesse il réagit, broche RAM, démarrage au démarrage et protection continue.</string>
+    <string name="tuning_hub_thermal">Limites de chaleur</string>
+    <string name="tuning_hub_thermal_d">Ralentissez doucement avant que le téléphone ne devienne trop chaud, grâce aux coupures de sécurité du CPU et du GPU.</string>
+    <string name="tuning_hub_power">Limite de puissance</string>
+    <string name="tuning_hub_power_d">Tenez le téléphone à un budget en watts, avec de courtes rafales autorisées.</string>
+    <string name="tuning_hub_screen_off">Sauvegarde sans écran</string>
+    <string name="tuning_hub_screen_off_d">Passez à la vitesse la plus basse lorsque l’écran est éteint.</string>
+    <string name="tuning_hub_overlay">Overlay</string>
+    <string name="tuning_hub_overlay_d">La pilule de statistiques à l\'écran : style, taille, position et ce qu\'elle affiche.</string>
+    <string name="tuning_hub_nifty">Boosts et extras de jeu</string>
+    <string name="tuning_hub_nifty_d">Afterburn, chasseur de bégaiement et épinglage de capteur.</string>
+    <string name="tuning_hub_threads">Threads de jeu</string>
+    <string name="tuning_hub_threads_d">Choisissez sur quels cœurs chaque thread de jeu s\'exécute.</string>
+    <string name="tuning_hub_presets">Préréglages et matériel</string>
+    <string name="tuning_hub_presets_d">Enregistrez, chargez et sauvegardez vos paramètres et consultez le matériel détecté.</string>
+</resources>

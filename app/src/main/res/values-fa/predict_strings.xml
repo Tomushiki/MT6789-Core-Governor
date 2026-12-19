@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">پیش بینی اولیه گرما</string>
+    <string name="predict_desc">هنگامی که دما به سرعت به سمت حد بالا می رود، CPU و GPU را کمی کاهش می دهد (تا 12٪).</string>
+    <string name="predict_lead">به جلو نگاه کن</string>
+    <string name="predict_lead_desc">چقدر زود باید قبل از رسیدن به حد مجاز واکنش نشان داد.</string>
+    <string name="history_header">تاریخچه امتیاز</string>
+    <string name="history_empty">اولین نقطه پس از 30 دقیقه استفاده از باتری ظاهر می شود.</string>
+    <string name="history_latest">آخرین: %1$d (%2$s)</string>
+    <string name="history_note">یک امتیاز در هر 30 دقیقه استفاده. خطوط مشخص شده محل تغییر تنظیمات محدودیت حرارتی را نشان می دهد. Standby در اینجا گنجانده نشده است.</string>
+</resources>

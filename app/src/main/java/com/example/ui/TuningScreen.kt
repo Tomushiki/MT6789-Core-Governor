@@ -906,6 +906,7 @@ fun TuningScreen(
                     )
                 }
                 item { BatteryOptimizationCard() }
+                item { AutosaveCard() }
             }
 
             // 2a-bis. Memory (RAM)

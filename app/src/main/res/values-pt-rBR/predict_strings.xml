@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">Previsão antecipada de calor</string>
+    <string name="predict_desc">Facilita um pouco a CPU e GPU (até 12%) quando a temperatura está subindo rapidamente em direção ao limite.</string>
+    <string name="predict_lead">Olhe para frente</string>
+    <string name="predict_lead_desc">Quão cedo reagir antes que o limite seja atingido.</string>
+    <string name="history_header">HISTÓRICO DE PONTUAÇÃO</string>
+    <string name="history_empty">O primeiro ponto aparece após 30 minutos de uso com bateria.</string>
+    <string name="history_latest">Mais recente: %1$d (%2$s)</string>
+    <string name="history_note">Um ponto a cada 30 minutos de uso. As linhas marcadas mostram onde as configurações do acelerador foram alteradas. O modo de espera não está incluído aqui.</string>
+</resources>

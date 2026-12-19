@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Elija un grupo para cambiar su configuración. Los grupos marcados como Activados están activos en este momento.</string>
+    <string name="tuning_hub_back">Volver a Sintonización</string>
+    <string name="tuning_hub_on">Activado</string>
+    <string name="tuning_hub_off">Apagado</string>
+    <string name="tuning_hub_ranges">Rangos de velocidad</string>
+    <string name="tuning_hub_ranges_d">Velocidad de CPU y GPU más baja y más alta, para aplicaciones normales y juegos.</string>
+    <string name="tuning_hub_control">Respuesta y puesta en marcha</string>
+    <string name="tuning_hub_control_d">Qué tan rápido reacciona, fijación de RAM, inicio al arrancar y protección de mantenimiento.</string>
+    <string name="tuning_hub_thermal">Límites de calor</string>
+    <string name="tuning_hub_thermal_d">Disminuya la velocidad suavemente antes de que el teléfono se caliente demasiado, con cortes de seguridad de CPU y GPU.</string>
+    <string name="tuning_hub_power">Límite de potencia</string>
+    <string name="tuning_hub_power_d">Mantenga el teléfono con un presupuesto de vatios, permitiéndose ráfagas cortas.</string>
+    <string name="tuning_hub_screen_off">Guardar pantalla apagada</string>
+    <string name="tuning_hub_screen_off_d">Baja a la velocidad más baja mientras la pantalla está apagada.</string>
+    <string name="tuning_hub_overlay">Overlay</string>
+    <string name="tuning_hub_overlay_d">La píldora de estadísticas en pantalla: estilo, tamaño, posición y qué muestra.</string>
+    <string name="tuning_hub_nifty">Mejoras y extras del juego</string>
+    <string name="tuning_hub_nifty_d">Afterburn, cazador de tartamudez y fijación de sensores.</string>
+    <string name="tuning_hub_threads">Hilos del juego</string>
+    <string name="tuning_hub_threads_d">Elige en qué núcleos se ejecuta cada hilo del juego.</string>
+    <string name="tuning_hub_presets">Preajustes y hardware</string>
+    <string name="tuning_hub_presets_d">Guarde, cargue y haga una copia de seguridad de su configuración, y vea el hardware detectado.</string>
+</resources>

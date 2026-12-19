@@ -57,7 +57,6 @@
     <string name="nav_metrics">Metrik</string>
     <string name="nav_energy">Energi</string>
     <string name="nav_tuning">Setelan</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">Sistem</string>
     <string name="nav_apps">Aplikasi</string>
     <string name="nav_log">Log</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">CARA PERHITUNGAN</string>
     <string name="metrics_how_calc_body">FPS per watt = FPS aplikasi dibagi konsumsi daya baterai. Kerja per watt = (frekuensi klaster CPU × inti × beban + frekuensi GPU × beban), dalam GHz sibuk, dibagi daya. Kerja adalah perkiraan, bukan tolok ukur, jadi bandingkan hanya pada ponsel ini. Nilai lebih tinggi berarti lebih efisien. Rasio memakai rata-rata 5 detik dan kosong saat daya di bawah 0,3 W atau tidak ada FPS.</string>
     <string name="metrics_delete_all_title">Hapus semua sesi tersimpan?</string>
-    <string name="metrics_delete_all_body">Semua sesi tersimpan akan dihapus permanen dan tidak bisa dikembalikan.</string>
     <string name="metrics_chg_val">Isi %1$s W</string>
     <string name="metrics_plug_val">Colok 0.0 W</string>
     <string name="metrics_chg_val_unit">Isi %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">Halus: slider diperbesar ke ±10 poin di sekitar nilai saat ini.</string>
     <string name="tuning_overlay_fine_off">Aktifkan Halus untuk memperbesar slider, atau gunakan − / + untuk menggeser.</string>
     <string name="tuning_overlay_fine_chip">Halus</string>
-    <string name="tuning_overlay_compact_size">Ukuran ringkas (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">Mengubah skala pil overlay ringkas (%1$d%%–%2$d%% di layar ini).</string>
-    <string name="tuning_overlay_expanded_size">Ukuran diperluas (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">Mengubah skala kartu overlay diperluas (%1$d%%–%2$d%% di layar ini).</string>
-    <string name="tuning_overlay_pos_x">Posisi horizontal (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">Mengatur posisi overlay secara horizontal sepanjang lebar layar.</string>
-    <string name="tuning_overlay_pos_y">Posisi vertikal (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">Mengatur posisi overlay secara vertikal sepanjang tinggi layar.</string>
     <string name="tuning_overlay_reset_pos">Atur ulang posisi</string>
     <string name="tuning_presets_header">PRESET &amp; CADANGAN JSON</string>
@@ -868,10 +860,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN BERHENTI</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • diblokir panas</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • diblokir baterai</string>
-    <string name="batt_charge_bands_session">Pengisian sesi ini: %1$s</string>
-    <string name="batt_charge_bands_lifetime">Pengisian total: %1$s</string>
-    <string name="batt_charge_voltage">Tegangan pengisian tertinggi: %1$s V (sesi) • %2$s V (total)</string>
-    <string name="batt_charge_trust">Kepercayaan data pengisian: %1$d%% (pengisian cepat dihitung lebih kecil untuk kapasitas)</string>
     <string name="cg_header">PENJAGA TIDUR SAAT CHARGING</string>
     <string name="cg_enable">Penjaga tidur saat charging</string>
     <string name="cg_enable_desc">Saat layar mati dan ponsel sedang di-charge, menghentikan aplikasi latar belakang yang membangunkan CPU dan memanaskan ponsel. Perlu root.</string>

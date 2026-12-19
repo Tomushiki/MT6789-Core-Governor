@@ -496,7 +496,6 @@ object UpdateChecker {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun autoCheckEnabled(ctx: Context) = prefs(ctx).getBoolean(KEY_AUTO, true)
-    fun setAutoCheck(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean(KEY_AUTO, on).apply()
     fun includePrereleases(ctx: Context) = prefs(ctx).getBoolean(KEY_INCLUDE_PRERELEASES, false)
     fun setIncludePrereleases(ctx: Context, on: Boolean) =
         prefs(ctx).edit().putBoolean(KEY_INCLUDE_PRERELEASES, on).apply()

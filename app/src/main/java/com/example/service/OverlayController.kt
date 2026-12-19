@@ -78,8 +78,6 @@ enum class OverlayStyle {
     DETAILED
 }
 
-/** v3.8.1: the overlay redraws at most this often (it used to be once per second). */
-private const val OVERLAY_REFRESH_MS = 150L
 private const val SPARKLINE_SAMPLE_INTERVAL_MS = 500L
 
 /** v4.6.5: cyan used for the launch boost indicator (bolt and rim) on every overlay style. */

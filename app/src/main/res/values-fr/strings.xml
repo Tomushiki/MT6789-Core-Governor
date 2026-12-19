@@ -57,7 +57,6 @@
     <string name="nav_metrics">Métriques</string>
     <string name="nav_energy">Énergie</string>
     <string name="nav_tuning">Réglages</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">Système</string>
     <string name="nav_apps">Apps</string>
     <string name="nav_log">Journal</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">COMMENT C\'EST CALCULÉ</string>
     <string name="metrics_how_calc_body">FPS par watt = FPS affichés par l\'application divisés par la consommation batterie. Travail par watt = (fréquence cluster CPU × cœurs × charge + fréquence GPU × charge), en busy GHz, divisé par la puissance. Le travail est une estimation, pas un benchmark : comparez-le uniquement sur ce téléphone. Plus élevé = plus efficace. Les ratios utilisent une moyenne sur 5 s et sont vides sous 0,3 W ou sans FPS.</string>
     <string name="metrics_delete_all_title">Supprimer toutes les sessions enregistrées ?</string>
-    <string name="metrics_delete_all_body">Cela supprimera définitivement toutes les sessions enregistrées de façon irréversible.</string>
     <string name="metrics_chg_val">Chg %1$s W</string>
     <string name="metrics_plug_val">Sect 0.0 W</string>
     <string name="metrics_chg_val_unit">Chg %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">Fin : curseurs zoomés à ±10 pts autour de la valeur actuelle.</string>
     <string name="tuning_overlay_fine_off">Activez Fin pour zoomer les curseurs, ou utilisez − / + par pas.</string>
     <string name="tuning_overlay_fine_chip">Fin</string>
-    <string name="tuning_overlay_compact_size">Taille compacte (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">Met à l\'échelle la pilule compacte (%1$d%%–%2$d%% sur cet écran).</string>
-    <string name="tuning_overlay_expanded_size">Taille étendue (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">Met à l\'échelle la carte étendue (%1$d%%–%2$d%% sur cet écran).</string>
-    <string name="tuning_overlay_pos_x">Position horizontale (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">Positionne l\'overlay horizontalement sur la largeur disponible.</string>
-    <string name="tuning_overlay_pos_y">Position verticale (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">Positionne l\'overlay verticalement sur la hauteur disponible.</string>
     <string name="tuning_overlay_reset_pos">Réinitialiser la position</string>
     <string name="tuning_presets_header">PRÉRÉGLAGES &amp; SAUVEGARDE JSON</string>
@@ -876,10 +868,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN ARRÊTÉ</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • bloqué par la chaleur</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • bloqué par la batterie</string>
-    <string name="batt_charge_bands_session">Chargé cette session : %1$s</string>
-    <string name="batt_charge_bands_lifetime">Chargé au total : %1$s</string>
-    <string name="batt_charge_voltage">Tension de charge max. : %1$s V (session) • %2$s V (total)</string>
-    <string name="batt_charge_trust">Fiabilité des données de charge : %1$d%% (la charge rapide compte moins dans la capacité)</string>
     <string name="cg_header">GARDE DE VEILLE EN CHARGE</string>
     <string name="cg_enable">Garde de veille en charge</string>
     <string name="cg_enable_desc">Écran éteint et téléphone en charge, arrête les applications en arrière-plan qui réveillent le CPU et chauffent le téléphone. Nécessite le root.</string>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v7.4: GT Boost in-game HUD (second flagship style) -->
+    <string name="hud_theme_gt_boost">GT Boost</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">Performance</string>
+    <string name="gt_hud_tab_tools">Tools</string>
+    <string name="gt_hud_frame_rate">Frame rate</string>
+    <string name="gt_hud_battery">Battery</string>
+    <string name="gt_hud_network">Network</string>
+    <string name="gt_hud_temperature">Temperature</string>
+    <string name="gt_hud_level_saver">Power-saving</string>
+    <string name="gt_hud_level_balanced">Balanced</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">Touch response</string>
+    <string name="gt_hud_touch_desc">Ultra uses the Afterburn boost. May increase the device\'s power consumption and temperature.</string>
+    <string name="gt_hud_touch_smart">Smart</string>
+    <string name="gt_hud_touch_ultra">Ultra touch response</string>
+    <string name="gt_hud_refresh_title">Screen refresh rate</string>
+    <string name="gt_hud_refresh_auto">Auto</string>
+    <string name="gt_hud_keep_colour">Keep the colour settings? Tap to confirm</string>
+</resources>

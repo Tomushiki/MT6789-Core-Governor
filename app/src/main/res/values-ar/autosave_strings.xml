@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">حفظ تلقائي</string>
+    <string name="autosave_switch">حفظ الإعدادات والمعايرات تلقائيًا</string>
+    <string name="autosave_switch_desc">يحفظ نسخة من كل إعداد وكل شيء تعلمه التطبيق (نموذج الطاقة، ومعايرة البطارية وسجلها، وملفات تعريف التطبيق، والإعدادات المسبقة، والمظهر) حتى لا يتم فقدان أي منها.</string>
+    <string name="autosave_interval">الحفظ كل</string>
+    <string name="autosave_interval_desc">كم مرة يتم عمل النسخة. الافتراضي هو 12 ساعة. يتم تخطي عملية الحفظ عندما لا يتغير أي شيء، ويتم الاحتفاظ بآخر 10 نسخ.</string>
+    <string name="autosave_hours">%1$d ح</string>
+    <string name="autosave_days">%1$d أيام</string>
+    <string name="autosave_never">لا يوجد حفظ بعد. يتم تشغيل الأول بعد وقت قصير من بدء التطبيق.</string>
+    <string name="autosave_last_ok">الحفظ الأخير: %1$s</string>
+    <string name="autosave_last_failed">الحفظ الأخير %1$s لم ينجح: %2$s</string>
+    <string name="autosave_where_app">مخزنة داخل التطبيق.</string>
+    <string name="autosave_where_both">يتم تخزينه داخل التطبيق وفي %1$s، والذي يبقى بعد إلغاء التثبيت.</string>
+    <string name="autosave_where_app_only">مخزنة داخل التطبيق. لم يكن root متاحًا لنسخه إلى %1$s.</string>
+    <string name="autosave_now">إنشاء نسخة احتياطية الآن</string>
+    <string name="autosave_restore">استعادة</string>
+    <string name="autosave_done">تم حفظ النسخة الاحتياطية</string>
+    <string name="autosave_failed">فشل النسخ الاحتياطي: %1$s</string>
+    <string name="autosave_pick_title">اختر نسخة احتياطية</string>
+    <string name="autosave_none">لم يتم العثور على نسخ احتياطية حتى الآن.</string>
+    <string name="autosave_cancel">إلغاء</string>
+    <string name="autosave_confirm_title">هل تريد استعادة هذه النسخة الاحتياطية؟</string>
+    <string name="autosave_confirm_body">سيتم استبدال الإعدادات والمعايرة بالنسخة الاحتياطية من %1$s. يتم حفظ حالتك الحالية أولاً. يتم إغلاق التطبيق لتطبيقه؛ فتحه مرة أخرى بعد ذلك.</string>
+    <string name="autosave_restore_go">استعادة</string>
+    <string name="autosave_restart">استعادة. التطبيق يغلق، افتحه مرة أخرى.</string>
+    <string name="autosave_restore_failed">لا يمكن قراءة تلك النسخة الاحتياطية.</string>
+</resources>

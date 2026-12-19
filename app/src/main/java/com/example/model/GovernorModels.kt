@@ -650,7 +650,9 @@ enum class GameNotificationMode(@StringRes val labelRes: Int) {
 /** v5.1.0: selectable in-game HUD theme (Flagship is default ON; Classic keeps the original drawer). */
 enum class GameHudStyle(@StringRes val labelRes: Int) {
     FLAGSHIP(R.string.hud_theme_flagship),
-    CLASSIC(R.string.hud_theme_classic)
+    CLASSIC(R.string.hud_theme_classic),
+    /** v7.4: second flagship HUD, styled after the Realme GT Boost game space. */
+    GT_BOOST(R.string.hud_theme_gt_boost)
 }
 
 /** v4.7.0 Game HUD: an always-on-top crosshair and a screen colour filter (tint, warmth, dim). */

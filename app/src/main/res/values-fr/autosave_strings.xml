@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">SAUVEGARDE AUTOMATIQUE</string>
+    <string name="autosave_switch">Sauvegarde auto des réglages et calibrations</string>
+    <string name="autosave_switch_desc">Enregistre une copie de chaque paramètre et de tout ce que l\'application a appris (modèle d\'alimentation, calibrage et historique de la batterie, profils d\'application, préréglages, apparence) afin que rien ne puisse être perdu.</string>
+    <string name="autosave_interval">Enregistrer toutes les</string>
+    <string name="autosave_interval_desc">À quelle fréquence la copie est effectuée. La valeur par défaut est de 12 heures. Une sauvegarde est ignorée lorsque rien ne change et les 10 dernières copies sont conservées.</string>
+    <string name="autosave_hours">%1$d heures</string>
+    <string name="autosave_days">%1$d jours</string>
+    <string name="autosave_never">Pas encore de sauvegarde. Le premier s\'exécute peu de temps après le démarrage de l\'application.</string>
+    <string name="autosave_last_ok">Dernière sauvegarde : %1$s</string>
+    <string name="autosave_last_failed">La dernière sauvegarde %1$s n\'a pas fonctionné : %2$s</string>
+    <string name="autosave_where_app">Stocké dans l\'application.</string>
+    <string name="autosave_where_both">Stocké dans l\'application et dans %1$s, qui survit à la désinstallation.</string>
+    <string name="autosave_where_app_only">Stocké dans l\'application. Root n\'était pas disponible pour le copier dans %1$s.</string>
+    <string name="autosave_now">Sauvegarder maintenant</string>
+    <string name="autosave_restore">Restaurer</string>
+    <string name="autosave_done">Sauvegarde enregistrée</string>
+    <string name="autosave_failed">Échec de la sauvegarde : %1$s</string>
+    <string name="autosave_pick_title">Choisir une sauvegarde</string>
+    <string name="autosave_none">Aucune sauvegarde trouvée pour l\'instant.</string>
+    <string name="autosave_cancel">Annuler</string>
+    <string name="autosave_confirm_title">Restaurer cette sauvegarde ?</string>
+    <string name="autosave_confirm_body">Les paramètres et étalonnages seront remplacés par la sauvegarde de %1$s. Votre état actuel est enregistré en premier. L\'application se ferme pour l\'appliquer ; rouvrez-le ensuite.</string>
+    <string name="autosave_restore_go">Restaurer</string>
+    <string name="autosave_restart">Restauration. L\'application se ferme, ouvrez-la à nouveau.</string>
+    <string name="autosave_restore_failed">Cette sauvegarde n\'a pas pu être lue.</string>
+</resources>

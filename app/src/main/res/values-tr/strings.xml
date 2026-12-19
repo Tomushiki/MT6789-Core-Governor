@@ -57,7 +57,6 @@
     <string name="nav_metrics">Metrikler</string>
     <string name="nav_energy">Enerji</string>
     <string name="nav_tuning">Ayarlar</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">Sistem</string>
     <string name="nav_apps">Uyg.</string>
     <string name="nav_log">Kayıt</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">NASIL HESAPLANIR</string>
     <string name="metrics_how_calc_body">Watt başına FPS = uygulamanın gösterdiği FPS bölü pil güç tüketimi. Watt başına iş = (CPU küme frekansı × çekirdek × yük + GPU frekansı × yük), busy GHz cinsinden, bölü güç. İş bir tahmindir, kıyaslama testi değildir; yalnızca bu telefonla karşılaştırın. Yüksek değer daha verimlidir. Oranlar 5 saniyelik ortalama kullanır ve güç 0.3 W altındayken veya FPS yokken boş kalır.</string>
     <string name="metrics_delete_all_title">Tüm kayıtlı oturumlar silinsin mi?</string>
-    <string name="metrics_delete_all_body">Bu işlem tüm kayıtlı oturumları kalıcı olarak siler ve geri alınamaz.</string>
     <string name="metrics_chg_val">Şarj %1$s W</string>
     <string name="metrics_plug_val">Priz 0.0 W</string>
     <string name="metrics_chg_val_unit">Şarj %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">İnce: kaydırıcılar geçerli değerin ±10 birim çevresine yakınlaştırıldı.</string>
     <string name="tuning_overlay_fine_off">Kaydırıcıları yakınlaştırmak için İnce\'yi açın veya adım için − / + kullanın.</string>
     <string name="tuning_overlay_fine_chip">İnce</string>
-    <string name="tuning_overlay_compact_size">Kompakt boyut (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">Kompakt katman hapını ölçekler (bu ekranda %1$d%%–%2$d%%).</string>
-    <string name="tuning_overlay_expanded_size">Genişletilmiş boyut (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">Genişletilmiş katman kartını ölçekler (bu ekranda %1$d%%–%2$d%%).</string>
-    <string name="tuning_overlay_pos_x">Yatay konum (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">Katmanı mevcut ekran genişliği boyunca yatay konumlandırır.</string>
-    <string name="tuning_overlay_pos_y">Dikey konum (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">Katmanı mevcut ekran yüksekliği boyunca dikey konumlandırır.</string>
     <string name="tuning_overlay_reset_pos">Konumu sıfırla</string>
     <string name="tuning_presets_header">HAZIR PROFİLLER &amp; JSON YEDEK</string>
@@ -876,10 +868,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN DURDU</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • ısı nedeniyle engellendi</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • pil nedeniyle engellendi</string>
-    <string name="batt_charge_bands_session">Bu oturumda şarj: %1$s</string>
-    <string name="batt_charge_bands_lifetime">Toplam şarj: %1$s</string>
-    <string name="batt_charge_voltage">En yüksek şarj voltajı: %1$s V (oturum) • %2$s V (toplam)</string>
-    <string name="batt_charge_trust">Şarj verisi güveni: %1$d%% (hızlı şarj kapasitede daha az sayılır)</string>
     <string name="cg_header">ŞARJ UYKU KORUMASI</string>
     <string name="cg_enable">Şarj uyku koruması</string>
     <string name="cg_enable_desc">Ekran kapalı ve telefon şarj olurken, CPU\'yu uyandırıp telefonu ısıtan arka plan uygulamalarını durdurur. Root gerekir.</string>

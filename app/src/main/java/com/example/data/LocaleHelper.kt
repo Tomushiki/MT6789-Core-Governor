@@ -128,15 +128,4 @@ object LocaleHelper {
         config.setLayoutDirection(targetLocale)
         return base.createConfigurationContext(config)
     }
-
-    fun isRtl(context: Context): Boolean {
-        val cfgLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val locales = context.resources.configuration.locales
-            if (!locales.isEmpty) locales[0] else null
-        } else {
-            @Suppress("DEPRECATION")
-            context.resources.configuration.locale
-        }
-        return isRtlLocale(cfgLocale)
-    }
 }

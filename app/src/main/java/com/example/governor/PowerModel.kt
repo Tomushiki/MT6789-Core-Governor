@@ -808,9 +808,6 @@ class PowerModel(
         if (recentErrorSamples < 3 || recentAbsErrorPctEma < 0f) 100f else recentAbsErrorPctEma
     }
 
-    /** v7.0.0: current overall model confidence (0..100), readable without the UI being visible. */
-    fun confidencePctNow(): Float = synchronized(modelLock) { computeOverallConfidenceLocked() }
-
     /** v7.0.0: number of clean single-frequency-change windows learned (diagnostics/tests). */
     fun cleanWindowCount(): Long = synchronized(modelLock) { cleanWindowUpdates }
 

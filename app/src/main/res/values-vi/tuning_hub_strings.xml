@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Chọn một nhóm để thay đổi cài đặt của nhóm đó. Các nhóm được đánh dấu Bật hiện đang hoạt động.</string>
+    <string name="tuning_hub_back">Quay lại điều chỉnh</string>
+    <string name="tuning_hub_on">Bật</string>
+    <string name="tuning_hub_off">Tắt</string>
+    <string name="tuning_hub_ranges">Phạm vi tốc độ</string>
+    <string name="tuning_hub_ranges_d">Tốc độ CPU và GPU thấp nhất và cao nhất dành cho các ứng dụng thông thường và trò chơi.</string>
+    <string name="tuning_hub_control">Phản hồi &amp; khởi động</string>
+    <string name="tuning_hub_control_d">Tốc độ phản ứng của nó, chân RAM, khởi động khi khởi động và bảo vệ duy trì.</string>
+    <string name="tuning_hub_thermal">Giới hạn nhiệt</string>
+    <string name="tuning_hub_thermal_d">Hãy giảm tốc độ một cách nhẹ nhàng trước khi điện thoại trở nên quá nóng với các giới hạn an toàn về CPU và GPU.</string>
+    <string name="tuning_hub_power">Giới hạn công suất</string>
+    <string name="tuning_hub_power_d">Giữ điện thoại ở mức công suất watt, cho phép sử dụng trong thời gian ngắn.</string>
+    <string name="tuning_hub_screen_off">Lưu khi tắt màn hình</string>
+    <string name="tuning_hub_screen_off_d">Giảm xuống tốc độ thấp nhất khi màn hình tắt.</string>
+    <string name="tuning_hub_overlay">Lớp phủ</string>
+    <string name="tuning_hub_overlay_d">Bảng thống kê trên màn hình: kiểu dáng, kích thước, vị trí và nội dung nó hiển thị.</string>
+    <string name="tuning_hub_nifty">Tăng cường và bổ sung trò chơi</string>
+    <string name="tuning_hub_nifty_d">Afterburn, giảm giật hình và ghim cảm biến.</string>
+    <string name="tuning_hub_threads">Luồng trò chơiLuồng trò chơi</string>
+    <string name="tuning_hub_threads_d">Chọn lõi mà mỗi luồng trò chơi chạy trên đó.</string>
+    <string name="tuning_hub_presets">Cài đặt trước &amp; phần cứng</string>
+    <string name="tuning_hub_presets_d">Lưu, tải và sao lưu cài đặt của bạn cũng như xem phần cứng được phát hiện.</string>
+</resources>

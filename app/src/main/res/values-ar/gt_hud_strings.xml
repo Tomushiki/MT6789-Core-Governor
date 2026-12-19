@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_theme_gt_boost">دفعة جي تي</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">الأداء</string>
+    <string name="gt_hud_tab_tools">أدوات</string>
+    <string name="gt_hud_frame_rate">معدل الإطار</string>
+    <string name="gt_hud_battery">بطارية</string>
+    <string name="gt_hud_network">شبكة</string>
+    <string name="gt_hud_temperature">الحرارة</string>
+    <string name="gt_hud_level_saver">توفير الطاقة</string>
+    <string name="gt_hud_level_balanced">متوازن</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">استجابة اللمس</string>
+    <string name="gt_hud_touch_desc">يستخدم Ultra تعزيز Afterburn. قد يزيد من استهلاك الطاقة ودرجة حرارة الجهاز.</string>
+    <string name="gt_hud_touch_smart">ذكي</string>
+    <string name="gt_hud_touch_ultra">استجابة فائقة اللمس</string>
+    <string name="gt_hud_refresh_title">معدل تحديث الشاشة</string>
+    <string name="gt_hud_refresh_auto">تلقائي</string>
+    <string name="gt_hud_keep_colour">الحفاظ على إعدادات الألوان؟ انقر للتأكيد</string>
+</resources>

@@ -57,7 +57,6 @@
     <string name="nav_metrics">المقاييس</string>
     <string name="nav_energy">الطاقة</string>
     <string name="nav_tuning">الضبط</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">النظام</string>
     <string name="nav_apps">التطبيقات</string>
     <string name="nav_log">السجل</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">كيف تُحسب هذه القيم</string>
     <string name="metrics_how_calc_body">الإطارات لكل واط = قيمة FPS المعروضة مقسومة على سحب طاقة البطارية. الشغل لكل واط = (تردد عنقود CPU × الأنوية × الحمل + تردد GPU × الحمل) بوحدة busy GHz مقسوماً على الطاقة. الشغل قيمة تقديرية وليس اختبار قياس، لذا قارنه على هذا الهاتف فقط. القيمة الأعلى تعني كفاءة أفضل. تستخدم النسب متوسط 5 ثوانٍ وتكون فارغة إذا كانت الطاقة أقل من 0.3 W أو بدون FPS.</string>
     <string name="metrics_delete_all_title">حذف جميع الجلسات المحفوظة؟</string>
-    <string name="metrics_delete_all_body">سيؤدي هذا إلى إزالة جميع الجلسات المحفوظة نهائياً ولا يمكن التراجع عنه.</string>
     <string name="metrics_chg_val">شحن %1$s W</string>
     <string name="metrics_plug_val">موصل 0.0 W</string>
     <string name="metrics_chg_val_unit">شحن %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">دقيق: تم تقريب المنزلقات إلى ±10 نقاط حول القيمة الحالية.</string>
     <string name="tuning_overlay_fine_off">فعّل دقيق لتقريب المنزلقات، أو استخدم − / + للتحريك خطوة بخطوة.</string>
     <string name="tuning_overlay_fine_chip">دقيق</string>
-    <string name="tuning_overlay_compact_size">الحجم المدمج (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">يغيّر حجم كبسولة الطبقة المدمجة (%1$d%%–%2$d%% على هذه الشاشة).</string>
-    <string name="tuning_overlay_expanded_size">الحجم الموسّع (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">يغيّر حجم بطاقة الطبقة الموسّعة (%1$d%%–%2$d%% على هذه الشاشة).</string>
-    <string name="tuning_overlay_pos_x">الموضع الأفقي (%1$s، %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">يضع الطبقة العائمة أفقياً على امتداد عرض الشاشة المتاح.</string>
-    <string name="tuning_overlay_pos_y">الموضع العمودي (%1$s، %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">يضع الطبقة العائمة عمودياً على امتداد ارتفاع الشاشة المتاح.</string>
     <string name="tuning_overlay_reset_pos">إعادة ضبط الموضع</string>
     <string name="tuning_presets_header">الإعدادات المسبقة ونسخ JSON الاحتياطي</string>
@@ -908,10 +900,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN متوقف</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • محظور بسبب الحرارة</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • محظور بسبب البطارية</string>
-    <string name="batt_charge_bands_session">الشحن في هذه الجلسة: %1$s</string>
-    <string name="batt_charge_bands_lifetime">إجمالي الشحن: %1$s</string>
-    <string name="batt_charge_voltage">أعلى جهد شحن: %1$s V (الجلسة) • %2$s V (الإجمالي)</string>
-    <string name="batt_charge_trust">موثوقية بيانات الشحن: %1$d%% (الشحن السريع يُحتسب أقل في السعة)</string>
     <string name="cg_header">حارس الشحن أثناء السكون</string>
     <string name="cg_enable">حارس الشحن أثناء السكون</string>
     <string name="cg_enable_desc">عندما تكون الشاشة مطفأة والهاتف يشحن، يوقف تطبيقات الخلفية التي توقظ المعالج وتسخّن الهاتف. يتطلب صلاحيات الروت.</string>

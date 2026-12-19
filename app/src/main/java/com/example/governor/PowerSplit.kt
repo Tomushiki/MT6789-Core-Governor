@@ -103,8 +103,6 @@ object PowerSplit {
         var modelParts = 0
             private set
 
-        val partCount: Int get() = count
-
         /** Forget everything learned (the allowance too). Called when the battery state or the config changes. */
         fun reset() {
             count = 0

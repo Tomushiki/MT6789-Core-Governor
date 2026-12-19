@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Ayarlarını değiştirmek için bir grup seçin. Açık olarak işaretlenen gruplar şu anda etkindir.</string>
+    <string name="tuning_hub_back">Ayarlama\'ya geri dön</string>
+    <string name="tuning_hub_on">Açık</string>
+    <string name="tuning_hub_off">Kapalı</string>
+    <string name="tuning_hub_ranges">Hız aralıkları</string>
+    <string name="tuning_hub_ranges_d">Normal uygulamalar ve oyunlar için en düşük ve en yüksek CPU ve GPU hızı.</string>
+    <string name="tuning_hub_control">Yanıt ve başlatma</string>
+    <string name="tuning_hub_control_d">Ne kadar hızlı tepki verdiği, RAM pini, önyüklemede başlatma ve canlı tutma koruması.</string>
+    <string name="tuning_hub_thermal">Isı sınırları</string>
+    <string name="tuning_hub_thermal_d">CPU ve GPU güvenlik kesintileriyle telefon çok ısınmadan önce yavaşça yavaşlayın.</string>
+    <string name="tuning_hub_power">Güç sınırı</string>
+    <string name="tuning_hub_power_d">Kısa ani artış izin vererek telefonu bir watt bütçesinde tutun.</string>
+    <string name="tuning_hub_screen_off">Ekran kapalı kaydetme</string>
+    <string name="tuning_hub_screen_off_d">Ekran kapalıyken en düşük hıza bırakın.</string>
+    <string name="tuning_hub_overlay">Kaplama</string>
+    <string name="tuning_hub_overlay_d">Ekrandaki istatistik hapı: stil, boyut, konum ve ne gösterdiği.</string>
+    <string name="tuning_hub_nifty">Oyun güçlendirmeleri ve ekstralar</string>
+    <string name="tuning_hub_nifty_d">Afterburn, kekemelik avcısı ve sensör sabitleme.</string>
+    <string name="tuning_hub_threads">Oyun konuları</string>
+    <string name="tuning_hub_threads_d">Her oyun iş parçacığının hangi çekirdeklerde çalışacağını seçin.</string>
+    <string name="tuning_hub_presets">Ön ayarlar ve donanım</string>
+    <string name="tuning_hub_presets_d">Ayarlarınızı kaydedin, yükleyin ve yedekleyin ve algılanan donanımı görün.</string>
+</resources>

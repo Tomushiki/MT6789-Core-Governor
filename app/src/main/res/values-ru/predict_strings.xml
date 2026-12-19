@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">Ранний прогноз жары</string>
+    <string name="predict_desc">Немного облегчает работу процессора и графического процессора (до 12%), когда температура быстро приближается к пределу.</string>
+    <string name="predict_lead">Смотри вперед</string>
+    <string name="predict_lead_desc">Как рано реагировать, прежде чем будет достигнут предел.</string>
+    <string name="history_header">ИСТОРИЯ ОЦЕНОК</string>
+    <string name="history_empty">Первая точка появляется после 30 минут работы от аккумулятора.</string>
+    <string name="history_latest">Последнее: %1$d (%2$s)</string>
+    <string name="history_note">Один балл за 30 минут использования. Отмеченные линии показывают, где были изменены настройки газа. Режим ожидания здесь не предусмотрен.</string>
+</resources>

@@ -68,7 +68,6 @@ sealed class ChannelState {
     object Loading : ChannelState()
     data class Loaded(
         val entries: List<ScoreEntry>,
-        val fetchedAtMs: Long,
         /** v5.5.0: every parsed post, not only the newest per device, for this device's upload timeline. */
         val allEntries: List<ScoreEntry> = emptyList()
     ) : ChannelState()
@@ -356,7 +355,7 @@ object ChannelScores {
         if (messages.isEmpty()) return ChannelState.Failed("Channel is empty or not public")
         val all = allEntriesFrom(messages)
         val entries = all.distinctBy { it.identityKey }.sortedByDescending { it.score }
-        return ChannelState.Loaded(entries, System.currentTimeMillis(), all)
+        return ChannelState.Loaded(entries, all)
     }
 
     private fun get(url: String): String {

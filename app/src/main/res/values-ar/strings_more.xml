@@ -85,7 +85,6 @@
     <string name="gtc_pattern_hint">مثال: UnityMain, RenderThread, *Worker*</string>
     <string name="gtc_save_mapping_btn">حفظ التعيين</string>
     <string name="gtc_save_selected_btn">تعيين لـ %1$d خيط محدد</string>
-    <string name="gtc_add_custom_btn">إضافة تعيين مخصص</string>
     <string name="gtc_mappings_header">تعيينات الخيوط المحفوظة (%1$d)</string>
     <string name="gtc_mappings_empty_auto">لا توجد تعيينات مخصصة محفوظة. التصنيف التلقائي مفعّل لخيوط Main وRender وWorker.</string>
     <string name="gtc_mappings_empty">لا توجد تعيينات خيوط مخصصة بعد.</string>
@@ -99,8 +98,6 @@
     <string name="gtc_target_game_label">اللعبة المستهدفة</string>
     <string name="gtc_process_label">العملية</string>
     <string name="gtc_last_refreshed_label">آخر تحديث</string>
-    <string name="gtc_tab_live">الخيوط المباشرة</string>
-    <string name="gtc_tab_history">سجل الخيوط</string>
     <string name="gtc_history_header">سجل الخيوط</string>
     <string name="gtc_history_desc">تُحفظ أسماء الخيوط المرصودة لكل لعبة لتتمكن من فحصها وتعيينها حتى عندما لا تكون اللعبة في المقدمة. يُطبَّق taskset على معرّفات TID الحية حاليًا فقط.</string>
     <string name="gtc_history_game_picker">لعبة السجل</string>

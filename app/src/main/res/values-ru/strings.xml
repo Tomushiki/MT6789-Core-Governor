@@ -57,7 +57,6 @@
     <string name="nav_metrics">Метрики</string>
     <string name="nav_energy">Энергия</string>
     <string name="nav_tuning">Тюнинг</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">Система</string>
     <string name="nav_apps">Прилож.</string>
     <string name="nav_log">Лог</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">КАК ЭТО РАССЧИТЫВАЕТСЯ</string>
     <string name="metrics_how_calc_body">FPS на ватт = показанный игрой FPS, делённый на потребление батареи. Работа на ватт = (частота кластера CPU × ядра × нагрузка + частота GPU × нагрузка) в busy GHz, делённая на мощность. Работа — это оценка, а не бенчмарк, сравнивайте её только на этом телефоне. Чем выше, тем эффективнее. Соотношения усредняются за 5 секунд и скрыты при мощности ниже 0.3 W или отсутствии FPS.</string>
     <string name="metrics_delete_all_title">Удалить все сохранённые сессии?</string>
-    <string name="metrics_delete_all_body">Все сохранённые сессии будут удалены навсегда без возможности восстановления.</string>
     <string name="metrics_chg_val">Зар. %1$s W</string>
     <string name="metrics_plug_val">Сеть 0.0 W</string>
     <string name="metrics_chg_val_unit">Зар. %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">Точно: ползунки приближены к ±10 ед. от текущего значения.</string>
     <string name="tuning_overlay_fine_off">Включите «Точно» для приближения или используйте − / + для шага.</string>
     <string name="tuning_overlay_fine_chip">Точно</string>
-    <string name="tuning_overlay_compact_size">Компактный размер (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">Масштаб компактного оверлея (%1$d%%–%2$d%% на этом экране).</string>
-    <string name="tuning_overlay_expanded_size">Расширенный размер (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">Масштаб расширенной карточки оверлея (%1$d%%–%2$d%% на этом экране).</string>
-    <string name="tuning_overlay_pos_x">Позиция по горизонтали (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">Смещает оверлей по горизонтали в пределах ширины экрана.</string>
-    <string name="tuning_overlay_pos_y">Позиция по вертикали (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">Смещает оверлей по вертикали в пределах высоты экрана.</string>
     <string name="tuning_overlay_reset_pos">Сбросить позицию</string>
     <string name="tuning_presets_header">ПРЕСЕТЫ И РЕЗЕРВНАЯ КОПИЯ JSON</string>
@@ -892,10 +884,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN ОСТАНОВЛЕН</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • заблокирован из-за нагрева</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • заблокирован из-за батареи</string>
-    <string name="batt_charge_bands_session">Заряд за сессию: %1$s</string>
-    <string name="batt_charge_bands_lifetime">Заряд за всё время: %1$s</string>
-    <string name="batt_charge_voltage">Макс. напряжение зарядки: %1$s В (сессия) • %2$s В (всего)</string>
-    <string name="batt_charge_trust">Достоверность данных зарядки: %1$d%% (быстрая зарядка меньше влияет на ёмкость)</string>
     <string name="cg_header">ЗАЩИТА СНА ПРИ ЗАРЯДКЕ</string>
     <string name="cg_enable">Защита сна при зарядке</string>
     <string name="cg_enable_desc">Когда экран выключен и телефон заряжается, останавливает фоновые приложения, которые будят процессор и греют телефон. Нужен root.</string>

@@ -53,7 +53,6 @@
     <string name="nav_metrics">آمار</string>
     <string name="nav_energy">انرژی</string>
     <string name="nav_tuning">تنظیمات</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">سیستم</string>
     <string name="nav_apps">برنامه‌ها</string>
     <string name="nav_log">گزارش</string>
@@ -249,7 +248,6 @@
     <string name="metrics_how_calc_header">نحوه محاسبه</string>
     <string name="metrics_how_calc_body">FPS بر وات = FPS نمایش‌داده‌شده توسط برنامه تقسیم بر توان مصرفی باتری. کار بر وات = (فرکانس خوشه CPU × تعداد هسته × بار + فرکانس GPU × بار)، بر حسب GHz فعال، تقسیم بر توان. «کار» یک تخمین است نه بنچمارک، پس فقط روی همین گوشی مقایسه کنید. مقدار بیشتر یعنی بازده بهتر. نسبت‌ها از میانگین ۵ ثانیه‌ای استفاده می‌کنند و وقتی توان زیر ۰٫۳ W باشد یا FPS نباشد خالی می‌مانند.</string>
     <string name="metrics_delete_all_title">همه نشست‌های ذخیره‌شده حذف شوند؟</string>
-    <string name="metrics_delete_all_body">این کار همه نشست‌های ذخیره‌شده را برای همیشه حذف می‌کند و قابل بازگشت نیست.</string>
     <string name="metrics_chg_val">شارژ %1$s W</string>
     <string name="metrics_plug_val">متصل 0.0 W</string>
     <string name="metrics_chg_val_unit">شارژ %1$s%2$s</string>
@@ -547,13 +545,7 @@
     <string name="tuning_overlay_fine_on">دقیق: اسلایدرها در ±۱۰ واحد اطراف مقدار فعلی بزرگ‌نمایی شده‌اند.</string>
     <string name="tuning_overlay_fine_off">برای بزرگ‌نمایی اسلایدرها «دقیق» را روشن کنید یا با − / + گام بردارید.</string>
     <string name="tuning_overlay_fine_chip">دقیق</string>
-    <string name="tuning_overlay_compact_size">اندازه حالت فشرده (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">قرص اورلی فشرده را مقیاس می‌دهد (%1$d%%–%2$d%% در این صفحه).</string>
-    <string name="tuning_overlay_expanded_size">اندازه حالت گسترده (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">کارت اورلی گسترده را مقیاس می‌دهد (%1$d%%–%2$d%% در این صفحه).</string>
-    <string name="tuning_overlay_pos_x">موقعیت افقی (%1$s، %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">اورلی را در عرض موجود صفحه به‌صورت افقی جابه‌جا می‌کند.</string>
-    <string name="tuning_overlay_pos_y">موقعیت عمودی (%1$s، %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">اورلی را در ارتفاع موجود صفحه به‌صورت عمودی جابه‌جا می‌کند.</string>
     <string name="tuning_overlay_reset_pos">بازنشانی موقعیت</string>
     <string name="tuning_presets_header">پریست‌ها و پشتیبان JSON</string>

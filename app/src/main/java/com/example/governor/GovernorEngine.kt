@@ -4827,6 +4827,13 @@ class GovernorEngine(context: Context) {
         liveSamplerPublishedAtMs = 0L
     }
 
+    /** v7.4: the GT Boost HUD shows a live FPS, so the sampler also runs while it is open (stats overlay off). */
+    @Volatile private var hudFpsWanted = false
+
+    fun setHudFpsWanted(on: Boolean) {
+        hudFpsWanted = on
+    }
+
     private fun startFpsSampler() {
         if (fpsJob?.isActive == true) return
         fpsJob = engineScope.launch {
@@ -4983,7 +4990,7 @@ class GovernorEngine(context: Context) {
         while (engineScope.isActive && controlJob?.isActive == true) {
             val cfg = _config.value
             // All three overlay styles show FPS now (the compact one too), so measure whenever the overlay is on.
-            val active = cfg.overlayEnabled && isScreenInteractive
+            val active = (cfg.overlayEnabled || hudFpsWanted) && isScreenInteractive
             if (!active) {
                 if (!inactivePublished) {
                     _telemetry.update { it.copy(fps = -1f) }
@@ -5500,6 +5507,25 @@ class GovernorEngine(context: Context) {
             _telemetry.update { it.copy(modeOverride = populated.modeOverride) }
         }
         log(LogLevel.INFO, "Presets", "Loaded preset '${preset.name}'.")
+    }
+
+    /**
+     * v7.4.2: applies only the performance part of a preset (CPU/GPU ranges for both modes, power and
+     * temperature throttle, poll interval). Unlike [loadPreset] it leaves overlay settings, the game list,
+     * Afterburn, refresh-rate and every other setting untouched. Used by the GT Boost HUD level selector.
+     */
+    fun applyPresetPerformanceOnly(preset: PresetItem) {
+        val p = preset.config
+        updateConfig {
+            it.copy(
+                pollIntervalMs = p.pollIntervalMs,
+                gameMode = p.gameMode,
+                normalMode = p.normalMode,
+                powerThrottle = p.powerThrottle,
+                tempThrottle = p.tempThrottle
+            )
+        }
+        log(LogLevel.INFO, "Presets", "Applied performance level '${preset.name}' (performance settings only).")
     }
 
     fun deletePreset(preset: PresetItem) {

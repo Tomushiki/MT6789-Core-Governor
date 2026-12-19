@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">АВТОСОХРАНЕНИЕ</string>
+    <string name="autosave_switch">Автосохранение настроек и калибровок</string>
+    <string name="autosave_switch_desc">Сохраняет копию всех настроек и всего, что узнало приложение (модель питания, калибровка и история батареи, профили приложения, пресеты, внешний вид), поэтому ничего из этого невозможно потерять.</string>
+    <string name="autosave_interval">Сохранять каждые</string>
+    <string name="autosave_interval_desc">Как часто делается копия. По умолчанию — 12 часов. Сохранение пропускается, если ничего не изменилось, и сохраняются последние 10 копий.</string>
+    <string name="autosave_hours">%1$d ч</string>
+    <string name="autosave_days">%1$d дней</string>
+    <string name="autosave_never">Сохранений пока нет. Первый из них запускается вскоре после запуска приложения.</string>
+    <string name="autosave_last_ok">Последнее сохранение: %1$s</string>
+    <string name="autosave_last_failed">Последнее сохранение %1$s не сработало: %2$s</string>
+    <string name="autosave_where_app">Хранится внутри приложения.</string>
+    <string name="autosave_where_both">Хранится внутри приложения и в %1$s, который сохраняется после удаления.</string>
+    <string name="autosave_where_app_only">Хранится внутри приложения. Root не был доступен для копирования в %1$s.</string>
+    <string name="autosave_now">Создать копию сейчас</string>
+    <string name="autosave_restore">Восстановить</string>
+    <string name="autosave_done">Резервная копия сохранена.</string>
+    <string name="autosave_failed">Не удалось выполнить резервное копирование: %1$s</string>
+    <string name="autosave_pick_title">Выбрать резервную копию</string>
+    <string name="autosave_none">Резервные копии пока не найдены.</string>
+    <string name="autosave_cancel">Отмена</string>
+    <string name="autosave_confirm_title">Восстановить эту резервную копию?</string>
+    <string name="autosave_confirm_body">Настройки и калибровки будут заменены резервной копией из %1$s. Ваше текущее состояние сохраняется первым. Приложение закроется, чтобы применить его; потом откройте его снова.</string>
+    <string name="autosave_restore_go">Восстановить</string>
+    <string name="autosave_restart">Восстановление. Приложение закрывается, откройте его снова.</string>
+    <string name="autosave_restore_failed">Эту резервную копию невозможно прочитать.</string>
+</resources>

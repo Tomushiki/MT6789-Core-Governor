@@ -96,7 +96,9 @@ class FlagshipHudView(
     private val onBrightnessCommit: (Int) -> Unit,
     private val onVolumeChange: (Int) -> Unit,
     initialPresets: List<PresetItem>
-) : FrameLayout(context) {
+) : FrameLayout(context), QuickHudView {
+
+    override val asView: View get() = this
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).roundToInt()
@@ -298,10 +300,10 @@ class FlagshipHudView(
     }
 
     /** v5.1.4: set by the controller; makes the (until now fully transparent) window visible, then the view fades in. */
-    var onRevealed: (() -> Unit)? = null
+    override var onRevealed: (() -> Unit)? = null
 
     /** v6.1.3: last-resort reveal when the layout-driven one never ran (the window would stay invisible). */
-    fun ensureVisible() {
+    override fun ensureVisible() {
         if (alpha >= 1f) return
         revealToken++
         introAnimator?.cancel()
@@ -372,17 +374,17 @@ class FlagshipHudView(
         buildChildViews()
     }
 
-    fun setSupportedRefreshRates(rates: List<Int>) {
+    override fun setSupportedRefreshRates(rates: List<Int>) {
         supportedRefreshRates = rates
         lastConfig?.let { refreshTiles(it) }
     }
 
-    fun setInitialSliders(brightnessPct: Int, volumePct: Int) {
+    override fun setInitialSliders(brightnessPct: Int, volumePct: Int) {
         brightnessSlider.setPercent(brightnessPct)
         volumeSlider.setPercent(volumePct)
     }
 
-    fun updateTelemetry(
+    override fun updateTelemetry(
         t: TelemetryState,
         timeRemainingMin: Int
     ) {
@@ -449,7 +451,7 @@ class FlagshipHudView(
         if (wingDirty) invalidate()
     }
 
-    fun updateDynamicStatus(
+    override fun updateDynamicStatus(
         clockText: String,
         netSpeedBytesPerSec: Long,
         pingSnap: PingSnapshot,
@@ -486,7 +488,7 @@ class FlagshipHudView(
         }
     }
 
-    fun updateConfig(cfg: GovernorConfig, currentPresets: List<PresetItem>) {
+    override fun updateConfig(cfg: GovernorConfig, currentPresets: List<PresetItem>) {
         lastConfig = cfg
         if (currentPresets != presets) {
             presets = currentPresets

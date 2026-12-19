@@ -88,6 +88,44 @@ object MemoryStore {
         e.apply()
     }
 
+    /** v7.6.0: the dex opt manager's last choices (provider, filter, switches, selected apps). Included in Autosave. */
+    fun dexOpt(c: Context): com.example.governor.DexOptLogic.DexOptPrefs {
+        val sp = p(c)
+        val d = com.example.governor.DexOptLogic.DexOptPrefs()
+        return com.example.governor.DexOptLogic.DexOptPrefs(
+            providerId = sp.getString("dx_provider", d.providerId) ?: d.providerId,
+            filterArg = sp.getString("dx_filter", d.filterArg) ?: d.filterArg,
+            force = sp.getBoolean("dx_force", d.force),
+            deleteFirst = sp.getBoolean("dx_delete_first", d.deleteFirst),
+            compileLayouts = sp.getBoolean("dx_layouts", d.compileLayouts),
+            selected = (sp.getString("dx_selected", "") ?: "").split(',').filter { it.isNotBlank() }.toSet(),
+            showSystemApps = sp.getBoolean("dx_show_system", d.showSystemApps)
+        )
+    }
+
+    fun saveDexOpt(c: Context, v: com.example.governor.DexOptLogic.DexOptPrefs) {
+        p(c).edit()
+            .putString("dx_provider", v.providerId)
+            .putString("dx_filter", v.filterArg)
+            .putBoolean("dx_force", v.force)
+            .putBoolean("dx_delete_first", v.deleteFirst)
+            .putBoolean("dx_layouts", v.compileLayouts)
+            .putString("dx_selected", v.selected.joinToString(","))
+            .putBoolean("dx_show_system", v.showSystemApps)
+            .apply()
+    }
+
+    /** Output size / dex size learned from finished compiles, per filter (null = none yet). */
+    fun dexRatio(c: Context, filterArg: String): Double? {
+        val sp = p(c)
+        val k = "dx_ratio_$filterArg"
+        return if (sp.contains(k)) sp.getFloat(k, 0f).toDouble().takeIf { it > 0.0 } else null
+    }
+
+    fun saveDexRatio(c: Context, filterArg: String, ratio: Double) {
+        p(c).edit().putFloat("dx_ratio_$filterArg", ratio.toFloat()).apply()
+    }
+
     /** v5.6.0: saved zswap settings, or null when none were ever applied (or they were forgotten). */
     fun zswap(c: Context): ZswapSetup? {
         val sp = p(c)

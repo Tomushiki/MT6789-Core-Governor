@@ -236,3 +236,25 @@ class OverlayExtrasLogicTest {
         assertEquals(-1f, OverlayExtrasLogic.medianMs(emptyList(), -1f), 0.01f)
     }
 }
+
+class GamePortHintsTest {
+    private fun ep(ip: String, port: Int, proto: String, score: Long) =
+        com.example.service.GameRemoteEndpoint(ip, port, proto, score)
+
+    @org.junit.Test fun codmDocumentedUdpRangeOutranksBusierUdp() {
+        val voice = ep("34.1.1.1", 9000, "UDP", 900_000L)
+        val match = ep("34.2.2.2", 7600, "UDP", 1_000L)
+        val pkg = "com.activision.callofduty.shooter"
+        org.junit.Assert.assertEquals(match, com.example.service.OverlayExtrasLogic.pickGameEndpoint(listOf(voice, match), "", pkg))
+        // an unknown game keeps the old behaviour (busiest UDP)
+        org.junit.Assert.assertEquals(voice, com.example.service.OverlayExtrasLogic.pickGameEndpoint(listOf(voice, match), "", "com.netease.newspike"))
+        // it moves off a sticky non-hinted endpoint once the documented one appears
+        org.junit.Assert.assertEquals(match, com.example.service.OverlayExtrasLogic.pickGameEndpoint(listOf(voice, match), "UDP:34.1.1.1:9000", pkg))
+    }
+
+    @org.junit.Test fun icmpMedianUsesAllReplies() {
+        val out = "64 bytes from 1.2.3.4: icmp_seq=1 ttl=50 time=120 ms\n64 bytes from 1.2.3.4: icmp_seq=2 ttl=50 time=300 ms\n64 bytes from 1.2.3.4: icmp_seq=3 ttl=50 time=130.5 ms\n"
+        org.junit.Assert.assertEquals(130.5f, com.example.service.OverlayExtrasLogic.parseIcmpPingMedianMs(out)!!, 0.01f)
+        org.junit.Assert.assertNull(com.example.service.OverlayExtrasLogic.parseIcmpPingMedianMs("no reply"))
+    }
+}

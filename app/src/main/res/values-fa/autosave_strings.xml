@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">ذخیره خودکار</string>
+    <string name="autosave_switch">ذخیره خودکار تنظیمات و کالیبراسیون‌ها</string>
+    <string name="autosave_switch_desc">یک کپی از هر تنظیمات و همه چیزهایی که برنامه یاد گرفته است (مدل نیرو، کالیبراسیون باتری و تاریخچه، نمایه‌های برنامه، تنظیمات از پیش تعیین شده، ظاهر) را ذخیره می‌کند تا هیچ یک از آن‌ها از بین نرود.</string>
+    <string name="autosave_interval">ذخیره هر</string>
+    <string name="autosave_interval_desc">هر چند وقت یکبار کپی ساخته می شود. پیش فرض 12 ساعت است. زمانی که چیزی تغییر نکرده باشد از ذخیره صرفنظر می شود و 10 نسخه آخر حفظ می شود.</string>
+    <string name="autosave_hours">%1$d ساعت</string>
+    <string name="autosave_days">%1$d روز</string>
+    <string name="autosave_never">هنوز ذخیره نشده است. اولین مورد کمی پس از شروع برنامه اجرا می شود.</string>
+    <string name="autosave_last_ok">آخرین ذخیره: %1$s</string>
+    <string name="autosave_last_failed">آخرین ذخیره %1$s کار نکرد: %2$s</string>
+    <string name="autosave_where_app">در داخل برنامه ذخیره می شود.</string>
+    <string name="autosave_where_both">در داخل برنامه و در %1$s ذخیره می‌شود که از حذف نصب باقی می‌ماند.</string>
+    <string name="autosave_where_app_only">در داخل برنامه ذخیره می شود. روت برای کپی کردن آن در %1$s در دسترس نبود.</string>
+    <string name="autosave_now">اکنون پشتیبان بگیر</string>
+    <string name="autosave_restore">بازیابی</string>
+    <string name="autosave_done">نسخه پشتیبان ذخیره شد</string>
+    <string name="autosave_failed">پشتیبان‌گیری انجام نشد: %1$s</string>
+    <string name="autosave_pick_title">یک نسخه پشتیبان انتخاب کن</string>
+    <string name="autosave_none">هنوز هیچ نسخه پشتیبان پیدا نشده است.</string>
+    <string name="autosave_cancel">انصراف</string>
+    <string name="autosave_confirm_title">این نسخه پشتیبان بازیابی شود؟</string>
+    <string name="autosave_confirm_body">تنظیمات و کالیبراسیون ها با نسخه پشتیبان %1$s جایگزین خواهند شد. وضعیت فعلی شما ابتدا ذخیره می شود. برنامه بسته می شود تا آن را اعمال کند. بعد دوباره بازش کن</string>
+    <string name="autosave_restore_go">بازیابی</string>
+    <string name="autosave_restart">در حال بازیابی. برنامه در حال بسته شدن است، دوباره آن را باز کنید.</string>
+    <string name="autosave_restore_failed">آن نسخه پشتیبان قابل خواندن نیست.</string>
+</resources>

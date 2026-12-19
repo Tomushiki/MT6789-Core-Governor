@@ -34,7 +34,6 @@
     <string name="mem_note_applied">%1$s applied.</string>
     <string name="mem_note_failed">%1$s failed (code %2$d).</string>
     <string name="mem_note_bad_input">%1$s: invalid input.</string>
-    <string name="mem_note_reboot">Memory settings reset on reboot.</string>
     <string name="mem_unit_off">Off</string>
     <string name="mem_title_kswapd">Memory daemon cores (kswapd)</string>
     <string name="mem_kswapd_exp">kswapd is the kernel thread that frees RAM by moving pages to ZRAM/swap. Choose which CPU cores it may run on. Pinning it to the little cores keeps the big cores free for games; the trade-off is slower reclaim under heavy memory pressure.</string>
@@ -197,11 +196,6 @@
     <string name="mem_zwb_forget">Forget saved setup</string>
     <string name="mem_zwb_saved_note">A writeback setup is saved. It is re-attached at boot when \"Apply saved setup on boot\" is on.</string>
     <string name="mem_zwb_warn_flash">Writeback writes to flash. Each pass wears the backing file\'s storage a little; keep the threshold high and the pass limit modest.</string>
-    <string name="mem_zwb_backing">Backing device</string>
-    <string name="mem_zwb_path">Backing file</string>
-    <string name="mem_zwb_loop">Loop device</string>
-    <string name="mem_zwb_on">On</string>
-    <string name="mem_zwb_off">Off</string>
     <!-- v6.3: live writeback monitor -->
     <string name="mem_wbm_title">Live writeback monitor</string>
     <string name="mem_wbm_summary">On disk %1$s · written total %2$s · read back %3$s</string>
@@ -245,7 +239,6 @@
     <string name="mem_wbm_history_skip">%1$s · skipped (below threshold)</string>
     <string name="mem_wbm_reset_lifetime">Reset lifetime counter</string>
     <string name="mem_wbm_reading">Waiting for the first live sample…</string>
-    <string name="mem_wbm_no_stats">The live read returned no data yet.</string>
     <!-- v6.3: collapsible layout and summaries -->
     <string name="mem_ui_summary_zram">%1$s · %2$s · %3$d%% full</string>
     <string name="mem_ui_summary_zwb">%1$s · %2$s on disk · %3$s written</string>

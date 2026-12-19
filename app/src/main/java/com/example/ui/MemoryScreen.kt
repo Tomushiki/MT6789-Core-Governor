@@ -108,6 +108,7 @@ fun MemoryScreen(
     artPrefs: com.example.governor.ArtPrefs,
     onApplyArt: (mask: Int, keep: Boolean) -> Unit,
     onResetArt: () -> Unit,
+    dexOpt: DexOptUi,
     zswapSaved: ZswapSetup?,
     onApplyZswap: (ZswapSetup) -> Unit,
     onForgetZswap: () -> Unit,
@@ -172,6 +173,7 @@ fun MemoryScreen(
                 artPrefs = artPrefs,
                 onApplyArt = { a, b -> lastApplied = "art"; onApplyArt(a, b) },
                 onResetArt = { lastApplied = "art"; onResetArt() },
+                dexOpt = dexOpt,
                 lastApplied = lastApplied
             )
             else -> LmkPage(
@@ -220,7 +222,7 @@ private fun MemoryPage(
 }
 
 @Composable
-private fun CollapsibleCard(
+internal fun CollapsibleCard(
     title: String,
     summary: String,
     defaultExpanded: Boolean,
@@ -474,12 +476,15 @@ private fun KernelPage(
     artPrefs: com.example.governor.ArtPrefs,
     onApplyArt: (mask: Int, keep: Boolean) -> Unit,
     onResetArt: () -> Unit,
+    dexOpt: DexOptUi,
     lastApplied: String
 ) {
     MemoryPage {
         item { VmCard(snap, busy, onApplyVm, defaultExpanded = lastApplied == "vm") }
         item { KswapdCard(snap, kswapdPrefs, busy, onApplyKswapd, onResetKswapd, defaultExpanded = lastApplied == "kswapd") }
         item { ArtCard(snap, artPrefs, busy, onApplyArt, onResetArt, defaultExpanded = lastApplied == "art") }
+        // v7.6.0: dex opt manager sits right under the ART compile cores card (same subject: ART compile).
+        item { DexOptSection(dexOpt) }
     }
 }
 

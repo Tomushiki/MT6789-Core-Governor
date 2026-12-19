@@ -112,7 +112,7 @@ class QuickPanelController(
 
     private var handle: View? = null
     private var sheet: FrameLayout? = null
-    private var flagshipView: FlagshipHudView? = null
+    private var flagshipView: QuickHudView? = null
     private var statsText: TextView? = null
     private var keepButton: TextView? = null
     private val refreshers = mutableListOf<(GovernorConfig) -> Unit>()
@@ -366,7 +366,7 @@ class QuickPanelController(
         var startX = 0
         var startY = 0
         var moved = false
-        val isFlagship = style == GameHudStyle.FLAGSHIP
+        val isFlagship = style != GameHudStyle.CLASSIC
         val idle = rounded(if (isFlagship) 0xB3F5B041.toInt() else 0x99E53935.toInt(), 5)
         val active = rounded(if (isFlagship) 0xFFFFD54F.toInt() else 0xFFFF5252.toInt(), 5)
         val v = View(ctx).apply {
@@ -457,6 +457,8 @@ class QuickPanelController(
         flagshipTickJob?.cancel(); flagshipTickJob = null
         flagshipPingJob?.cancel(); flagshipPingJob = null
         pingMonitor?.setConsumerActive("hud", false)
+        pingMonitor?.setConsumerActive("gt", false)
+        engine.setHudFpsWanted(false)
         flagshipView = null
         val v = sheet ?: return
         sheet = null; statsText = null; keepButton = null; refreshers.clear(); dragging = false
@@ -492,7 +494,7 @@ class QuickPanelController(
     private fun openSheet(right: Boolean) {
         if (sheet != null) return
         try {
-            if (engine.config.value.gameHud.hudStyle == GameHudStyle.FLAGSHIP) {
+            if (engine.config.value.gameHud.hudStyle != GameHudStyle.CLASSIC) {
                 openFlagshipSheet(right)
             } else {
                 openClassicSheet(right)
@@ -521,59 +523,106 @@ class QuickPanelController(
         }
 
         val rates = readSupportedRefreshRates()
-        val hudView = FlagshipHudView(
-            context = localized,
-            onDismiss = { closeSheet() },
-            onNavigateHome = { launchMainTab(NavTab.MONITOR, monitorPage = 0) },
-            onNavigateHudSettings = { launchMainTab(NavTab.MONITOR, monitorPage = 2) },
-            onNavigateTuning = { launchMainTab(NavTab.TUNING, monitorPage = null) },
-            onCycleMode = { engine.cycleModeOverride() },
-            onSelectPreset = { p -> engine.loadPreset(p) },
-            onToggleAfterburn = {
-                engine.updateConfig(markMidSession = false) {
-                    it.copy(afterburn = it.afterburn.copy(enabled = !it.afterburn.enabled))
-                }
-            },
-            onCycleRefreshHz = { cycleRefreshRate(rates) },
-            onCycleNotifications = { cycleNotificationMode(localized) },
-            onToggleBrightnessLock = {
-                hud { it.copy(brightnessLockEnabled = !it.brightnessLockEnabled) }
-            },
-            onCleanRam = {
-                gameExtrasController?.triggerManualRamClean()
-            },
-            onTogglePingHud = {
-                engine.updateConfig(markMidSession = false) { it.copy(overlayShowPing = !it.overlayShowPing) }
-            },
-            onToggleStatsHud = {
-                engine.updateConfig(markMidSession = false) { it.copy(overlayEnabled = !it.overlayEnabled) }
-            },
-            onToggleCrosshair = {
-                hud { it.copy(crosshairEnabled = !it.crosshairEnabled) }
-            },
-            onToggleFilter = {
-                hud { it.copy(filterEnabled = !it.filterEnabled) }
-            },
-            onToggleColour = {
-                colorHud { it.copy(color = it.color.copy(enabled = !it.color.enabled)) }
-            },
-            onToggleTouchThrough = {
-                hud { it.copy(touchThrough = !it.touchThrough) }
-            },
-            onConfirmColorTrial = { ColorMatrixStatus.confirm() },
-            onApplyFilterLook = { transform -> hud(transform) },
-            onApplyColorPreset = { cp -> colorHud { it.copy(color = ColorPresets.apply(cp, it.color)) } },
-            onUpdateHudSlider = { transform -> hud(transform) },
-            onBrightnessPreview = { pct -> applySystemBrightness(pct, allowRootFallback = false, commitLock = false) },
-            onBrightnessCommit = { pct -> applySystemBrightness(pct, allowRootFallback = true, commitLock = true) },
-            onVolumeChange = { pct -> applyMediaVolume(pct) },
-            initialPresets = engine.presets.value
-        )
+        val hudView: QuickHudView = if (engine.config.value.gameHud.hudStyle == GameHudStyle.GT_BOOST) {
+            GtBoostHudView(
+                context = localized,
+                onDismiss = { closeSheet() },
+                onNavigateHome = { launchMainTab(NavTab.MONITOR, monitorPage = 0) },
+                onNavigateHudSettings = { launchMainTab(NavTab.MONITOR, monitorPage = 2) },
+                onCycleMode = { engine.cycleModeOverride() },
+                onSelectPreset = { p -> engine.applyPresetPerformanceOnly(p) },
+                onToggleAfterburn = {
+                    engine.updateConfig(markMidSession = false) {
+                        it.copy(afterburn = it.afterburn.copy(enabled = !it.afterburn.enabled))
+                    }
+                },
+                onCycleRefreshHz = { cycleRefreshRate(rates) },
+                onCycleNotifications = { cycleNotificationMode(localized) },
+                onToggleBrightnessLock = {
+                    hud { it.copy(brightnessLockEnabled = !it.brightnessLockEnabled) }
+                },
+                onCleanRam = {
+                    gameExtrasController?.triggerManualRamClean()
+                },
+                onTogglePingHud = {
+                    engine.updateConfig(markMidSession = false) { it.copy(overlayShowPing = !it.overlayShowPing) }
+                },
+                onToggleStatsHud = {
+                    engine.updateConfig(markMidSession = false) { it.copy(overlayEnabled = !it.overlayEnabled) }
+                },
+                onToggleCrosshair = {
+                    hud { it.copy(crosshairEnabled = !it.crosshairEnabled) }
+                },
+                onToggleFilter = {
+                    hud { it.copy(filterEnabled = !it.filterEnabled) }
+                },
+                onToggleColour = {
+                    colorHud { it.copy(color = it.color.copy(enabled = !it.color.enabled)) }
+                },
+                onToggleTouchThrough = {
+                    hud { it.copy(touchThrough = !it.touchThrough) }
+                },
+                onConfirmColorTrial = { ColorMatrixStatus.confirm() },
+                onBrightnessPreview = { pct -> applySystemBrightness(pct, allowRootFallback = false, commitLock = false) },
+                onBrightnessCommit = { pct -> applySystemBrightness(pct, allowRootFallback = true, commitLock = true) },
+                onVolumeChange = { pct -> applyMediaVolume(pct) },
+                initialPresets = engine.presets.value
+            )
+        } else {
+                    FlagshipHudView(
+                context = localized,
+                onDismiss = { closeSheet() },
+                onNavigateHome = { launchMainTab(NavTab.MONITOR, monitorPage = 0) },
+                onNavigateHudSettings = { launchMainTab(NavTab.MONITOR, monitorPage = 2) },
+                onNavigateTuning = { launchMainTab(NavTab.TUNING, monitorPage = null) },
+                onCycleMode = { engine.cycleModeOverride() },
+                onSelectPreset = { p -> engine.loadPreset(p) },
+                onToggleAfterburn = {
+                    engine.updateConfig(markMidSession = false) {
+                        it.copy(afterburn = it.afterburn.copy(enabled = !it.afterburn.enabled))
+                    }
+                },
+                onCycleRefreshHz = { cycleRefreshRate(rates) },
+                onCycleNotifications = { cycleNotificationMode(localized) },
+                onToggleBrightnessLock = {
+                    hud { it.copy(brightnessLockEnabled = !it.brightnessLockEnabled) }
+                },
+                onCleanRam = {
+                    gameExtrasController?.triggerManualRamClean()
+                },
+                onTogglePingHud = {
+                    engine.updateConfig(markMidSession = false) { it.copy(overlayShowPing = !it.overlayShowPing) }
+                },
+                onToggleStatsHud = {
+                    engine.updateConfig(markMidSession = false) { it.copy(overlayEnabled = !it.overlayEnabled) }
+                },
+                onToggleCrosshair = {
+                    hud { it.copy(crosshairEnabled = !it.crosshairEnabled) }
+                },
+                onToggleFilter = {
+                    hud { it.copy(filterEnabled = !it.filterEnabled) }
+                },
+                onToggleColour = {
+                    colorHud { it.copy(color = it.color.copy(enabled = !it.color.enabled)) }
+                },
+                onToggleTouchThrough = {
+                    hud { it.copy(touchThrough = !it.touchThrough) }
+                },
+                onConfirmColorTrial = { ColorMatrixStatus.confirm() },
+                onApplyFilterLook = { transform -> hud(transform) },
+                onApplyColorPreset = { cp -> colorHud { it.copy(color = ColorPresets.apply(cp, it.color)) } },
+                onUpdateHudSlider = { transform -> hud(transform) },
+                onBrightnessPreview = { pct -> applySystemBrightness(pct, allowRootFallback = false, commitLock = false) },
+                onBrightnessCommit = { pct -> applySystemBrightness(pct, allowRootFallback = true, commitLock = true) },
+                onVolumeChange = { pct -> applyMediaVolume(pct) },
+                initialPresets = engine.presets.value
+            )
+        }
 
         hudView.onRevealed = {
             if (flagshipView === hudView && lp.alpha < 1f) {
                 lp.alpha = 1f
-                try { wm.updateViewLayout(hudView, lp) } catch (_: Throwable) {}
+                try { wm.updateViewLayout(hudView.asView, lp) } catch (_: Throwable) {}
             }
         }
         hudView.setSupportedRefreshRates(rates)
@@ -582,8 +631,8 @@ class QuickPanelController(
         hudView.updateTelemetry(engine.telemetry.value, engine.batteryEstimator.snapshot.value.timeRemainingMin)
 
         try {
-            wm.addView(hudView, lp)
-            sheet = hudView
+            wm.addView(hudView.asView, lp)
+            sheet = hudView.asView as FrameLayout
             flagshipView = hudView
         } catch (t: Throwable) {
             sheet = null
@@ -604,11 +653,16 @@ class QuickPanelController(
                 engine.log(LogLevel.WARN, "GameHUD", "Flagship HUD did not reveal; forcing it visible")
                 hudView.ensureVisible()
                 lp.alpha = 1f
-                try { wm.updateViewLayout(hudView, lp) } catch (_: Throwable) {}
+                try { wm.updateViewLayout(hudView.asView, lp) } catch (_: Throwable) {}
             }
         }, 1500L)
 
         pingMonitor?.setConsumerActive("hud", true)
+        if (hudView is GtBoostHudView) {
+            // v7.4: the GT Boost HUD always shows FPS and ping, even with the stats overlay / ping overlay off.
+            engine.setHudFpsWanted(true)
+            pingMonitor?.setConsumerActive("gt", true)
+        }
 
         liveJob = scope.launch(Dispatchers.Main.immediate) {
             engine.telemetry.collect { t ->

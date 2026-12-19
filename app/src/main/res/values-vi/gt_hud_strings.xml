@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_theme_gt_boost">tăng cường GT</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">Hiệu năng</string>
+    <string name="gt_hud_tab_tools">Công cụ</string>
+    <string name="gt_hud_frame_rate">Tốc độ khung hình</string>
+    <string name="gt_hud_battery">Ắc quy</string>
+    <string name="gt_hud_network">Mạng</string>
+    <string name="gt_hud_temperature">Nhiệt độ</string>
+    <string name="gt_hud_level_saver">Tiết kiệm điện</string>
+    <string name="gt_hud_level_balanced">Cân bằng</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">Phản hồi chạm</string>
+    <string name="gt_hud_touch_desc">Ultra sử dụng tăng cường Afterburn. Có thể làm tăng mức tiêu thụ điện năng và nhiệt độ của thiết bị.</string>
+    <string name="gt_hud_touch_smart">Thông minh</string>
+    <string name="gt_hud_touch_ultra">Phản ứng siêu cảm ứng</string>
+    <string name="gt_hud_refresh_title">Tốc độ làm mới màn hình</string>
+    <string name="gt_hud_refresh_auto">Tự động</string>
+    <string name="gt_hud_keep_colour">Giữ cài đặt màu sắc? Nhấn để xác nhận</string>
+</resources>

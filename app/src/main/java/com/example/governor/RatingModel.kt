@@ -155,16 +155,4 @@ object RatingModel {
         }
         return RatingResult(total, conf, parts, a.seconds, 1f)
     }
-
-    fun shareText(r: RatingResult, device: String, appVersion: String): String {
-        if (r.score == null) return "CoreGovernor rating: not enough data yet."
-        val sb = StringBuilder()
-        sb.append("CoreGovernor device rating: ").append(r.score).append("/100 (confidence ").append(r.confidence).append(")\n")
-        for (p in r.parts) {
-            if (p.score != null) sb.append(p.label).append(' ').append(p.score).append(" (").append(p.detail).append(")\n")
-        }
-        sb.append(String.format(java.util.Locale.US, "Usage logged: %.1f h\n", r.seconds / 3600f))
-        sb.append(device).append(" - CoreGovernor ").append(appVersion)
-        return sb.toString()
-    }
 }

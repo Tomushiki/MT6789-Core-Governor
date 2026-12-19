@@ -707,10 +707,6 @@ object GovernorMath {
         return Triple(nextCpu, nextGpu, nextLatchedTemp)
     }
 
-    fun combineCaps(tempCapPct: Float, powerCapPct: Float, safetyFloorPct: Float): Float {
-        return min(tempCapPct, powerCapPct).coerceIn(safetyFloorPct, 100f)
-    }
-
     fun splitFactors(gpuShare: Float): Pair<Float, Float> {
         val gpuFactor = (2f * gpuShare.coerceIn(0f, 1f)).coerceIn(0.4f, 1.6f)
         return (2f - gpuFactor) to gpuFactor

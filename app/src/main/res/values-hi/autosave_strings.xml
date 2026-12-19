@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">स्वत: सहेजें</string>
+    <string name="autosave_switch">सेटिंग्स और कैलिब्रेशन का स्वतः बैकअप</string>
+    <string name="autosave_switch_desc">प्रत्येक सेटिंग और ऐप द्वारा सीखी गई हर चीज़ (पावर मॉडल, बैटरी कैलिब्रेशन और इतिहास, ऐप प्रोफाइल, प्रीसेट, उपस्थिति) की एक प्रति सहेजता है ताकि इसमें से कुछ भी खो न जाए।</string>
+    <string name="autosave_interval">सहेजने का अंतराल</string>
+    <string name="autosave_interval_desc">प्रतिलिपि कितनी बार बनाई जाती है. डिफ़ॉल्ट 12 घंटे है. जब कुछ भी नहीं बदला तो सेव छोड़ दिया जाता है और अंतिम 10 प्रतियां रखी जाती हैं।</string>
+    <string name="autosave_hours">%1$d एच</string>
+    <string name="autosave_days">%1$d दिन</string>
+    <string name="autosave_never">अभी तक कोई सहेजा नहीं गया. ऐप शुरू होने के तुरंत बाद पहला चलता है।</string>
+    <string name="autosave_last_ok">अंतिम सहेजें: %1$s</string>
+    <string name="autosave_last_failed">अंतिम सहेजें %1$s काम नहीं किया: %2$s</string>
+    <string name="autosave_where_app">ऐप के अंदर संग्रहीत।</string>
+    <string name="autosave_where_both">ऐप के अंदर और %1$s में संग्रहीत, जो अनइंस्टॉल होने से बच जाता है।</string>
+    <string name="autosave_where_app_only">ऐप के अंदर संग्रहीत। इसे %1$s पर कॉपी करने के लिए रूट उपलब्ध नहीं था।</string>
+    <string name="autosave_now">अभी बैकअप लें</string>
+    <string name="autosave_restore">पुनर्स्थापित करें</string>
+    <string name="autosave_done">बैकअप सहेजा गया</string>
+    <string name="autosave_failed">बैकअप विफल: %1$s</string>
+    <string name="autosave_pick_title">बैकअप चुनें</string>
+    <string name="autosave_none">अभी तक कोई बैकअप नहीं मिला.</string>
+    <string name="autosave_cancel">रद्द करें</string>
+    <string name="autosave_confirm_title">इस बैकअप को पुनर्स्थापित करें?</string>
+    <string name="autosave_confirm_body">सेटिंग्स और अंशांकन को %1$s के बैकअप से बदल दिया जाएगा। आपकी वर्तमान स्थिति सबसे पहले सहेजी जाती है. इसे लागू करने के लिए ऐप बंद हो जाता है; बाद में इसे दोबारा खोलें.</string>
+    <string name="autosave_restore_go">पुनर्स्थापित करें</string>
+    <string name="autosave_restart">पुनः स्थापित करना। ऐप बंद हो रहा है, इसे दोबारा खोलें।</string>
+    <string name="autosave_restore_failed">वह बैकअप पढ़ा नहीं जा सका.</string>
+</resources>

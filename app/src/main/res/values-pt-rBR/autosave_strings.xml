@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">SALVAMENTO AUTOMÁTICO</string>
+    <string name="autosave_switch">Salvamento automático de ajustes e calibrações</string>
+    <string name="autosave_switch_desc">Salva uma cópia de cada configuração e tudo o que o aplicativo aprendeu (modelo de energia, calibração e histórico da bateria, perfis de aplicativos, predefinições, aparência) para que nada disso possa ser perdido.</string>
+    <string name="autosave_interval">Salvar a cada</string>
+    <string name="autosave_interval_desc">Com que frequência a cópia é feita. O padrão é 12 horas. Um salvamento é ignorado quando nada mudou e as últimas 10 cópias são mantidas.</string>
+    <string name="autosave_hours">%1$dh</string>
+    <string name="autosave_days">%1$d dias</string>
+    <string name="autosave_never">Não há salvamento ainda. O primeiro é executado logo após o início do aplicativo.</string>
+    <string name="autosave_last_ok">Último salvamento: %1$s</string>
+    <string name="autosave_last_failed">O último salvamento %1$s não funcionou: %2$s</string>
+    <string name="autosave_where_app">Armazenado dentro do aplicativo.</string>
+    <string name="autosave_where_both">Armazenado dentro do aplicativo e em %1$s, que sobrevive à desinstalação.</string>
+    <string name="autosave_where_app_only">Armazenado dentro do aplicativo. Root não estava disponível para copiá-lo para %1$s.</string>
+    <string name="autosave_now">Fazer backup agora</string>
+    <string name="autosave_restore">Restaurar</string>
+    <string name="autosave_done">Backup salvo</string>
+    <string name="autosave_failed">Falha no backup: %1$s</string>
+    <string name="autosave_pick_title">Escolher um backup</string>
+    <string name="autosave_none">Nenhum backup encontrado ainda.</string>
+    <string name="autosave_cancel">Cancelar</string>
+    <string name="autosave_confirm_title">Restaurar este backup?</string>
+    <string name="autosave_confirm_body">As configurações e calibrações serão substituídas pelo backup de %1$s. Seu estado atual é salvo primeiro. O aplicativo fecha para aplicá-lo; abra-o novamente depois.</string>
+    <string name="autosave_restore_go">Restaurar</string>
+    <string name="autosave_restart">Restaurando. O aplicativo está fechando, abra-o novamente.</string>
+    <string name="autosave_restore_failed">Esse backup não pôde ser lido.</string>
+</resources>

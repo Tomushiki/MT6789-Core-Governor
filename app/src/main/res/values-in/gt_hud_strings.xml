@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_theme_gt_boost">Peningkatan GT</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">Performa</string>
+    <string name="gt_hud_tab_tools">Peralatan</string>
+    <string name="gt_hud_frame_rate">Kecepatan bingkai</string>
+    <string name="gt_hud_battery">Baterai</string>
+    <string name="gt_hud_network">Jaringan</string>
+    <string name="gt_hud_temperature">Suhu</string>
+    <string name="gt_hud_level_saver">Hemat daya</string>
+    <string name="gt_hud_level_balanced">Seimbang</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">Respon sentuhan</string>
+    <string name="gt_hud_touch_desc">Ultra menggunakan peningkatan Afterburn. Dapat meningkatkan konsumsi daya dan suhu perangkat.</string>
+    <string name="gt_hud_touch_smart">Cerdas</string>
+    <string name="gt_hud_touch_ultra">Respons sentuhan ultra</string>
+    <string name="gt_hud_refresh_title">Kecepatan penyegaran layar</string>
+    <string name="gt_hud_refresh_auto">Otomatis</string>
+    <string name="gt_hud_keep_colour">Simpan pengaturan warnanya? Ketuk untuk mengonfirmasi</string>
+</resources>

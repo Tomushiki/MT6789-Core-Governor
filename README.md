@@ -37,13 +37,14 @@ No external rule engine, profile daemon, or competing writer runs inside the app
 - **Memory Tuning** (Memory tab, split into Usage, Swap, Kernel and LMK pages; every card collapses to a one-line summary):
   - **Usage**: RAM, cache and swap overview, plus the apply-saved-setup-on-boot switch.
   - **Swap**: ZRAM size and algorithm, ZRAM writeback to a backing file on disk with a live writeback monitor (rates, pressure, I/O, pass history and lifetime bytes), a swap file, zswap (compressor, pool, live debugfs counters) and the ZRAM/swap-file priority order.
-  - **Kernel**: `vm.swappiness`, VFS cache pressure, `min_free_kbytes` and dirty ratios, kswapd / kcompactd core pinning with throttle relief, and ART compile-core limiting.
+  - **Kernel**: `vm.swappiness`, VFS cache pressure, `min_free_kbytes` and dirty ratios, kswapd / kcompactd core pinning with throttle relief, ART compile-core limiting, and the **dex optimization manager** (about 17 providers, pick apps, live per-app progress).
   - **LMK**: lmkd pressure-stall thresholds, free-swap floor and swap-use ceiling, thrashing and downgrade limits, kill timeout and heaviest-task switch, and the low/medium min-free levels, with Stock / Relaxed / Aggressive presets; the phone's own values are remembered and can be put back.
 - **Presets, JSON Backup & Diagnostics**:
   - Built-in and user-named presets with full **JSON export and import** via Storage Access Framework.
   - Dedicated **OPPs** screen showing every parsed GPU OPP entry and a copyable raw `/proc/gpufreqv2/gpufreq_status` debug readout.
   - Timestamped, filterable, copyable **Log** screen and optional boot auto-start.
   - Automatic restore of original CPU governors, original `min`/`max` limits, and GPU `-1` unpin on stop, exit, or crash.
+- **Languages**: English, Bahasa Indonesia, Español, Português (Brasil), Русский, Türkçe, हिन्दी, العربية, Français, Tiếng Việt and فارسی, with right-to-left layout for Arabic and Persian. Pick one under System › Appearance › Language.
 
 ---
 

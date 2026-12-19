@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Escolha um grupo para alterar suas configurações. Os grupos marcados como Ativados estão ativos no momento.</string>
+    <string name="tuning_hub_back">Voltar ao ajuste</string>
+    <string name="tuning_hub_on">Ativado</string>
+    <string name="tuning_hub_off">Desligado</string>
+    <string name="tuning_hub_ranges">Faixas de velocidade</string>
+    <string name="tuning_hub_ranges_d">Velocidade de CPU e GPU mais baixa e mais alta, para aplicativos normais e para jogos.</string>
+    <string name="tuning_hub_control">Resposta e inicialização</string>
+    <string name="tuning_hub_control_d">Quão rápido ele reage, pino de RAM, inicialização na inicialização e proteção keep-alive.</string>
+    <string name="tuning_hub_thermal">Limites de calor</string>
+    <string name="tuning_hub_thermal_d">Diminua a velocidade suavemente antes que o telefone fique muito quente, com cortes de segurança de CPU e GPU.</string>
+    <string name="tuning_hub_power">Limite de potência</string>
+    <string name="tuning_hub_power_d">Mantenha o telefone com um orçamento de watts, com rajadas curtas permitidas.</string>
+    <string name="tuning_hub_screen_off">Salvamento de tela desligada</string>
+    <string name="tuning_hub_screen_off_d">Desça para a velocidade mais baixa enquanto a tela estiver desligada.</string>
+    <string name="tuning_hub_overlay">Overlay</string>
+    <string name="tuning_hub_overlay_d">A pílula de estatísticas na tela: estilo, tamanho, posição e o que mostra.</string>
+    <string name="tuning_hub_nifty">Impulsos e extras de jogo</string>
+    <string name="tuning_hub_nifty_d">Afterburn, caçador de gagueira e fixação de sensor.</string>
+    <string name="tuning_hub_threads">Tópicos do jogo</string>
+    <string name="tuning_hub_threads_d">Escolha em quais núcleos cada thread do jogo é executado.</string>
+    <string name="tuning_hub_presets">Predefinições e hardware</string>
+    <string name="tuning_hub_presets_d">Salve, carregue e faça backup de suas configurações e veja o hardware detectado.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_theme_gt_boost">GT Boost</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">عملکرد</string>
+    <string name="gt_hud_tab_tools">ابزار</string>
+    <string name="gt_hud_frame_rate">نرخ فریم</string>
+    <string name="gt_hud_battery">باتری</string>
+    <string name="gt_hud_network">شبکه</string>
+    <string name="gt_hud_temperature">دما</string>
+    <string name="gt_hud_level_saver">صرفه جویی در انرژی</string>
+    <string name="gt_hud_level_balanced">متعادل</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">پاسخ را لمس کنید</string>
+    <string name="gt_hud_touch_desc">Ultra از تقویت کننده Afterburn استفاده می کند. ممکن است مصرف برق و دمای دستگاه را افزایش دهد.</string>
+    <string name="gt_hud_touch_smart">هوشمند</string>
+    <string name="gt_hud_touch_ultra">پاسخ فوق العاده لمسی</string>
+    <string name="gt_hud_refresh_title">نرخ نوسازی صفحه نمایش</string>
+    <string name="gt_hud_refresh_auto">خودکار</string>
+    <string name="gt_hud_keep_colour">تنظیمات رنگ حفظ شود؟ برای تایید ضربه بزنید</string>
+</resources>

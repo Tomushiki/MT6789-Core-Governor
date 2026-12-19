@@ -110,6 +110,7 @@ import com.example.ui.PresetsScreen
 import com.example.ui.AppsControlScreen
 import com.example.ui.MemoryScreen
 import com.example.ui.MonitorScreen
+import com.example.ui.DexOptUi
 import com.example.ui.OppTableScreen
 import com.example.ui.ProcessMonitorScreen
 import com.example.ui.SystemScreen
@@ -860,6 +861,8 @@ fun CoreGovernorRootScreen(
                 val bootApply by vm.bootApply.collectAsStateWithLifecycle()
                 val kswapdPrefs by vm.kswapdPrefs.collectAsStateWithLifecycle()
                 val artPrefs by vm.artPrefs.collectAsStateWithLifecycle()
+                val dexPrefs by vm.dexPrefs.collectAsStateWithLifecycle()
+                val dexProviders by vm.dexProviders.collectAsStateWithLifecycle()
                 val zswapSaved by vm.zswapSaved.collectAsStateWithLifecycle()
                 val zwbSaved by vm.zwbSaved.collectAsStateWithLifecycle()
                 val zwbLive by vm.zwbLive.collectAsStateWithLifecycle()
@@ -886,6 +889,17 @@ fun CoreGovernorRootScreen(
                     artPrefs = artPrefs,
                     onApplyArt = vm::applyArt,
                     onResetArt = vm::resetArt,
+                    dexOpt = DexOptUi(
+                        state = vm.dexState,
+                        prefs = dexPrefs,
+                        providers = dexProviders,
+                        apps = installedApps,
+                        onPrefs = vm::setDexPrefs,
+                        onRefreshProviders = vm::refreshDexProviders,
+                        onStart = vm::startDexOpt,
+                        onCancel = vm::cancelDexOpt,
+                        onClear = vm::clearDexResults
+                    ),
                     zswapSaved = zswapSaved,
                     onApplyZswap = vm::applyZswap,
                     onForgetZswap = vm::forgetZswap,

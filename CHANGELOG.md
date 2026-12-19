@@ -2,6 +2,55 @@
 
 All notable changes to **CoreGovernor** will be documented in this file.
 
+## 8.0.0 (versionCode 172)
+Rolls up 7.5.1 and 7.6.0 and adds a crash fix and full translations. Every screen is now available in all ten languages, and the Dex optimization card opens without crashing.
+
+### New: Dex optimization manager (was 7.6.0)
+- **Dex optimization manager** (Memory > Kernel, right under "ART compile cores"). Asks Android to compile the apps you choose.
+- Providers: about 17, and only those this phone has are listed (read from `cmd package help` and the Android version). Compile with a filter (assume-verified, extract, verify, space-profile, space, speed-profile, speed, everything-profile, everything), secondary dex only, profile-guided (dump profile then speed-profile), ten Android reasons (bg-dexopt, install, install-fast, install-bulk, first-boot, boot-after-ota, ab-ota, inactive, cmdline, shared), the background dexopt job for one app (Android 14+), force-dex-opt (Android 13 and older), reset to the installed state, delete compiled code.
+- Switches: recompile even if up to date (-f), delete old compiled code first, also compile layouts. The exact command is shown before you start.
+- Choose specific apps in a searchable list; the choice, provider and filter are remembered (and covered by Autosave).
+- Live progress: whole-queue bar plus a bar for the app being compiled (percentage, bytes written, time, dex2oat PID). The percentage is an estimate from the size of the compiled files (Android reports none); it learns the real output size per filter and never shows 100% before the command finishes.
+- Each app runs in its own root process, so the control loop's root shell is never held up. The queue keeps running when you leave the tab; Stop kills the running dex2oat.
+- Log: "DexOpt" lines for start, each app's result and finish.
+- Tests: DexOptLogicTest (commands per provider, package-name safety, availability, marker parsing, progress math).
+
+### Ping (was 7.5.1)
+- Ping: the game server is now picked from the ports the publisher documents when there is such a list. Only Call of Duty: Mobile has one (Activision: UDP 7500-8000), so that range now outranks any busier UDP flow (voice, telemetry). Community port lists for other mobile games are unverified and are not used.
+- Ping: for UDP (no kernel RTT) the ICMP fallback now sends three quick packets and shows the median instead of trusting one packet.
+- Log: a new "Ping candidates" line lists the real ports and traffic of the top flows for the game, so a verified Blood Strike range can be added later.
+
+### Fixed
+- **Dex optimization card crashed when opened.** The "Command" preview line built its text with a placeholder that the command builder rejects as an invalid package name, so it threw every time the card expanded. The preview now builds the line with a valid stand-in and still shows `<package>`. The commands that actually run were never affected.
+
+### Translations
+- The screens added in 7.4 to 7.6 are now translated in all ten languages (Indonesian, Spanish, Brazilian Portuguese, Russian, Turkish, Hindi, Arabic, French, Vietnamese, Persian): Dex optimization, Autosave, GT Boost HUD, Memory (Usage, Swap, Kernel, LMK and the writeback monitor), the Tuning hub, the prediction texts and the shared extra strings. Nothing falls back to English on these screens any more.
+- Checked before release: every language has the same 1,970 translatable strings as English (none missing, none extra, no duplicate names), every file is valid XML, and the placeholders (`%1$d`, `%s` and so on) match the English text in each translated file, so no string can crash or show a wrong value.
+- Arabic and Persian (right-to-left) and the languages with several plural forms (Russian, Arabic) keep their own plural forms.
+
+### Docs and tests
+- User Guide language note updated; README now lists the supported languages.
+- DexOptLogicTest covers the dex opt commands, package-name safety, availability, marker parsing and progress math, and checks the command preview for every provider and with all switches on.
+- Settings, presets and Autosave backups from 7.6.0 load unchanged.
+
+## 7.5.0 (versionCode 169)
+- New: **Autosave** (Tuning > Response & startup). Every 12 hours (adjustable: 1, 2, 3, 6, 12, 24 h, 2, 3 or 7 days, or off) the app saves a zip of all settings and calibrations: config and presets, power model, battery model/history/wear and battery-truth profile, app profiles, rating, Stutter Hunter baseline, App Control lists, appearance (and background image), memory/lmkd/sensor-pin setup and language. Runtime-only state (boot guard, frozen-app state, saved nice values) is not saved on purpose.
+- Copies are kept inside the app and, when root works, also in /sdcard/CoreGovernor/autosave (survives uninstall and clear data). The last 10 are kept; a scheduled save is skipped when nothing changed.
+- "Back up now" and "Restore" buttons. Restore saves the current state first, then applies the chosen backup at the next app start (the app closes itself, open it again).
+- The alarm is re-armed on app start, boot and app update, and a missed save is caught up shortly after the app starts.
+
+## 7.4.2 (versionCode 168)
+- Fix: the GT Boost HUD Power-saving / Balanced / GT selector loaded a whole preset, which reset the game list, overlay settings and other non-performance settings to defaults (so the overlay, crosshair and quick-panel pill disappeared). It now applies only the performance settings (CPU/GPU ranges, power and temperature throttle, poll interval).
+
+## 7.4.1 (versionCode 167)
+- GT Boost HUD: FPS now reads while the HUD is open even when the stats overlay is off (the FPS sampler used to run only with the overlay on).
+- GT Boost HUD: battery value is centred between the gauges; gauges scale with the panel width.
+- GT Boost HUD: ping runs while the HUD is open even with the ping overlay off, shows the protocol (TCP/UDP) under "ms", and the Log screen now records which endpoint was measured and how (kernel / icmp / tcp-connect) so a wrong ping can be traced.
+
+## 7.4 (versionCode 166)
+- New in-game HUD style "GT Boost" (second flagship HUD, Realme GT Boost look): Performance / Tools tabs, frame-rate / battery / network gauges, Power-saving / Balanced / GT selector (green, red in GT), Smart / Ultra touch response (Afterburn), refresh-rate chip, status row, brightness and volume sliders and a 3-column tile grid. Pick it under the in-game HUD theme.
+- Both flagship HUDs now share one QuickHudView contract.
+
 ## [7.3] - 2026-12-18
 
 ### Changed

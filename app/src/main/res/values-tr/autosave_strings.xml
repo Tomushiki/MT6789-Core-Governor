@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">OTOMATİK KAYIT</string>
+    <string name="autosave_switch">Ayarları ve kalibrasyonları otomatik kaydet</string>
+    <string name="autosave_switch_desc">Her ayarın ve uygulamanın öğrendiği her şeyin (güç modeli, pil kalibrasyonu ve geçmişi, uygulama profilleri, ön ayarlar, görünüm) bir kopyasını kaydeder, böylece hiçbir şey kaybolmaz.</string>
+    <string name="autosave_interval">Kaydetme aralığı</string>
+    <string name="autosave_interval_desc">Kopyalamanın ne sıklıkta yapıldığı. Varsayılan 12 saattir. Hiçbir şey değişmediğinde kaydetme işlemi atlanır ve son 10 kopya saklanır.</string>
+    <string name="autosave_hours">%1$d saat</string>
+    <string name="autosave_days">%1$d gün</string>
+    <string name="autosave_never">Henüz kaydetme yok. İlki, uygulama başladıktan kısa bir süre sonra çalışır.</string>
+    <string name="autosave_last_ok">Son kaydetme: %1$s</string>
+    <string name="autosave_last_failed">Son kaydetme %1$s işe yaramadı: %2$s</string>
+    <string name="autosave_where_app">Uygulamanın içinde saklanır.</string>
+    <string name="autosave_where_both">Uygulamanın içinde ve %1$s içinde depolanır; bu, kaldırma işlemine rağmen hayatta kalır.</string>
+    <string name="autosave_where_app_only">Uygulamanın içinde saklanır. Root onu %1$s dizinine kopyalamak için mevcut değildi.</string>
+    <string name="autosave_now">Şimdi yedekle</string>
+    <string name="autosave_restore">Geri yükle</string>
+    <string name="autosave_done">Yedekleme kaydedildi</string>
+    <string name="autosave_failed">Yedekleme başarısız oldu: %1$s</string>
+    <string name="autosave_pick_title">Yedek seç</string>
+    <string name="autosave_none">Henüz yedek bulunamadı.</string>
+    <string name="autosave_cancel">İptal</string>
+    <string name="autosave_confirm_title">Bu yedekleme geri yüklensin mi?</string>
+    <string name="autosave_confirm_body">Ayarlar ve kalibrasyonlar %1$s\'dan alınan yedeklemeyle değiştirilecektir. Önce mevcut durumunuz kaydedilir. Uygulama, uygulamak için kapanır; daha sonra tekrar açın.</string>
+    <string name="autosave_restore_go">Geri yükle</string>
+    <string name="autosave_restart">Geri yükleniyor. Uygulama kapanıyor, tekrar açın.</string>
+    <string name="autosave_restore_failed">Bu yedekleme okunamadı.</string>
+</resources>

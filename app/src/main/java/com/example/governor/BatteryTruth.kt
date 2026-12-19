@@ -35,8 +35,6 @@ data class BatteryTruthState(
     val internalResistanceMohm: Float = 100f,
     /** Voltage lost to load right now (current x internal resistance), in mV. */
     val sagMv: Float = 0f,
-    /** Voltage with the sag added back (the open-circuit voltage estimate), in mV. */
-    val restingMv: Float = 0f,
     val confidencePct: Int = 0,
     val calChargeDone: Boolean = false,
     val calDischargeDone: Boolean = false,
@@ -244,12 +242,6 @@ class BatteryTruthModel {
         return serialize()
     }
 
-    fun clearCalibration() {
-        fullChargeMv = 0f; fullChargeMah = 0f; chargeDone = false; dischargeDone = false
-        calCapMah = 0f; calSlow = false; calQuality = 1f; calCount = 0
-        learnedMv.fill(0f); bucketSum.fill(0f); bucketN.fill(0); abortRuns(); dirty = true
-    }
-
     /**
      * Calibration (v4.5.0, robust): it is learned once and then kept.
      *  - Charge: one charge from 50% or lower up to 100% records the full-charge voltage (this alone settles
@@ -453,7 +445,7 @@ class BatteryTruthModel {
         val pct = raw.coerceIn((gaugePct - 10).coerceAtLeast(0).toFloat(), (gaugePct + 10).coerceAtMost(100).toFloat())
         val conf = (25 + rSamples.coerceAtMost(10) * 3 + (chgSettledTicks / 40).coerceAtMost(20) +
             (if (dischargeDone) 10 else 0)).coerceIn(0, 70)
-        return BatteryTruthState(true, pct, pct - gaugePct, chem, rOhm * 1000f, sagMv, chgOcvV * 1000f, conf,
+        return BatteryTruthState(true, pct, pct - gaugePct, chem, rOhm * 1000f, sagMv, conf,
             chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow, true,
             calDischargeSteps = filledSteps(), calChargeRunPct = if (chargeRun) runLastPct else -1, calQuality = calQuality)
     }
@@ -478,9 +470,8 @@ class BatteryTruthModel {
 
     private fun current(valid: Boolean, gaugePct: Int, sagMv: Float): BatteryTruthState {
         val chem = chemistry()
-        val resting = if (smoothedOcvV > 0f) smoothedOcvV * 1000f else 0f
         if (!valid || smoothedOcvV <= 0f || chem == BatteryChemistry.UNKNOWN || gaugePct !in 0..100) {
-            return BatteryTruthState(false, -1f, 0f, chem, rOhm * 1000f, sagMv, resting, 0,
+            return BatteryTruthState(false, -1f, 0f, chem, rOhm * 1000f, sagMv, 0,
                 chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow,
                 calDischargeSteps = filledSteps(), calChargeRunPct = if (chargeRun) runLastPct else -1, calQuality = calQuality)
         }
@@ -490,7 +481,7 @@ class BatteryTruthModel {
         val pct = raw.coerceIn((gaugePct - 20).coerceAtLeast(0).toFloat(), (gaugePct + 20).coerceAtMost(100).toFloat())
         val conf = (30 + (rSamples.coerceAtMost(10) * 4) + (settledTicks / 40).coerceAtMost(30) +
             (if (chargeDone) 10 else 0) + (if (dischargeDone) 15 else 0)).coerceIn(0, 100)
-        return BatteryTruthState(true, pct, pct - gaugePct, chem, rOhm * 1000f, sagMv, resting, conf,
+        return BatteryTruthState(true, pct, pct - gaugePct, chem, rOhm * 1000f, sagMv, conf,
             chargeDone, dischargeDone, runLabel(), fullChargeMv, fullChargeMah, rSamples, calCapMah, calSlow,
                 calDischargeSteps = filledSteps(), calChargeRunPct = if (chargeRun) runLastPct else -1, calQuality = calQuality)
     }

@@ -30,6 +30,9 @@ class BootReceiver : BroadcastReceiver() {
         val isUpdate = action == Intent.ACTION_MY_PACKAGE_REPLACED
         if (!isBoot && !isUpdate) return
 
+        // v7.5.0: alarms are cleared by a reboot and an app update, so arm the autosave again.
+        try { com.example.data.AutoBackup.reschedule(context) } catch (_: Throwable) {}
+
         val app = context.applicationContext as? CoreGovernorApp ?: return
         if (GameExtrasController.hasPendingRestore(context)) {
             val pending = goAsync()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_theme_gt_boost">GT Boost</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">Производительность</string>
+    <string name="gt_hud_tab_tools">Инструменты</string>
+    <string name="gt_hud_frame_rate">Частота кадров</string>
+    <string name="gt_hud_battery">Батарея</string>
+    <string name="gt_hud_network">Сеть</string>
+    <string name="gt_hud_temperature">Температура</string>
+    <string name="gt_hud_level_saver">Энергосбережение</string>
+    <string name="gt_hud_level_balanced">Сбалансированный</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">Сенсорный отклик</string>
+    <string name="gt_hud_touch_desc">Ультра использует усиление Afterburn. Может увеличиться энергопотребление и температура устройства.</string>
+    <string name="gt_hud_touch_smart">Умный</string>
+    <string name="gt_hud_touch_ultra">Ультра сенсорный отклик</string>
+    <string name="gt_hud_refresh_title">Частота обновления экрана</string>
+    <string name="gt_hud_refresh_auto">Авто</string>
+    <string name="gt_hud_keep_colour">Сохранить настройки цвета? Нажмите, чтобы подтвердить</string>
+</resources>

@@ -59,7 +59,6 @@
     <string name="nav_metrics">Metrics</string>
     <string name="nav_energy">Energy</string>
     <string name="nav_tuning">Tuning</string>
-    <string name="nav_opps">OPPs</string>
     <string name="nav_system">System</string>
     <string name="nav_apps">Apps</string>
     <string name="nav_log">Log</string>
@@ -276,7 +275,6 @@
     <string name="metrics_how_calc_header">HOW THESE ARE CALCULATED</string>
     <string name="metrics_how_calc_body">FPS per watt = FPS shown by the app divided by battery power draw. Work per watt = (CPU cluster frequency × cores × load + GPU frequency × load), in busy GHz, divided by power. Work is an estimate, not a benchmark, so compare it only on this phone. Higher is more efficient. Ratios use a 5-second average and are blank while power is below 0.3 W or there is no FPS.</string>
     <string name="metrics_delete_all_title">Delete all saved sessions?</string>
-    <string name="metrics_delete_all_body">This will permanently remove all saved sessions and cannot be undone.</string>
     <string name="metrics_chg_val">Chg %1$s W</string>
     <string name="metrics_plug_val">Plug 0.0 W</string>
     <string name="metrics_chg_val_unit">Chg %1$s%2$s</string>
@@ -601,13 +599,7 @@
     <string name="tuning_overlay_fine_on">Fine: sliders zoomed to ±10 pts around current value.</string>
     <string name="tuning_overlay_fine_off">Enable Fine to zoom sliders, or use − / + to step.</string>
     <string name="tuning_overlay_fine_chip">Fine</string>
-    <string name="tuning_overlay_compact_size">Compact size (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">Scales the compact overlay pill (%1$d%%–%2$d%% on this screen).</string>
-    <string name="tuning_overlay_expanded_size">Expanded size (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">Scales the expanded overlay card (%1$d%%–%2$d%% on this screen).</string>
-    <string name="tuning_overlay_pos_x">Horizontal position (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">Positions the overlay horizontally along available screen width.</string>
-    <string name="tuning_overlay_pos_y">Vertical position (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">Positions the overlay vertically along available screen height.</string>
     <string name="tuning_overlay_reset_pos">Reset position</string>
     <string name="tuning_overlay_style_header">%1$s overlay</string>
@@ -939,10 +931,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN STOPPED</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • blocked by heat</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • blocked by battery</string>
-    <string name="batt_charge_bands_session">Charged this session: %1$s</string>
-    <string name="batt_charge_bands_lifetime">Charged lifetime: %1$s</string>
-    <string name="batt_charge_voltage">Peak charge voltage: %1$s V (session) • %2$s V (lifetime)</string>
-    <string name="batt_charge_trust">Charge data trust: %1$d%% (fast charging counts less toward capacity)</string>
     <string name="cg_header">CHARGE SLEEP GUARD</string>
     <string name="cg_enable">Charge sleep guard</string>
     <string name="cg_enable_desc">While the screen is off and the phone is charging, stops background apps that wake the CPU and heat the phone. Needs root.</string>
@@ -1008,7 +996,6 @@
     <string name="gtc_pattern_hint">e.g. UnityMain, RenderThread, *Worker*</string>
     <string name="gtc_save_mapping_btn">Save mapping</string>
     <string name="gtc_save_selected_btn">Assign to %1$d selected thread(s)</string>
-    <string name="gtc_add_custom_btn">Add Custom Mapping</string>
     <string name="gtc_mappings_header">SAVED THREAD MAPPINGS (%1$d)</string>
     <string name="gtc_mappings_empty_auto">No custom mappings saved. Auto-classification fallback is enabled for Main, Render, and Worker threads.</string>
     <string name="gtc_mappings_empty">No custom thread mappings configured yet.</string>
@@ -1022,8 +1009,6 @@
     <string name="gtc_target_game_label">Target game</string>
     <string name="gtc_process_label">Process</string>
     <string name="gtc_last_refreshed_label">Updated</string>
-    <string name="gtc_tab_live">Live Threads</string>
-    <string name="gtc_tab_history">Thread History</string>
     <string name="gtc_history_header">THREAD HISTORY</string>
     <string name="gtc_history_desc">Observed thread names are persisted per game so you can inspect and map threads even when the game is no longer in the foreground. Taskset only applies to currently live TIDs.</string>
     <string name="gtc_history_game_picker">History game</string>

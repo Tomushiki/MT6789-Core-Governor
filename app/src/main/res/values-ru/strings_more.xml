@@ -85,7 +85,6 @@
     <string name="gtc_pattern_hint">напр. UnityMain, RenderThread, *Worker*</string>
     <string name="gtc_save_mapping_btn">Сохранить привязку</string>
     <string name="gtc_save_selected_btn">Назначить выбранным потокам: %1$d</string>
-    <string name="gtc_add_custom_btn">Добавить свою привязку</string>
     <string name="gtc_mappings_header">СОХРАНЁННЫЕ ПРИВЯЗКИ ПОТОКОВ (%1$d)</string>
     <string name="gtc_mappings_empty_auto">Своих привязок нет. Автоклассификация включена для потоков Main, Render и Worker.</string>
     <string name="gtc_mappings_empty">Своих привязок потоков пока нет.</string>
@@ -99,8 +98,6 @@
     <string name="gtc_target_game_label">Целевая игра</string>
     <string name="gtc_process_label">Процесс</string>
     <string name="gtc_last_refreshed_label">Обновлено</string>
-    <string name="gtc_tab_live">Живые потоки</string>
-    <string name="gtc_tab_history">История потоков</string>
     <string name="gtc_history_header">ИСТОРИЯ ПОТОКОВ</string>
     <string name="gtc_history_desc">Имена замеченных потоков сохраняются для каждой игры, чтобы вы могли просматривать и привязывать их, даже когда игра уже не на переднем плане. Taskset применяется только к действующим TID.</string>
     <string name="gtc_history_game_picker">Игра из истории</string>

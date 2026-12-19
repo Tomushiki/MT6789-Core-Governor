@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">گروهی را برای تغییر تنظیمات آن انتخاب کنید. گروه‌هایی که روشن شده‌اند در حال حاضر فعال هستند.</string>
+    <string name="tuning_hub_back">بازگشت به تنظیم</string>
+    <string name="tuning_hub_on">روشن</string>
+    <string name="tuning_hub_off">خاموش</string>
+    <string name="tuning_hub_ranges">محدوده های سرعت</string>
+    <string name="tuning_hub_ranges_d">کمترین و بالاترین سرعت CPU و GPU، برای برنامه های معمولی و برای بازی ها.</string>
+    <string name="tuning_hub_control">پاسخگویی و راه اندازی</string>
+    <string name="tuning_hub_control_d">با چه سرعتی واکنش نشان می‌دهد، پین RAM، راه‌اندازی در هنگام راه‌اندازی و محافظت از زنده نگه داشتن.</string>
+    <string name="tuning_hub_thermal">محدودیت‌های حرارتی</string>
+    <string name="tuning_hub_thermal_d">قبل از داغ شدن بیش از حد تلفن، سرعت را به آرامی کاهش دهید، با بریدگی های ایمنی CPU و GPU.</string>
+    <string name="tuning_hub_power">محدودیت توان</string>
+    <string name="tuning_hub_power_d">تلفن را با بودجه وات نگه دارید، با جهش کوتاه مجاز.</string>
+    <string name="tuning_hub_screen_off">صرفه جویی در صفحه نمایش خاموش</string>
+    <string name="tuning_hub_screen_off_d">در حالی که صفحه نمایش خاموش است به کمترین سرعت کاهش دهید.</string>
+    <string name="tuning_hub_overlay">اورلی</string>
+    <string name="tuning_hub_overlay_d">قرص آمار روی صفحه: سبک، اندازه، موقعیت و آنچه که نشان می دهد.</string>
+    <string name="tuning_hub_nifty">تقویت ها و موارد اضافی بازی</string>
+    <string name="tuning_hub_nifty_d">پس سوز، لکنت شکارچی و سنسور سنجاق.</string>
+    <string name="tuning_hub_threads">تاپیک های بازی</string>
+    <string name="tuning_hub_threads_d">انتخاب کنید که هر رشته بازی روی کدام هسته اجرا شود.</string>
+    <string name="tuning_hub_presets">تنظیمات و سخت افزار</string>
+    <string name="tuning_hub_presets_d">تنظیمات خود را ذخیره، بارگیری و پشتیبان بگیرید و سخت افزار شناسایی شده را ببینید.</string>
+</resources>

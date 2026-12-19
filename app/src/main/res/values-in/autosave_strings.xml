@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">SIMPAN OTOMATIS</string>
+    <string name="autosave_switch">Simpan otomatis setelan dan kalibrasi</string>
+    <string name="autosave_switch_desc">Menyimpan salinan setiap pengaturan dan semua yang telah dipelajari aplikasi (model daya, kalibrasi dan riwayat baterai, profil aplikasi, preset, tampilan) sehingga tidak ada yang hilang.</string>
+    <string name="autosave_interval">Simpan setiap</string>
+    <string name="autosave_interval_desc">Seberapa sering salinannya dibuat. Standarnya adalah 12 jam. Penyimpanan dilewati jika tidak ada perubahan, dan 10 salinan terakhir disimpan.</string>
+    <string name="autosave_hours">%1$d jam</string>
+    <string name="autosave_days">%1$d hari</string>
+    <string name="autosave_never">Belum ada simpanan. Yang pertama berjalan segera setelah aplikasi dimulai.</string>
+    <string name="autosave_last_ok">Penyimpanan terakhir: %1$s</string>
+    <string name="autosave_last_failed">Penyimpanan terakhir %1$s tidak berhasil: %2$s</string>
+    <string name="autosave_where_app">Disimpan di dalam aplikasi.</string>
+    <string name="autosave_where_both">Disimpan di dalam aplikasi dan di %1$s, yang tetap bertahan saat dicopot pemasangannya.</string>
+    <string name="autosave_where_app_only">Disimpan di dalam aplikasi. Root tidak tersedia untuk disalin ke %1$s.</string>
+    <string name="autosave_now">Buat cadangan sekarang</string>
+    <string name="autosave_restore">Pulihkan</string>
+    <string name="autosave_done">Cadangan disimpan</string>
+    <string name="autosave_failed">Pencadangan gagal: %1$s</string>
+    <string name="autosave_pick_title">Pilih cadangan</string>
+    <string name="autosave_none">Belum ada cadangan yang ditemukan.</string>
+    <string name="autosave_cancel">Batal</string>
+    <string name="autosave_confirm_title">Pulihkan cadangan ini?</string>
+    <string name="autosave_confirm_body">Pengaturan dan kalibrasi akan diganti dengan cadangan dari %1$s. Status Anda saat ini disimpan terlebih dahulu. Aplikasi ditutup untuk menerapkannya; buka lagi setelahnya.</string>
+    <string name="autosave_restore_go">Pulihkan</string>
+    <string name="autosave_restart">Memulihkan. Aplikasi ditutup, buka lagi.</string>
+    <string name="autosave_restore_failed">Cadangan itu tidak dapat dibaca.</string>
+</resources>

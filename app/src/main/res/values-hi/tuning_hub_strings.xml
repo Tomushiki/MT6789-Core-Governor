@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">किसी समूह की सेटिंग बदलने के लिए उसे चुनें. चालू चिह्नित समूह अभी सक्रिय हैं।</string>
+    <string name="tuning_hub_back">ट्यूनिंग पर वापस जाएँ</string>
+    <string name="tuning_hub_on">चालू</string>
+    <string name="tuning_hub_off">बंद</string>
+    <string name="tuning_hub_ranges">गति सीमाएँ</string>
+    <string name="tuning_hub_ranges_d">सामान्य ऐप्स और गेम के लिए न्यूनतम और उच्चतम सीपीयू और जीपीयू गति।</string>
+    <string name="tuning_hub_control">प्रतिक्रिया और स्टार्टअप</string>
+    <string name="tuning_hub_control_d">यह कितनी तेजी से प्रतिक्रिया करता है, रैम पिन, बूट पर प्रारंभ और जीवित सुरक्षा।</string>
+    <string name="tuning_hub_thermal">हीट सीमाएँ</string>
+    <string name="tuning_hub_thermal_d">सीपीयू और जीपीयू सुरक्षा कटऑफ के साथ, फोन के बहुत गर्म होने से पहले धीरे से धीमा करें।</string>
+    <string name="tuning_hub_power">पावर सीमा</string>
+    <string name="tuning_hub_power_d">फ़ोन को वॉट के बजट में रखें, जिसमें छोटी-छोटी फुहारों की अनुमति हो।</string>
+    <string name="tuning_hub_screen_off">स्क्रीन-ऑफ़ सेविंग</string>
+    <string name="tuning_hub_screen_off_d">स्क्रीन बंद होने पर सबसे कम गति पर आएँ।</string>
+    <string name="tuning_hub_overlay">ओवरले</string>
+    <string name="tuning_hub_overlay_d">ऑन-स्क्रीन सांख्यिकी गोली: शैली, आकार, स्थिति और यह क्या दिखाती है।</string>
+    <string name="tuning_hub_nifty">खेल को बढ़ावा और अतिरिक्त सुविधाएं</string>
+    <string name="tuning_hub_nifty_d">आफ्टरबर्न, स्टटर हंटर और सेंसर पिनिंग।</string>
+    <string name="tuning_hub_threads">गेम थ्रेड्सगेम थ्रेड्स</string>
+    <string name="tuning_hub_threads_d">चुनें कि प्रत्येक गेम थ्रेड किस कोर पर चलता है।</string>
+    <string name="tuning_hub_presets">प्रीसेट और हार्डवेयर</string>
+    <string name="tuning_hub_presets_d">अपनी सेटिंग्स सहेजें, लोड करें और बैकअप लें, और पता लगाए गए हार्डवेयर को देखें।</string>
+</resources>

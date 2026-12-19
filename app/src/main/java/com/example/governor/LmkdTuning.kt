@@ -101,8 +101,6 @@ data class LmkInfo(
 
     fun int(key: String): Int? = text(key)?.toIntOrNull()
 
-    fun bool(key: String): Boolean? = text(key)?.let { it == "true" || it == "1" }
-
     val partialMs: Int? get() = int(LmkdTuning.KEY_PARTIAL)
     val completeMs: Int? get() = int(LmkdTuning.KEY_COMPLETE)
     val swapLowPct: Int? get() = int(LmkdTuning.KEY_SWAP)

@@ -82,7 +82,6 @@ enum class ComparisonMetricKind(val higherIsBetter: Boolean, val decimals: Int, 
 data class ComparisonCell(
     val value: Float,
     val formatted: String,
-    val deltaValue: Float,
     val deltaText: String,
     val direction: MetricDirection
 )
@@ -107,12 +106,10 @@ enum class ComparisonWarning {
 }
 
 data class VerdictEntry(
-    val sessionIndex: Int,
     val label: String,
     val fpsDelta: Float,
     val wattsDelta: Float,
     val tempDelta: Float,
-    val scoreDelta: Float,
     val changedFields: List<Triple<String, String, String>>
 )
 
@@ -251,7 +248,7 @@ object SessionComparisonLogic {
                 val v = metricValue(info, kind, weights)
                 val formatted = fmtVal(v, kind.decimals, kind.unit)
                 if (idx == 0 || !v.isFinite() || !baseVal.isFinite()) {
-                    ComparisonCell(v, formatted, Float.NaN, if (idx == 0) "" else "-", MetricDirection.NA)
+                    ComparisonCell(v, formatted, if (idx == 0) "" else "-", MetricDirection.NA)
                 } else {
                     val delta = v - baseVal
                     val eps = when (kind.decimals) {
@@ -267,7 +264,7 @@ object SessionComparisonLogic {
                     val arrow = if (delta > 0f) "↑" else if (delta < 0f) "↓" else ""
                     val sign = if (delta >= 0f) "+" else ""
                     val deltaStr = "$arrow $sign${String.format(Locale.US, "%.${kind.decimals}f%s", delta, kind.unit)}".trim()
-                    ComparisonCell(v, formatted, delta, deltaStr, dir)
+                    ComparisonCell(v, formatted, deltaStr, dir)
                 }
             }
             ComparisonMetricRow(kind, cells)
@@ -306,15 +303,12 @@ object SessionComparisonLogic {
         }
 
         val base = sessions[0]
-        val baseScore = SessionScoring.compositeScore(base.summary, weights)
         val baseMap = maps[0]
         val verdicts = (1 until sessions.size).map { idx ->
             val cur = sessions[idx]
-            val curScore = SessionScoring.compositeScore(cur.summary, weights)
             val fpsDelta = if (cur.summary.avgFps.isFinite() && base.summary.avgFps.isFinite()) cur.summary.avgFps - base.summary.avgFps else Float.NaN
             val wDelta = if (cur.summary.avgWatts.isFinite() && base.summary.avgWatts.isFinite()) cur.summary.avgWatts - base.summary.avgWatts else Float.NaN
             val tDelta = if (cur.summary.avgTempC.isFinite() && base.summary.avgTempC.isFinite()) cur.summary.avgTempC - base.summary.avgTempC else Float.NaN
-            val sDelta = if (curScore.isFinite() && baseScore.isFinite()) curScore - baseScore else Float.NaN
             val curMap = maps[idx]
             val changes = if (baseMap != null && curMap != null) {
                 FIELD_ORDER.mapNotNull { k ->
@@ -324,7 +318,7 @@ object SessionComparisonLogic {
                 }
             } else emptyList()
             val letter = ('A' + idx).toString()
-            VerdictEntry(idx, letter, fpsDelta, wDelta, tDelta, sDelta, changes)
+            VerdictEntry(letter, fpsDelta, wDelta, tDelta, changes)
         }
 
         return SessionComparisonResult(
@@ -355,10 +349,7 @@ data class TweakImpactEntry(
     val fromCount: Int,
     val toCount: Int,
     val confidence: ImpactConfidence
-) {
-    val totalSessions: Int
-        get() = fromCount + toCount
-}
+)
 
 data class TweakImpactReport(
     val packageName: String,

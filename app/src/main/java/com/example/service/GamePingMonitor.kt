@@ -19,6 +19,7 @@ import android.content.Context
 import android.os.Build
 import com.example.governor.GovernorEngine
 import com.example.model.GovernorMode
+import com.example.model.LogLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,6 +62,7 @@ class GamePingMonitor(
     private var lastUid: Int = -1
     private var lastRttMs: Float = -1f
     private var lastEndpointKey: String = ""
+    private var lastDiagKey: String = ""
     private val recentRtt = ArrayDeque<Float>()
 
     fun start() {
@@ -72,7 +74,7 @@ class GamePingMonitor(
                 screenInteractive,
                 consumers
             ) { (showPing, games), (running, mode, fgPkg), interactive, activeConsumers ->
-                val activeGame = running && interactive && showPing &&
+                val activeGame = running && interactive && (showPing || "gt" in activeConsumers) &&
                     activeConsumers.isNotEmpty() &&
                     mode == GovernorMode.GAME &&
                     fgPkg.isNotBlank() &&
@@ -213,7 +215,7 @@ class GamePingMonitor(
             }
         }
 
-        val best = OverlayExtrasLogic.pickGameEndpoint(candidates, lastEndpointKey) ?: return PingSnapshot()
+        val best = OverlayExtrasLogic.pickGameEndpoint(candidates, lastEndpointKey, pkg) ?: return PingSnapshot()
         val endpointKey = "${best.protocol}:${best.ip}:${best.port}"
         if (endpointKey != lastEndpointKey) {
             lastRttMs = -1f
@@ -223,9 +225,31 @@ class GamePingMonitor(
 
         var rttMs: Float? = best.kernelRttMs
         val rttVarMs: Float? = best.kernelRttVarMs
+        var source = if (rttMs != null) "kernel" else ""
 
         if (rttMs == null) {
-            rttMs = measureFallbackRttMs(best.ip, best.port)
+            val fb = measureFallbackRttMs(best.ip, best.port)
+            rttMs = fb?.first
+            source = fb?.second.orEmpty()
+        }
+        // v7.4: one log line per endpoint/method change, so a wrong ping can be traced to the connection it measured.
+        val diagKey = "$endpointKey/$source"
+        if (diagKey != lastDiagKey) {
+            lastDiagKey = diagKey
+            // v7.5.1: the real ports this game shows, so a verified port range can be added to GamePortHints.
+            engine.log(
+                LogLevel.INFO,
+                "Ping",
+                "candidates for $pkg: " + candidates.sortedByDescending { it.trafficScore }.take(6).joinToString("; ") {
+                    "${it.protocol} ${it.ip}:${it.port} score=${it.trafficScore}"
+                }
+            )
+            engine.log(
+                LogLevel.INFO,
+                "Ping",
+                "endpoint ${best.protocol} ${best.ip}:${best.port} via ${source.ifEmpty { "none" }} " +
+                    "(candidates=${candidates.size}, rtt=${rttMs?.let { String.format("%.0f", it) } ?: "n/a"} ms)"
+            )
         }
         if (rttMs == null || !rttMs.isFinite() || rttMs < 0f) {
             return PingSnapshot(protocol = best.protocol, remoteHost = best.ip)
@@ -246,10 +270,14 @@ class GamePingMonitor(
         )
     }
 
-    private suspend fun measureFallbackRttMs(ip: String, port: Int): Float? {
+    /** Returns the RTT in ms and how it was measured ("icmp" or "tcp-connect"). */
+    private suspend fun measureFallbackRttMs(ip: String, port: Int): Pair<Float, String>? {
         // Short ICMP ping first (1 packet, 1s timeout), then TCP connect fallback if ICMP is blocked.
+        // v7.5.1: three quick packets and the median (one packet was often an outlier; the game's own ping is smoothed).
+        val multiOut = engine.scanShell.exec("ping -c 3 -W 1 -i 0.2 $ip 2>/dev/null").stdout
+        OverlayExtrasLogic.parseIcmpPingMedianMs(multiOut)?.let { return it to "icmp" }
         val icmpOut = engine.scanShell.exec("ping -c 1 -W 1 $ip 2>/dev/null").stdout
-        OverlayExtrasLogic.parseIcmpPingMs(icmpOut)?.let { return it }
+        OverlayExtrasLogic.parseIcmpPingMs(icmpOut)?.let { return it to "icmp" }
 
         if (port <= 0) return null
         return try {
@@ -257,7 +285,7 @@ class GamePingMonitor(
             Socket().use { sock ->
                 sock.connect(InetSocketAddress(ip, port), 1000)
             }
-            ((System.nanoTime() - t0) / 1_000_000f).takeIf { it in 0.1f..2000f }
+            ((System.nanoTime() - t0) / 1_000_000f).takeIf { it in 0.1f..2000f }?.let { it to "tcp-connect" }
         } catch (_: Throwable) {
             null
         }

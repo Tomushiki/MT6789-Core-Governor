@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">التنبؤ المبكر بالحرارة</string>
+    <string name="predict_desc">يخفف من حدة وحدة المعالجة المركزية ووحدة معالجة الرسومات قليلاً (ما يصل إلى 12%) عندما ترتفع درجة الحرارة بسرعة نحو الحد الأقصى.</string>
+    <string name="predict_lead">انظر للأمام</string>
+    <string name="predict_lead_desc">ما هو الوقت المناسب للرد قبل الوصول إلى الحد الأقصى؟</string>
+    <string name="history_header">تاريخ النتيجة</string>
+    <string name="history_empty">تظهر النقطة الأولى بعد 30 دقيقة من الاستخدام على البطارية.</string>
+    <string name="history_latest">الأحدث: %1$d (%2$s)</string>
+    <string name="history_note">نقطة واحدة لكل 30 دقيقة من الاستخدام. توضح الخطوط المحددة مكان تغيير إعدادات دواسة الوقود. لم يتم تضمين الاستعداد هنا.</string>
+</resources>

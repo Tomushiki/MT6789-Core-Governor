@@ -159,9 +159,6 @@ object GameThreadLogic {
     fun normalizeStoredHexMask(rawMask: String): String? =
         sanitizeHexMask(rawMask, MAX_SUPPORTED_CORES)
 
-    fun isValidHexMask(rawMask: String, availableCpuCount: Int = UI_CORE_COUNT): Boolean =
-        sanitizeHexMask(rawMask, availableCpuCount) != null
-
     fun hexMaskToCores(mask: String, availableCpuCount: Int = MAX_SUPPORTED_CORES): Set<Int> {
         val valid = sanitizeHexMask(mask, availableCpuCount) ?: return emptySet()
         val bits = valid.toULongOrNull(16) ?: return emptySet()

@@ -85,7 +85,6 @@
     <string name="gtc_pattern_hint">مثلاً UnityMain, RenderThread, *Worker*</string>
     <string name="gtc_save_mapping_btn">ذخیره نگاشت</string>
     <string name="gtc_save_selected_btn">اختصاص به %1$d نخ انتخاب‌شده</string>
-    <string name="gtc_add_custom_btn">افزودن نگاشت سفارشی</string>
     <string name="gtc_mappings_header">نگاشت‌های ذخیره‌شده نخ (%1$d)</string>
     <string name="gtc_mappings_empty_auto">نگاشت سفارشی ذخیره نشده است. دسته‌بندی خودکار برای نخ‌های Main، Render و Worker فعال است.</string>
     <string name="gtc_mappings_empty">هنوز نگاشت سفارشی نخ تنظیم نشده است.</string>
@@ -99,8 +98,6 @@
     <string name="gtc_target_game_label">بازی هدف</string>
     <string name="gtc_process_label">فرایند</string>
     <string name="gtc_last_refreshed_label">به‌روزرسانی</string>
-    <string name="gtc_tab_live">نخ‌های زنده</string>
-    <string name="gtc_tab_history">تاریخچه نخ‌ها</string>
     <string name="gtc_history_header">تاریخچه نخ‌ها</string>
     <string name="gtc_history_desc">نام نخ‌های مشاهده‌شده برای هر بازی ذخیره می‌شود تا حتی وقتی بازی دیگر در پیش‌زمینه نیست بتوانید آن‌ها را بررسی و نگاشت کنید. Taskset فقط روی TIDهای زنده فعلی اعمال می‌شود.</string>
     <string name="gtc_history_game_picker">بازی تاریخچه</string>
@@ -136,10 +133,6 @@
     <string name="bo_wear_cause_cold_charge">شارژ در سرما</string>
     <string name="bo_wear_cause_heavy_draw">مصرف سنگین</string>
     <string name="bo_wear_cause_deep">چرخه عمیق</string>
-    <string name="batt_charge_bands_session">در این جلسه شارژ شد: %1$s</string>
-    <string name="batt_charge_bands_lifetime">در کل شارژ شد: %1$s</string>
-    <string name="batt_charge_voltage">بیشینه ولتاژ شارژ: %1$s V (جلسه) • %2$s V (کل)</string>
-    <string name="batt_charge_trust">اطمینان داده شارژ: %1$d%% (شارژ سریع کمتر در ظرفیت حساب می‌شود)</string>
     <string name="cg_header">محافظ خواب هنگام شارژ</string>
     <string name="cg_enable">محافظ خواب هنگام شارژ</string>
     <string name="cg_enable_desc">وقتی صفحه خاموش است و گوشی در حال شارژ، برنامه‌های پس‌زمینه‌ای را که CPU را بیدار می‌کنند و گوشی را گرم می‌کنند متوقف می‌کند. نیاز به روت دارد.</string>

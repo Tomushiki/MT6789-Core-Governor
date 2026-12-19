@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">AUTOSAVE</string>
+    <string name="autosave_switch">Autosave settings and calibrations</string>
+    <string name="autosave_switch_desc">Saves a copy of every setting and everything the app has learned (power model, battery calibration and history, app profiles, presets, appearance) so none of it can be lost.</string>
+    <string name="autosave_interval">Save every</string>
+    <string name="autosave_interval_desc">How often the copy is made. The default is 12 hours. A save is skipped when nothing changed, and the last 10 copies are kept.</string>
+    <string name="autosave_hours">%1$d h</string>
+    <string name="autosave_days">%1$d days</string>
+    <string name="autosave_never">No save yet. The first one runs shortly after the app starts.</string>
+    <string name="autosave_last_ok">Last save: %1$s</string>
+    <string name="autosave_last_failed">Last save %1$s did not work: %2$s</string>
+    <string name="autosave_where_app">Stored inside the app.</string>
+    <string name="autosave_where_both">Stored inside the app and in %1$s, which survives uninstalling.</string>
+    <string name="autosave_where_app_only">Stored inside the app. Root was not available to copy it to %1$s.</string>
+    <string name="autosave_now">Back up now</string>
+    <string name="autosave_restore">Restore</string>
+    <string name="autosave_done">Backup saved</string>
+    <string name="autosave_failed">Backup failed: %1$s</string>
+    <string name="autosave_pick_title">Choose a backup</string>
+    <string name="autosave_none">No backups found yet.</string>
+    <string name="autosave_cancel">Cancel</string>
+    <string name="autosave_confirm_title">Restore this backup?</string>
+    <string name="autosave_confirm_body">Settings and calibrations will be replaced with the backup from %1$s. Your current state is saved first. The app closes to apply it; open it again afterwards.</string>
+    <string name="autosave_restore_go">Restore</string>
+    <string name="autosave_restart">Restoring. The app is closing, open it again.</string>
+    <string name="autosave_restore_failed">That backup could not be read.</string>
+</resources>

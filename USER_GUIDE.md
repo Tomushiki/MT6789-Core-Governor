@@ -159,7 +159,7 @@ If the governor does not stay running for a minute after an automatic start at b
 
 - **Protect from being killed (root).** Tuning > Control. On by default. Keeps CoreGovernor and its root helper from being killed by the system and restarts the service if it dies while the governor is meant to be running. The status line shows what is applied (for example oom_score_adj, whitelisted, standby, phantom killer, watchdog). Switching it off restores the system settings it changed. If your phone still kills the app, also allow background activity in the app's system settings.
 - **Afterburn toast.** A short pill at the top of the screen when Afterburn starts boosting a selected app. It never takes touches. Needs the overlay permission. Switch: Tuning > Afterburn > Afterburn toast.
-- **Language.** System tab > Appearance > Language (includes Persian, right-to-left). Changes apply at once.
+- **Language.** System tab > Appearance > Language. Available: English, Bahasa Indonesia, Español, Português (Brasil), Русский, Türkçe, हिन्दी, العربية, Français, Tiếng Việt and فارسی (Arabic and Persian are right-to-left). Changes apply at once. Every screen is translated, including Dex optimization, Autosave, the GT Boost HUD and the Memory tab (8.0.0).
 - **Updates.** Turn on "Include pre-releases" if you want test versions. If GitHub says you are rate limited, the message tells you when to try again.
 
 ## 7j. Stutter Hunter (Tuning > Power)
@@ -246,6 +246,30 @@ It is a process monitor only: while "Keep watching" is on, the app notices a com
 cores while it runs. No system settings are changed and nothing is applied at boot. Compiles on little cores take
 longer. JIT compilation inside a running app cannot be moved. Reset forgets the choice and frees running compiles.
 
+## 7r1. Dex optimization (Memory › Kernel, 7.6.0)
+
+Sits right under "ART compile cores" because both are about ART's compiler. It asks Android to compile apps you pick,
+so they start and run faster. Needs root.
+
+1. **Provider**: how the compile is requested. About 17 are offered, and only the ones this phone really has are shown
+   (the app reads `cmd package help` and your Android version). Groups: *Filters* (compile with a filter you choose,
+   secondary dex only, profile-guided), *Android reasons* (bg-dexopt, install, install-fast, install-bulk, first-boot,
+   boot-after-ota, ab-ota, inactive, cmdline, shared: Android picks the filter for each), *Jobs* (the background
+   optimisation job for one app on Android 14+, force-dex-opt on Android 13 and older) and *Maintenance* (reset to the
+   installed state, delete compiled code).
+2. **How much to compile** (filters): assume-verified, extract, verify, space-profile, space, speed-profile, speed,
+   everything-profile, everything. Speed-profile is Android's usual choice; speed and everything take longest and make
+   the biggest files.
+3. **Switches**: recompile even if up to date (-f), delete old compiled code first, also compile layouts. The exact
+   command is shown under the switches.
+4. **Apps**: "Choose apps" opens a searchable list (system apps hidden until you ask). Your choice is remembered and is
+   part of Autosave.
+5. **Start / Stop**: apps run one after another. The card shows the whole queue and, for the app being compiled right
+   now, a bar with the percentage, the bytes written, the time and the dex2oat process. Android gives no percentage
+   while compiling, so this is an estimate from the size of the compiled files (it gets better after a few runs
+   because the app learns the real output size per filter). It never shows 100% before Android says it is finished.
+   It keeps running if you leave the screen. Stop kills the running dex2oat, so that app is reported as failed.
+
 ## 7r2. Zswap (Memory › Swap, 5.6.0)
 
 Zswap is a compressed cache in front of your swap: pages the kernel wants to swap out are kept compressed in RAM first,
@@ -319,7 +343,7 @@ shows the thresholds it has right now and lets you set them:
 
 - **Monitor**: Live, Metrics, Presets and HUD pages behind one switch on top (Metrics used to be its own tab).
 - **Apps**: Apps and Control pages behind one switch (Control used to be its own tab).
-- **Memory**: Usage, Swap, Kernel and LMK pages behind one switch on top. Usage holds the RAM overview and the boot switch, Swap holds ZRAM, ZRAM writeback and its live monitor, the swap file, zswap and swap priority, Kernel holds the VM values, kswapd and ART compile cores, and LMK holds the low-memory killer card. The app remembers the last page you were on. Every Memory card collapses to a title and one-line summary; RAM starts expanded and the most recently applied card expands automatically.
+- **Memory**: Usage, Swap, Kernel and LMK pages behind one switch on top. Usage holds the RAM overview and the boot switch, Swap holds ZRAM, ZRAM writeback and its live monitor, the swap file, zswap and swap priority, Kernel holds the VM values, kswapd, ART compile cores and the dex optimization manager, and LMK holds the low-memory killer card. The app remembers the last page you were on. Every Memory card collapses to a title and one-line summary; RAM starts expanded and the most recently applied card expands automatically.
 - **Tuning**: opens on a list of groups (Speed ranges, Response & startup, Heat limits, Power limit, Screen-off saving, Overlay, Game boosts & extras, Game threads, Presets & hardware). Tap one to open it; use the back arrow to return. Groups with an On/Off badge show whether the feature is active.
 
 ## 7s2. Foreground priority (Energy tab, 6.1.0)
@@ -386,3 +410,8 @@ Use at your own risk. See the warning in the README.
 - **If the edge handle or the HUD does not appear (6.1.3, 6.1.4, 6.1.7, 6.1.8):** the edge handle is games-only (detected/forced Game mode). Failures are retried automatically and written to the Log tab under `GameHUD` (for example `handle addView failed: ...`). The log says why the handle is hidden (`quick panel is off`, `no game detected and Game mode not forced`, `screen is off`, `Display over other apps...`) and where it was shown. If it says “no game detected…”, add the game in **Apps → Games** or force **Game** mode. The handle is repositioned against the current screen size after rotation. If the log shows no failure but nothing is visible, the game may be hiding overlay windows (`HIDE_OVERLAY_WINDOWS`).
 - Presets never change your HUD settings.
 
+
+## 7t. Autosave (Tuning > Response & startup, 7.5.0)
+- Saves a zip of all your settings and learned calibrations (config, presets, power model, battery model/history/wear, app profiles, rating, appearance, memory setup, language) every 12 hours. The interval is adjustable (1, 2, 3, 6, 12, 24 h, 2, 3, 7 days) and the switch turns it off.
+- Copies live inside the app and, when root works, in /sdcard/CoreGovernor/autosave, which survives uninstalling. The last 10 are kept; a save is skipped when nothing changed.
+- **Back up now** makes a copy immediately. **Restore** lists the copies; picking one saves your current state first, then the app closes and applies it when you open it again.

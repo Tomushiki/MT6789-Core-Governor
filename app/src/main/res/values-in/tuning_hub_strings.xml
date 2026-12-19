@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Pilih grup untuk mengubah pengaturannya. Grup yang ditandai Aktif sedang aktif saat ini.</string>
+    <string name="tuning_hub_back">Kembali ke Penyetelan</string>
+    <string name="tuning_hub_on">Aktif</string>
+    <string name="tuning_hub_off">Mati</string>
+    <string name="tuning_hub_ranges">Rentang kecepatan</string>
+    <string name="tuning_hub_ranges_d">Kecepatan CPU dan GPU terendah dan tertinggi, untuk aplikasi normal dan game.</string>
+    <string name="tuning_hub_control">Respon &amp; permulaan</string>
+    <string name="tuning_hub_control_d">Seberapa cepat reaksinya, pin RAM, mulai saat boot dan perlindungan tetap hidup.</string>
+    <string name="tuning_hub_thermal">Batas panas</string>
+    <string name="tuning_hub_thermal_d">Perlambat secara perlahan sebelum ponsel menjadi terlalu panas, dengan penghentian keamanan CPU dan GPU.</string>
+    <string name="tuning_hub_power">Batas daya</string>
+    <string name="tuning_hub_power_d">Pegang telepon sesuai anggaran watt, dengan semburan singkat diperbolehkan.</string>
+    <string name="tuning_hub_screen_off">Penghematan layar mati</string>
+    <string name="tuning_hub_screen_off_d">Turun ke kecepatan terendah saat layar mati.</string>
+    <string name="tuning_hub_overlay">Overlay</string>
+    <string name="tuning_hub_overlay_d">Pil statistik di layar: gaya, ukuran, posisi, dan apa yang ditampilkan.</string>
+    <string name="tuning_hub_nifty">Peningkatan &amp; ekstra game</string>
+    <string name="tuning_hub_nifty_d">Afterburn, pemburu gagap, dan penyematan sensor.</string>
+    <string name="tuning_hub_threads">Utas permainan</string>
+    <string name="tuning_hub_threads_d">Pilih inti mana yang dijalankan setiap thread game.</string>
+    <string name="tuning_hub_presets">Preset &amp; perangkat keras</string>
+    <string name="tuning_hub_presets_d">Simpan, muat, dan buat cadangan pengaturan Anda, dan lihat perangkat keras yang terdeteksi.</string>
+</resources>

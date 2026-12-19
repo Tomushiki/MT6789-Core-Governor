@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">Выберите группу, чтобы изменить ее настройки. Группы с пометкой «Включено» сейчас активны.</string>
+    <string name="tuning_hub_back">Вернуться к настройке</string>
+    <string name="tuning_hub_on">Включено</string>
+    <string name="tuning_hub_off">Выкл.</string>
+    <string name="tuning_hub_ranges">Диапазоны скоростей</string>
+    <string name="tuning_hub_ranges_d">Самая низкая и самая высокая скорость процессора и графического процессора для обычных приложений и игр.</string>
+    <string name="tuning_hub_control">Ответ и запуск</string>
+    <string name="tuning_hub_control_d">Насколько быстро он реагирует, контакт ОЗУ, запуск при загрузке и постоянная защита.</string>
+    <string name="tuning_hub_thermal">Тепловые лимиты</string>
+    <string name="tuning_hub_thermal_d">Аккуратно снижайте скорость, пока телефон не перегрелся, благодаря защитным отключениям процессора и графического процессора.</string>
+    <string name="tuning_hub_power">Лимит мощности</string>
+    <string name="tuning_hub_power_d">Держите телефон в пределах ваттного бюджета, допуская короткие импульсы.</string>
+    <string name="tuning_hub_screen_off">Сохранение при выключенном экране</string>
+    <string name="tuning_hub_screen_off_d">Снизьте скорость до минимальной, пока экран выключен.</string>
+    <string name="tuning_hub_overlay">Оверлей</string>
+    <string name="tuning_hub_overlay_d">Экранная табличка со статистикой: стиль, размер, положение и то, что она показывает.</string>
+    <string name="tuning_hub_nifty">Улучшения и дополнения игры</string>
+    <string name="tuning_hub_nifty_d">Форсаж, охотник за заиканием и фиксация датчика.</string>
+    <string name="tuning_hub_threads">Игровые темы</string>
+    <string name="tuning_hub_threads_d">Выберите, на каких ядрах работает каждый игровой поток.</string>
+    <string name="tuning_hub_presets">Пресеты и оборудование</string>
+    <string name="tuning_hub_presets_d">Сохраните, загрузите и создайте резервную копию своих настроек и просмотрите обнаруженное оборудование.</string>
+</resources>

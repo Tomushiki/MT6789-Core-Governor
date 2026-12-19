@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuning_hub_intro">اختر مجموعة لتغيير إعداداتها. المجموعات التي تم وضع علامة تشغيل عليها نشطة الآن.</string>
+    <string name="tuning_hub_back">العودة إلى ضبط</string>
+    <string name="tuning_hub_on">مفعّل</string>
+    <string name="tuning_hub_off">متوقف</string>
+    <string name="tuning_hub_ranges">نطاقات السرعة</string>
+    <string name="tuning_hub_ranges_d">أدنى وأعلى سرعة لوحدة المعالجة المركزية ووحدة معالجة الرسومات للتطبيقات العادية والألعاب.</string>
+    <string name="tuning_hub_control">الاستجابة وبدء التشغيل</string>
+    <string name="tuning_hub_control_d">مدى سرعة تفاعله، وذاكرة الوصول العشوائي (RAM)، والبدء في التمهيد والحماية المستمرة.</string>
+    <string name="tuning_hub_thermal">حدود الحرارة</string>
+    <string name="tuning_hub_thermal_d">أبطئ السرعة برفق قبل أن يصبح الهاتف ساخنًا جدًا، مع قطع الأمان لوحدة المعالجة المركزية (CPU) ووحدة معالجة الرسومات (GPU).</string>
+    <string name="tuning_hub_power">حد الطاقة</string>
+    <string name="tuning_hub_power_d">أمسك الهاتف بميزانية واط، مع السماح بفترات قصيرة.</string>
+    <string name="tuning_hub_screen_off">إنقاذ الشاشة خارج</string>
+    <string name="tuning_hub_screen_off_d">انتقل إلى أدنى سرعة أثناء إيقاف تشغيل الشاشة.</string>
+    <string name="tuning_hub_overlay">التراكب</string>
+    <string name="tuning_hub_overlay_d">قرص الإحصائيات التي تظهر على الشاشة: النمط والحجم والموضع وما يظهر.</string>
+    <string name="tuning_hub_nifty">تعزيزات اللعبة والإضافات</string>
+    <string name="tuning_hub_nifty_d">حرق ما بعد الحرق، وصياد التأتأة، وتثبيت المستشعر.</string>
+    <string name="tuning_hub_threads">خيوط اللعبة</string>
+    <string name="tuning_hub_threads_d">اختر النوى التي يعمل عليها كل موضوع في اللعبة.</string>
+    <string name="tuning_hub_presets">الإعدادات المسبقة والأجهزة</string>
+    <string name="tuning_hub_presets_d">احفظ إعداداتك وقم بتحميلها وعمل نسخة احتياطية منها، وشاهد الأجهزة المكتشفة.</string>
+</resources>

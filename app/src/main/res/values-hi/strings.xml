@@ -57,7 +57,6 @@
     <string name="nav_metrics">मेट्रिक्स</string>
     <string name="nav_energy">ऊर्जा</string>
     <string name="nav_tuning">ट्यूनिंग</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">सिस्टम</string>
     <string name="nav_apps">ऐप्स</string>
     <string name="nav_log">लॉग</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">गणना कैसे की जाती है</string>
     <string name="metrics_how_calc_body">प्रति वाट FPS = ऐप द्वारा दिखाया गया FPS विभाजित बैटरी पावर खपत। प्रति वाट कार्य = (CPU क्लस्टर फ़्रीक्वेंसी × कोर × लोड + GPU फ़्रीक्वेंसी × लोड), busy GHz में, विभाजित पावर। कार्य एक अनुमान है, बेंचमार्क नहीं, इसलिए केवल इसी फ़ोन पर तुलना करें। अधिक मान बेहतर दक्षता दर्शाता है। अनुपात 5-सेकंड के औसत का उपयोग करते हैं और पावर 0.3 W से कम होने या FPS न होने पर खाली रहते हैं।</string>
     <string name="metrics_delete_all_title">सभी सहेजे गए सत्र हटाएं?</string>
-    <string name="metrics_delete_all_body">यह सभी सहेजे गए सत्रों को स्थायी रूप से हटा देगा और इसे पूर्ववत नहीं किया जा सकता।</string>
     <string name="metrics_chg_val">चार्ज %1$s W</string>
     <string name="metrics_plug_val">प्लग 0.0 W</string>
     <string name="metrics_chg_val_unit">चार्ज %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">सूक्ष्म: स्लाइडर वर्तमान मान के ±10 बिंदुओं पर ज़ूम किए गए।</string>
     <string name="tuning_overlay_fine_off">स्लाइडर ज़ूम करने के लिए सूक्ष्म सक्षम करें, या चरण के लिए − / + उपयोग करें।</string>
     <string name="tuning_overlay_fine_chip">सूक्ष्म</string>
-    <string name="tuning_overlay_compact_size">कॉम्पैक्ट आकार (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">कॉम्पैक्ट ओवरले पिल को स्केल करता है (इस स्क्रीन पर %1$d%%–%2$d%%)।</string>
-    <string name="tuning_overlay_expanded_size">विस्तारित आकार (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">विस्तारित ओवरले कार्ड को स्केल करता है (इस स्क्रीन पर %1$d%%–%2$d%%)।</string>
-    <string name="tuning_overlay_pos_x">क्षैतिज स्थिति (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">उपलब्ध स्क्रीन चौड़ाई के साथ ओवरले को क्षैतिज रूप से रखता है।</string>
-    <string name="tuning_overlay_pos_y">ऊर्ध्वाधर स्थिति (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">उपलब्ध स्क्रीन ऊँचाई के साथ ओवरले को ऊर्ध्वाधर रूप से रखता है।</string>
     <string name="tuning_overlay_reset_pos">स्थिति रीसेट करें</string>
     <string name="tuning_presets_header">प्रीसेट व JSON बैकअप</string>
@@ -876,10 +868,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN रुका</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • गर्मी के कारण रोका गया</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • बैटरी के कारण रोका गया</string>
-    <string name="batt_charge_bands_session">इस सेशन में चार्जिंग: %1$s</string>
-    <string name="batt_charge_bands_lifetime">कुल चार्जिंग: %1$s</string>
-    <string name="batt_charge_voltage">अधिकतम चार्ज वोल्टेज: %1$s V (सेशन) • %2$s V (कुल)</string>
-    <string name="batt_charge_trust">चार्ज डेटा भरोसा: %1$d%% (तेज़ चार्जिंग क्षमता में कम गिनी जाती है)</string>
     <string name="cg_header">चार्ज स्लीप गार्ड</string>
     <string name="cg_enable">चार्ज स्लीप गार्ड</string>
     <string name="cg_enable_desc">स्क्रीन बंद और फ़ोन चार्ज होने पर, बैकग्राउंड ऐप्स को रोकता है जो CPU को जगाकर फ़ोन गर्म करते हैं। रूट ज़रूरी है।</string>

@@ -75,53 +75,6 @@ import com.example.ui.components.StatusPill
 import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.MonoMetricStyle
 
-@Composable
-fun GameThreadSummaryCard(
-    config: GovernorConfig,
-    onOpenGameThreads: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val ext = LocalExtendedColors.current
-    val gtc = config.gameThreadController
-    val enabled = gtc.enabled
-    EcuCard(
-        modifier = modifier,
-        accentBorder = if (enabled) ext.optimal else null
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.gtc_header),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            StatusPill(
-                label = stringResource(if (enabled) R.string.gtc_status_enabled else R.string.gtc_status_disabled),
-                color = if (enabled) ext.optimal else MaterialTheme.colorScheme.onSurfaceVariant,
-                containerColor = if (enabled) ext.optimalContainer else MaterialTheme.colorScheme.surfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.gtc_summary_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = onOpenGameThreads,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("open_game_threads_button")
-        ) {
-            Text(stringResource(R.string.gtc_open_button, gtc.mappings.size))
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.gameThreadsItems(
     config: GovernorConfig,

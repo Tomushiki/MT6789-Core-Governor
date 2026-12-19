@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">प्रारंभिक गर्मी की भविष्यवाणी</string>
+    <string name="predict_desc">जब तापमान तेजी से सीमा की ओर बढ़ रहा हो तो सीपीयू और जीपीयू को थोड़ा (12% तक) कम कर देता है।</string>
+    <string name="predict_lead">भविष्य का ध्यान करना</string>
+    <string name="predict_lead_desc">सीमा तक पहुँचने से पहले कितनी जल्दी प्रतिक्रिया करें?</string>
+    <string name="history_header">स्कोर इतिहास</string>
+    <string name="history_empty">पहला बिंदु बैटरी पर 30 मिनट के उपयोग के बाद दिखाई देता है।</string>
+    <string name="history_latest">नवीनतम: %1$d (%2$s)</string>
+    <string name="history_note">प्रति 30 मिनट के उपयोग पर एक अंक। चिह्नित रेखाएँ दिखाती हैं कि थ्रॉटल सेटिंग्स कहाँ बदली हैं। स्टैंडबाय यहां शामिल नहीं है.</string>
+</resources>

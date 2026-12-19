@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">Erken ısı tahmini</string>
+    <string name="predict_desc">Sıcaklık sınıra doğru hızla yükseldiğinde CPU ve GPU\'yu bir miktar (%12\'ye kadar) rahatlatır.</string>
+    <string name="predict_lead">İleriye bak</string>
+    <string name="predict_lead_desc">Limite ulaşılmadan önce ne kadar erken tepki verileceği.</string>
+    <string name="history_header">PUAN GEÇMİŞİ</string>
+    <string name="history_empty">İlk nokta, pille 30 dakikalık kullanımdan sonra belirir.</string>
+    <string name="history_latest">En son: %1$d (%2$s)</string>
+    <string name="history_note">30 dakikalık kullanım başına bir puan. İşaretli çizgiler gaz kelebeği ayarlarının nerede değiştiğini gösterir. Bekleme buraya dahil değildir.</string>
+</resources>

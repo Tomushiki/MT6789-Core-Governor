@@ -85,7 +85,6 @@
     <string name="gtc_pattern_hint">p. ej. UnityMain, RenderThread, *Worker*</string>
     <string name="gtc_save_mapping_btn">Guardar asignación</string>
     <string name="gtc_save_selected_btn">Asignar a %1$d hilo(s) seleccionado(s)</string>
-    <string name="gtc_add_custom_btn">Añadir asignación personalizada</string>
     <string name="gtc_mappings_header">ASIGNACIONES DE HILOS GUARDADAS (%1$d)</string>
     <string name="gtc_mappings_empty_auto">No hay asignaciones personalizadas guardadas. La clasificación automática está activa para hilos Main, Render y Worker.</string>
     <string name="gtc_mappings_empty">Aún no hay asignaciones de hilos personalizadas.</string>
@@ -99,8 +98,6 @@
     <string name="gtc_target_game_label">Juego objetivo</string>
     <string name="gtc_process_label">Proceso</string>
     <string name="gtc_last_refreshed_label">Actualizado</string>
-    <string name="gtc_tab_live">Hilos en vivo</string>
-    <string name="gtc_tab_history">Historial de hilos</string>
     <string name="gtc_history_header">HISTORIAL DE HILOS</string>
     <string name="gtc_history_desc">Los nombres de hilos observados se guardan por juego para que puedas inspeccionarlos y asignarlos aunque el juego ya no esté en primer plano. Taskset solo se aplica a los TID que siguen activos.</string>
     <string name="gtc_history_game_picker">Juego del historial</string>

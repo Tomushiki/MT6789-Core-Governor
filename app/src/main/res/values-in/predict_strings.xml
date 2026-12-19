@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">Prediksi panas awal</string>
+    <string name="predict_desc">Memudahkan sedikit CPU dan GPU (hingga 12%) ketika suhu naik dengan cepat menuju batasnya.</string>
+    <string name="predict_lead">Lihat ke depan</string>
+    <string name="predict_lead_desc">Seberapa dini bereaksi sebelum batas tercapai.</string>
+    <string name="history_header">SEJARAH SKOR</string>
+    <string name="history_empty">Poin pertama muncul setelah 30 menit penggunaan baterai.</string>
+    <string name="history_latest">Terbaru: %1$d (%2$s)</string>
+    <string name="history_note">Satu poin per 30 menit penggunaan. Garis yang ditandai menunjukkan di mana pengaturan throttle diubah. Siaga tidak termasuk di sini.</string>
+</resources>

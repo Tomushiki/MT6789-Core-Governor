@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">TỰ ĐỘNG LƯU</string>
+    <string name="autosave_switch">Tự động lưu cài đặt và hiệu chuẩn</string>
+    <string name="autosave_switch_desc">Lưu một bản sao của mọi cài đặt và mọi thứ mà ứng dụng đã học được (kiểu nguồn, lịch sử và hiệu chỉnh pin, hồ sơ ứng dụng, cài đặt trước, giao diện) để không dữ liệu nào trong số đó có thể bị mất.</string>
+    <string name="autosave_interval">Lưu mỗi</string>
+    <string name="autosave_interval_desc">Tần suất sao chép được thực hiện. Mặc định là 12 giờ. Việc lưu sẽ bị bỏ qua khi không có gì thay đổi và 10 bản sao cuối cùng được giữ lại.</string>
+    <string name="autosave_hours">%1$d h</string>
+    <string name="autosave_days">%1$d ngày</string>
+    <string name="autosave_never">Chưa lưu được. Cái đầu tiên chạy ngay sau khi ứng dụng khởi động.</string>
+    <string name="autosave_last_ok">Lần lưu cuối cùng: %1$s</string>
+    <string name="autosave_last_failed">Lần lưu cuối cùng %1$s không hoạt động: %2$s</string>
+    <string name="autosave_where_app">Được lưu trữ bên trong ứng dụng.</string>
+    <string name="autosave_where_both">Được lưu trữ bên trong ứng dụng và trong %1$s, vẫn tồn tại khi gỡ cài đặt.</string>
+    <string name="autosave_where_app_only">Được lưu trữ bên trong ứng dụng. Root không có sẵn để sao chép nó vào %1$s.</string>
+    <string name="autosave_now">Sao lưu ngay</string>
+    <string name="autosave_restore">Khôi phục</string>
+    <string name="autosave_done">Đã lưu bản sao lưu</string>
+    <string name="autosave_failed">Sao lưu không thành công: %1$s</string>
+    <string name="autosave_pick_title">Chọn bản sao lưu</string>
+    <string name="autosave_none">Chưa tìm thấy bản sao lưu nào.</string>
+    <string name="autosave_cancel">Hủy</string>
+    <string name="autosave_confirm_title">Khôi phục bản sao lưu này?</string>
+    <string name="autosave_confirm_body">Các cài đặt và hiệu chỉnh sẽ được thay thế bằng bản sao lưu từ %1$s. Trạng thái hiện tại của bạn được lưu trước tiên. Ứng dụng sẽ đóng để áp dụng nó; mở nó lại sau đó.</string>
+    <string name="autosave_restore_go">Khôi phục</string>
+    <string name="autosave_restart">Đang khôi phục. Ứng dụng đang đóng, hãy mở lại.</string>
+    <string name="autosave_restore_failed">Bản sao lưu đó không thể đọc được.</string>
+</resources>

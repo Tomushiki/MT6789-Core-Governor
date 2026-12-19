@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">Prédiction précoce de la chaleur</string>
+    <string name="predict_desc">Soulage un peu le CPU et le GPU (jusqu\'à 12 %) lorsque la température grimpe rapidement vers la limite.</string>
+    <string name="predict_lead">Regarder vers l\'avant</string>
+    <string name="predict_lead_desc">Combien de temps faut-il réagir avant que la limite ne soit atteinte.</string>
+    <string name="history_header">HISTORIQUE DES SCORE</string>
+    <string name="history_empty">Le premier point apparaît après 30 minutes d’utilisation sur batterie.</string>
+    <string name="history_latest">Dernier : %1$d (%2$s)</string>
+    <string name="history_note">Un point toutes les 30 minutes d\'utilisation. Les lignes marquées montrent où les paramètres des gaz ont changé. La veille n\'est pas incluse ici.</string>
+</resources>

@@ -90,7 +90,6 @@ class RefreshRateController(
     private var lastPublishMs = 0L
     private var methodNote = "not detected yet"
     private var verifyGen = 0
-    @Volatile private var activeHzNow = 0
 
     fun start() {
         if (loopJob?.isActive == true) return

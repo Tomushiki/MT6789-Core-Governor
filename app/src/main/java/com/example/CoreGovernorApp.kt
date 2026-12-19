@@ -25,7 +25,18 @@ class CoreGovernorApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // v7.5.0: apply a restore staged from the Autosave card before any store reads its data.
+        try { com.example.data.AutoBackup.applyPendingRestore(this) } catch (_: Throwable) {}
         com.example.service.MemoryStore.syncRelief(this)
+        // v7.5.0 autosave: arm the next alarm, and catch up right away when a run was missed (phone off, alarm lost).
+        try {
+            com.example.data.AutoBackup.reschedule(this)
+            if (com.example.data.AutoBackup.isDue(this)) {
+                Thread({
+                    try { Thread.sleep(45_000L); if (com.example.data.AutoBackup.isDue(this)) com.example.data.AutoBackup.runNow(this, "autosave") } catch (_: Throwable) {}
+                }, "CoreGov-AutosaveCatchUp").start()
+            }
+        } catch (_: Throwable) {}
     }
 
     override fun attachBaseContext(newBase: Context) {

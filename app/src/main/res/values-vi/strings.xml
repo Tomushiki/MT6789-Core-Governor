@@ -57,7 +57,6 @@
     <string name="nav_metrics">Chỉ số</string>
     <string name="nav_energy">Năng lượng</string>
     <string name="nav_tuning">Tinh chỉnh</string>
-    <string name="nav_opps">OPP</string>
     <string name="nav_system">Hệ thống</string>
     <string name="nav_apps">Ứng dụng</string>
     <string name="nav_log">Nhật ký</string>
@@ -269,7 +268,6 @@
     <string name="metrics_how_calc_header">CÁCH TÍNH CÁC CHỈ SỐ</string>
     <string name="metrics_how_calc_body">FPS trên watt = FPS do ứng dụng hiển thị chia cho mức tiêu thụ pin. Hiệu năng trên watt = (xung cụm CPU × số nhân × tải + xung GPU × tải), tính theo busy GHz, chia cho công suất. Đây là ước tính, không phải điểm benchmark, nên chỉ so sánh trên cùng thiết bị này. Càng cao càng hiệu quả. Tỉ lệ dùng trung bình 5 giây và ẩn khi công suất dưới 0.3 W hoặc không có FPS.</string>
     <string name="metrics_delete_all_title">Xóa tất cả phiên đã lưu?</string>
-    <string name="metrics_delete_all_body">Thao tác này sẽ xóa vĩnh viễn mọi phiên đã lưu và không thể hoàn tác.</string>
     <string name="metrics_chg_val">Sạc %1$s W</string>
     <string name="metrics_plug_val">Cắm 0.0 W</string>
     <string name="metrics_chg_val_unit">Sạc %1$s%2$s</string>
@@ -575,13 +573,7 @@
     <string name="tuning_overlay_fine_on">Tinh chỉnh: thanh trượt phóng to ±10 điểm quanh giá trị hiện tại.</string>
     <string name="tuning_overlay_fine_off">Bật Tinh chỉnh để phóng to thanh trượt, hoặc dùng − / + để chỉnh từng nấc.</string>
     <string name="tuning_overlay_fine_chip">Tinh chỉnh</string>
-    <string name="tuning_overlay_compact_size">Cỡ gọn (%1$s)</string>
-    <string name="tuning_overlay_compact_size_desc">Tỉ lệ khung lớp phủ gọn (%1$d%%–%2$d%% trên màn hình này).</string>
-    <string name="tuning_overlay_expanded_size">Cỡ mở rộng (%1$s)</string>
-    <string name="tuning_overlay_expanded_size_desc">Tỉ lệ thẻ lớp phủ mở rộng (%1$d%%–%2$d%% trên màn hình này).</string>
-    <string name="tuning_overlay_pos_x">Vị trí ngang (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_x_desc">Đặt vị trí lớp phủ theo chiều ngang màn hình khả dụng.</string>
-    <string name="tuning_overlay_pos_y">Vị trí dọc (%1$s, %2$s)</string>
     <string name="tuning_overlay_pos_y_desc">Đặt vị trí lớp phủ theo chiều dọc màn hình khả dụng.</string>
     <string name="tuning_overlay_reset_pos">Đặt lại vị trí</string>
     <string name="tuning_presets_header">CẤU HÌNH MẪU &amp; SAO LƯU JSON</string>
@@ -868,10 +860,6 @@
     <string name="afterburn_toast_stopped_title">AFTERBURN DỪNG</string>
     <string name="afterburn_toast_stopped_heat_subtitle">%1$s • bị chặn do nhiệt</string>
     <string name="afterburn_toast_stopped_battery_subtitle">%1$s • bị chặn do pin</string>
-    <string name="batt_charge_bands_session">Sạc trong phiên này: %1$s</string>
-    <string name="batt_charge_bands_lifetime">Tổng thời gian sạc: %1$s</string>
-    <string name="batt_charge_voltage">Điện áp sạc cao nhất: %1$s V (phiên) • %2$s V (tổng)</string>
-    <string name="batt_charge_trust">Độ tin cậy dữ liệu sạc: %1$d%% (sạc nhanh tính ít hơn vào dung lượng)</string>
     <string name="cg_header">BẢO VỆ NGỦ KHI SẠC</string>
     <string name="cg_enable">Bảo vệ ngủ khi sạc</string>
     <string name="cg_enable_desc">Khi màn hình tắt và máy đang sạc, dừng các ứng dụng nền đánh thức CPU và làm máy nóng. Cần root.</string>

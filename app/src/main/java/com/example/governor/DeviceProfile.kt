@@ -69,7 +69,6 @@ object DeviceProfile {
         val notes: List<String> = emptyList()
     ) {
         val hasPrime: Boolean get() = clusters.any { it.role == ClusterRole.PRIME }
-        val maxSteps: Int get() = clusters.maxOfOrNull { it.steps } ?: 0
     }
 
     /** First-order relative capacity of [freqKhz] inside a ladder that tops out at [maxKhz] (identical cores). */

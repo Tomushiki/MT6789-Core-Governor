@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_theme_gt_boost">जीटी बूस्ट</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">प्रदर्शन</string>
+    <string name="gt_hud_tab_tools">औजार</string>
+    <string name="gt_hud_frame_rate">फ्रेम रेट</string>
+    <string name="gt_hud_battery">बैटरी</string>
+    <string name="gt_hud_network">नेटवर्क</string>
+    <string name="gt_hud_temperature">तापमान</string>
+    <string name="gt_hud_level_saver">बिजली की बचत</string>
+    <string name="gt_hud_level_balanced">संतुलित</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">प्रतिक्रिया स्पर्श करें</string>
+    <string name="gt_hud_touch_desc">अल्ट्रा आफ्टरबर्न बूस्ट का उपयोग करता है। डिवाइस की बिजली खपत और तापमान बढ़ सकता है।</string>
+    <string name="gt_hud_touch_smart">बुद्धिमान</string>
+    <string name="gt_hud_touch_ultra">अल्ट्रा टच प्रतिक्रिया</string>
+    <string name="gt_hud_refresh_title">स्क्रीन ताज़ा दर</string>
+    <string name="gt_hud_refresh_auto">ऑटो</string>
+    <string name="gt_hud_keep_colour">रंग सेटिंग रखें? पुष्टि करने के लिए टैप करें</string>
+</resources>

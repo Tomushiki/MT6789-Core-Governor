@@ -85,7 +85,6 @@
     <string name="gtc_pattern_hint">p. ex. UnityMain, RenderThread, *Worker*</string>
     <string name="gtc_save_mapping_btn">Enregistrer l\'association</string>
     <string name="gtc_save_selected_btn">Attribuer à %1$d thread(s) sélectionné(s)</string>
-    <string name="gtc_add_custom_btn">Ajouter une association personnalisée</string>
     <string name="gtc_mappings_header">ASSOCIATIONS DE THREADS ENREGISTRÉES (%1$d)</string>
     <string name="gtc_mappings_empty_auto">Aucune association personnalisée enregistrée. La classification automatique est activée pour les threads Main, Render et Worker.</string>
     <string name="gtc_mappings_empty">Aucune association de threads personnalisée pour l\'instant.</string>
@@ -99,8 +98,6 @@
     <string name="gtc_target_game_label">Jeu cible</string>
     <string name="gtc_process_label">Processus</string>
     <string name="gtc_last_refreshed_label">Mis à jour</string>
-    <string name="gtc_tab_live">Threads en direct</string>
-    <string name="gtc_tab_history">Historique des threads</string>
     <string name="gtc_history_header">HISTORIQUE DES THREADS</string>
     <string name="gtc_history_desc">Les noms de threads observés sont conservés par jeu pour que vous puissiez les inspecter et les associer même quand le jeu n\'est plus au premier plan. Taskset ne s\'applique qu\'aux TID encore actifs.</string>
     <string name="gtc_history_game_picker">Jeu de l\'historique</string>

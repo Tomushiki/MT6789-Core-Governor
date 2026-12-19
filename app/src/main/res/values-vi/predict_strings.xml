@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="predict_title">Dự đoán nhiệt sớm</string>
+    <string name="predict_desc">Giảm bớt CPU và GPU một chút (lên tới 12%) khi nhiệt độ tăng nhanh đến mức giới hạn.</string>
+    <string name="predict_lead">Nhìn về phía trước</string>
+    <string name="predict_lead_desc">Phải phản ứng sớm đến mức nào trước khi đạt đến giới hạn.</string>
+    <string name="history_header">LỊCH SỬ ĐIỂM</string>
+    <string name="history_empty">Điểm đầu tiên xuất hiện sau 30 phút sử dụng pin.</string>
+    <string name="history_latest">Mới nhất: %1$d (%2$s)</string>
+    <string name="history_note">Một điểm cho mỗi 30 phút sử dụng. Các dòng được đánh dấu hiển thị nơi thay đổi cài đặt ga. Chế độ chờ không được bao gồm ở đây.</string>
+</resources>

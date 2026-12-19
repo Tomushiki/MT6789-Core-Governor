@@ -85,7 +85,6 @@
     <string name="gtc_pattern_hint">ex.: UnityMain, RenderThread, *Worker*</string>
     <string name="gtc_save_mapping_btn">Salvar mapeamento</string>
     <string name="gtc_save_selected_btn">Atribuir a %1$d thread(s) selecionada(s)</string>
-    <string name="gtc_add_custom_btn">Adicionar mapeamento personalizado</string>
     <string name="gtc_mappings_header">MAPEAMENTOS DE THREADS SALVOS (%1$d)</string>
     <string name="gtc_mappings_empty_auto">Nenhum mapeamento personalizado salvo. A classificação automática está ativa para threads Main, Render e Worker.</string>
     <string name="gtc_mappings_empty">Nenhum mapeamento de thread personalizado ainda.</string>
@@ -99,8 +98,6 @@
     <string name="gtc_target_game_label">Jogo alvo</string>
     <string name="gtc_process_label">Processo</string>
     <string name="gtc_last_refreshed_label">Atualizado</string>
-    <string name="gtc_tab_live">Threads ao vivo</string>
-    <string name="gtc_tab_history">Histórico de threads</string>
     <string name="gtc_history_header">HISTÓRICO DE THREADS</string>
     <string name="gtc_history_desc">Os nomes de threads observados são guardados por jogo para você inspecionar e mapear mesmo quando o jogo não está mais em primeiro plano. O taskset só se aplica a TIDs ainda ativos.</string>
     <string name="gtc_history_game_picker">Jogo do histórico</string>

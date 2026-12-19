@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosave_header">GUARDADO AUTOMÁTICO</string>
+    <string name="autosave_switch">Guardado automático de ajustes y calibraciones</string>
+    <string name="autosave_switch_desc">Guarda una copia de cada configuración y todo lo que la aplicación ha aprendido (modelo de energía, historial y calibración de la batería, perfiles de la aplicación, ajustes preestablecidos, apariencia) para que nada se pueda perder.</string>
+    <string name="autosave_interval">Guardar cada</string>
+    <string name="autosave_interval_desc">Con qué frecuencia se realiza la copia. El valor predeterminado es 12 horas. Se omite un guardado cuando nada cambia y se conservan las últimas 10 copias.</string>
+    <string name="autosave_hours">%1$d h</string>
+    <string name="autosave_days">%1$d días</string>
+    <string name="autosave_never">Aún no hay guardado. El primero se ejecuta poco después de que se inicia la aplicación.</string>
+    <string name="autosave_last_ok">Último guardado: %1$s</string>
+    <string name="autosave_last_failed">El último guardado %1$s no funcionó: %2$s</string>
+    <string name="autosave_where_app">Almacenado dentro de la aplicación.</string>
+    <string name="autosave_where_both">Almacenado dentro de la aplicación y en %1$s, que sobrevive a la desinstalación.</string>
+    <string name="autosave_where_app_only">Almacenado dentro de la aplicación. Root no estaba disponible para copiarlo a %1$s.</string>
+    <string name="autosave_now">Hacer copia ahora</string>
+    <string name="autosave_restore">Restaurar</string>
+    <string name="autosave_done">Copia de seguridad guardada</string>
+    <string name="autosave_failed">Error en la copia de seguridad: %1$s</string>
+    <string name="autosave_pick_title">Elegir una copia de seguridad</string>
+    <string name="autosave_none">Aún no se han encontrado copias de seguridad.</string>
+    <string name="autosave_cancel">Cancelar</string>
+    <string name="autosave_confirm_title">¿Restaurar esta copia de seguridad?</string>
+    <string name="autosave_confirm_body">Las configuraciones y calibraciones se reemplazarán con la copia de seguridad de %1$s. Su estado actual se guarda primero. La aplicación se cierra para aplicarla; ábrelo de nuevo después.</string>
+    <string name="autosave_restore_go">Restaurar</string>
+    <string name="autosave_restart">Restaurando. La aplicación se está cerrando, ábrela nuevamente.</string>
+    <string name="autosave_restore_failed">Esa copia de seguridad no se pudo leer.</string>
+</resources>

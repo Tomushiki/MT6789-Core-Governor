@@ -29,6 +29,11 @@ import android.content.Context
 import com.example.governor.CulpritTracker
 import com.example.governor.MemSnapshot
 import com.example.governor.ArtPrefs
+import com.example.governor.DexOptLogic
+import com.example.governor.DexOptRunner
+import com.example.governor.DexOptState
+import com.example.governor.DexProvider
+import com.example.governor.DexTarget
 import com.example.governor.KswapdPrefs
 import com.example.governor.LmkPrefs
 import com.example.governor.LmkSettings
@@ -193,11 +198,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
-    private val _autoUpdateCheck = MutableStateFlow(
-        UpdateChecker.autoCheckEnabled(application)
-    )
-    val autoUpdateCheck: StateFlow<Boolean> = _autoUpdateCheck.asStateFlow()
-
     private val _includePrereleases = MutableStateFlow(
         UpdateChecker.includePrereleases(application)
     )
@@ -246,11 +246,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
                 else -> Unit
             }
         }
-    }
-
-    fun setAutoUpdateCheck(on: Boolean) {
-        UpdateChecker.setAutoCheck(getApplication(), on)
-        _autoUpdateCheck.value = on
     }
 
     fun setIncludePrereleases(on: Boolean) {
@@ -1377,6 +1372,50 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     private val _artPrefs = MutableStateFlow(MemoryStore.art(application))
     val artPrefs: StateFlow<ArtPrefs> = _artPrefs.asStateFlow()
+
+    // v7.6.0: dex opt manager (Memory > Kernel). The queue itself lives in DexOptRunner so it survives leaving the tab.
+    private val _dexPrefs = MutableStateFlow(MemoryStore.dexOpt(application))
+    val dexPrefs: StateFlow<DexOptLogic.DexOptPrefs> = _dexPrefs.asStateFlow()
+    private val _dexProviders = MutableStateFlow(DexOptLogic.availableProviders(android.os.Build.VERSION.SDK_INT, null))
+    val dexProviders: StateFlow<List<DexProvider>> = _dexProviders.asStateFlow()
+    val dexState: StateFlow<DexOptState> = DexOptRunner.state
+
+    fun setDexPrefs(v: DexOptLogic.DexOptPrefs) {
+        _dexPrefs.value = v
+        MemoryStore.saveDexOpt(getApplication(), v)
+    }
+
+    /** Reads `cmd package help` once so only the providers this phone really has are offered. */
+    fun refreshDexProviders() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val sdk = android.os.Build.VERSION.SDK_INT
+            val help = com.example.root.RootOneShot.runForOutput("cmd package help 2>&1", 5_000L)
+            val list = DexOptLogic.availableProviders(sdk, help)
+            _dexProviders.value = list
+            val fixed = DexOptLogic.sanitize(_dexPrefs.value, sdk, list.map { it.id }.toSet())
+            if (fixed != _dexPrefs.value) setDexPrefs(fixed)
+        }
+    }
+
+    fun startDexOpt() {
+        val prefs = _dexPrefs.value
+        val labels = _installedApps.value.associate { it.packageName to it.label }
+        val targets = prefs.selected.filter { it in labels }.sortedBy { labels[it]?.lowercase() }
+            .map { DexTarget(it, labels[it] ?: it) }
+        val ctx = getApplication<Application>()
+        val ok = DexOptRunner.start(
+            targets = targets,
+            prefs = prefs,
+            sdk = android.os.Build.VERSION.SDK_INT,
+            learned = { f -> MemoryStore.dexRatio(ctx, f.arg) },
+            onLearned = { f, r -> MemoryStore.saveDexRatio(ctx, f.arg, r) },
+            log = { lvl, msg -> engine.log(lvl, "DexOpt", msg) }
+        )
+        if (!ok) _memNote.value = lctx().getString(R.string.dex_note_not_started)
+    }
+
+    fun cancelDexOpt() = DexOptRunner.cancel(_dexPrefs.value.providerId)
+    fun clearDexResults() = DexOptRunner.clearResults()
 
     // v5.6.0: saved zswap setup (null = none saved)
     private val _zswapSaved = MutableStateFlow(MemoryStore.zswap(application))

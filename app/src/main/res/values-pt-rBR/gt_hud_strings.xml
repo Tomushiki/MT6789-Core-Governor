@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_theme_gt_boost">Impulso GT</string>
+    <string name="gt_hud_title">GT BOOST</string>
+    <string name="gt_hud_tab_performance">Desempenho</string>
+    <string name="gt_hud_tab_tools">Ferramentas</string>
+    <string name="gt_hud_frame_rate">Taxa de quadros</string>
+    <string name="gt_hud_battery">Bateria</string>
+    <string name="gt_hud_network">Rede</string>
+    <string name="gt_hud_temperature">Temperatura</string>
+    <string name="gt_hud_level_saver">Economia de energia</string>
+    <string name="gt_hud_level_balanced">Equilibrado</string>
+    <string name="gt_hud_level_gt">GT</string>
+    <string name="gt_hud_touch_title">Resposta ao toque</string>
+    <string name="gt_hud_touch_desc">Ultra usa o impulso Afterburn. Pode aumentar o consumo de energia e a temperatura do dispositivo.</string>
+    <string name="gt_hud_touch_smart">Inteligente</string>
+    <string name="gt_hud_touch_ultra">Resposta ultra-toque</string>
+    <string name="gt_hud_refresh_title">Taxa de atualização da tela</string>
+    <string name="gt_hud_refresh_auto">Auto</string>
+    <string name="gt_hud_keep_colour">Manter as configurações de cores? Toque para confirmar</string>
+</resources>
