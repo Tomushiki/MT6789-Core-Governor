@@ -13,6 +13,13 @@ class VmTunablesTest {
         assertNull(m["swappiness"])
     }
 
+    /** procfs sysctls return one chunk: a shell `read` gets only the first character. */
+    @Test
+    fun readsWholeValue() {
+        assertTrue(VmTunables.READ_SCRIPT.contains("cat "))
+        assertFalse(VmTunables.READ_SCRIPT.contains("read -r"))
+    }
+
     @Test
     fun rejectsUnsafeInput() {
         assertNull(VmTunables.writeScript("watermark_scale_factor", "1; reboot"))

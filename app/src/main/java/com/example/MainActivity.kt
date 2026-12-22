@@ -210,6 +210,7 @@ fun CoreGovernorRootScreen(
     val activeMode by vm.activeMode.collectAsStateWithLifecycle()
     val sensorPin by vm.sensorPin.collectAsStateWithLifecycle()
     val installedApps by vm.installedApps.collectAsStateWithLifecycle()
+    val dexApps by vm.dexApps.collectAsStateWithLifecycle()
     val isLoadingApps by vm.isLoadingApps.collectAsStateWithLifecycle()
     val usageStatsGranted by vm.usageStatsGranted.collectAsStateWithLifecycle()
     val metricsSessions by vm.metricsSessions.collectAsStateWithLifecycle()
@@ -907,7 +908,7 @@ fun CoreGovernorRootScreen(
                         state = vm.dexState,
                         prefs = dexPrefs,
                         providers = dexProviders,
-                        apps = installedApps,
+                        apps = dexApps,
                         onPrefs = vm::setDexPrefs,
                         onRefreshProviders = vm::refreshDexProviders,
                         onStart = vm::startDexOpt,

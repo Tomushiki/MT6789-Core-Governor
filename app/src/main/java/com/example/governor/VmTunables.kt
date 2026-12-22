@@ -2,7 +2,8 @@ package com.example.governor
 
 /** v8.2.0: every other /proc/sys/vm tunable. Pure logic: scripts, parsing and checks. */
 object VmTunables {
-    const val PREF = "vm_tunables"
+    // v2: 8.2.0-8.3.0 read only the first character of each value, so what they saved is not trusted.
+    const val PREF = "vm_tunables_v2"
     const val SAVED = "set."
     const val ORIGINAL = "orig."
 
@@ -19,7 +20,7 @@ object VmTunables {
         NAME.matches(name) && name !in HIDDEN && VALUE.matches(normalize(value))
 
     const val READ_SCRIPT =
-        "for f in /proc/sys/vm/*; do v=''; read -r v 2>/dev/null < \"\$f\"; [ -n \"\$v\" ] && echo \"\${f##*/}=\$v\"; done; true"
+        "for f in /proc/sys/vm/*; do v=\$(cat \"\$f\" 2>/dev/null); [ -n \"\$v\" ] && echo \"\${f##*/}=\$v\"; done; true"
 
     fun parse(out: String): Map<String, String> = out.lineSequence().mapNotNull {
         val name = it.substringBefore('=', "")

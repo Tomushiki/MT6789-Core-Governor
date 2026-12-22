@@ -2,6 +2,12 @@
 
 All notable changes to **CoreGovernor** will be documented in this file.
 
+## 8.3.5 (versionCode 178)
+- Dex optimization: with "Show system apps" on, every installed app with code can be picked, including ones with no launcher icon (System UI and so on).
+
+## 8.3.1 (versionCode 177)
+- Fixed: memory tunables showed (and could save) only the first digit of a value. Values saved by 8.2.0-8.3.0 are discarded: reboot, then set them again.
+
 ## 8.3.0 (versionCode 176)
 - Memory > Usage redesigned: in use, available, free and total RAM, a coloured breakdown of what holds it, and the biggest processes.
 

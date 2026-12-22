@@ -1399,6 +1399,7 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     /** Reads `cmd package help` once so only the providers this phone really has are offered. */
     fun refreshDexProviders() {
+        viewModelScope.launch { readDexApps() }
         viewModelScope.launch(Dispatchers.IO) {
             val sdk = android.os.Build.VERSION.SDK_INT
             val help = com.example.root.RootOneShot.runForOutput("cmd package help 2>&1", 5_000L)
@@ -1411,7 +1412,7 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     fun startDexOpt() {
         val prefs = _dexPrefs.value
-        val labels = _installedApps.value.associate { it.packageName to it.label }
+        val labels = _dexApps.value.associate { it.packageName to it.label }
         val targets = prefs.selected.filter { it in labels }.sortedBy { labels[it]?.lowercase() }
             .map { DexTarget(it, labels[it] ?: it) }
         val ctx = getApplication<Application>()
@@ -1688,6 +1689,27 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
                 lctx().getString(R.string.system_note_stop_failed, row.key)
             }
             engine.log(if (ok) LogLevel.INFO else LogLevel.WARN, "System", "Stop ${row.key}: ${if (ok) "ok" else r.error ?: "failed"}")
+        }
+    }
+
+    /** v8.3.5: every installed package that has code, launcher icon or not (System UI etc.), for dex opt only. */
+    private val _dexApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+    val dexApps: StateFlow<List<InstalledAppInfo>> = _dexApps.asStateFlow()
+
+    private suspend fun readDexApps() {
+        _dexApps.value = withContext(Dispatchers.IO) {
+            val pm = getApplication<Application>().packageManager
+            @Suppress("DEPRECATION")
+            pm.getInstalledApplications(0)
+                .filter { (it.flags and ApplicationInfo.FLAG_HAS_CODE) != 0 && DexOptLogic.isValidPackage(it.packageName) }
+                .map {
+                    InstalledAppInfo(
+                        packageName = it.packageName,
+                        label = it.loadLabel(pm).toString().ifBlank { it.packageName },
+                        isSystemApp = (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                    )
+                }
+                .sortedWith(compareBy({ it.label.lowercase() }, { it.packageName }))
         }
     }
 
