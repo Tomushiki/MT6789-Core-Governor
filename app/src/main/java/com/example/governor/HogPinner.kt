@@ -37,19 +37,37 @@ class HogPinner(context: Context, private val shell: RootShell) {
         allCpus: List<Int>,
         ownPid: Int,
         /** Processes another control already places (ART compile cores, configured games). */
-        owned: (String) -> Boolean = { false }
+        owned: (String) -> Boolean = { false },
+        /** v8.1.0: names HogPinner must not pin or release while another feature owns them (launcher pin). */
+        protectedNames: Set<String> = emptySet()
     ): List<String> {
         load()
         if (targetCpus.isEmpty()) return emptyList()
         allMask = mask(allCpus)
         val target = mask(targetCpus)
-        val wanted = tracker.step(usage.filterKeys { it != ownPid && names[it] !in PROTECTED && !owned(names[it].orEmpty()) }, hogPct)
+        val wanted = tracker.step(
+            usage.filterKeys { pid ->
+                val name = names[pid].orEmpty()
+                pid != ownPid && name !in PROTECTED && !owned(name) && !isProtected(name, protectedNames)
+            },
+            hogPct
+        )
         val messages = ArrayList<String>()
         for (pid in pinned.keys.toList()) {
-            if (pid !in wanted) release(pid)
+            if (pid !in wanted) {
+                val name = pinned[pid].orEmpty()
+                if (isProtected(name, protectedNames)) {
+                    // Drop the old HogPinner record without touching affinity; LauncherPinner owns it now.
+                    pinned.remove(pid)
+                    save()
+                } else {
+                    release(pid)
+                }
+            }
         }
         for (pid in wanted) {
             val name = names[pid] ?: continue
+            if (isProtected(name, protectedNames)) continue
             val ok = shell.exec("taskset -ap $target $pid >/dev/null 2>&1").isSuccess
             if (ok && pinned.put(pid, name) == null) {
                 messages.add("Pinned $name (pid $pid, ${usage[pid]?.toInt()}% of a core) to CPUs ${targetCpus.joinToString(",")}")
@@ -57,6 +75,14 @@ class HogPinner(context: Context, private val shell: RootShell) {
         }
         save()
         return messages
+    }
+
+    private fun isProtected(name: String, protectedNames: Set<String>): Boolean =
+        name.isNotBlank() && protectedNames.any { ForegroundPriorityLogic.matchesAnyPackage(name, setOf(it)) }
+
+    private suspend fun releaseProtected(pid: Int) {
+        // Only forget a protected pid, never run taskset on it from HogPinner.
+        if (pinned.remove(pid) != null) save()
     }
 
     private suspend fun release(pid: Int) {
@@ -68,11 +94,14 @@ class HogPinner(context: Context, private val shell: RootShell) {
         }
     }
 
-    suspend fun releaseAll() {
+    suspend fun releaseAll(protectedNames: Set<String> = emptySet()) {
         load()
         tracker.reset()
         if (pinned.isEmpty()) return
-        for (pid in pinned.keys.toList()) release(pid)
+        for (pid in pinned.keys.toList()) {
+            val name = pinned[pid].orEmpty()
+            if (isProtected(name, protectedNames)) releaseProtected(pid) else release(pid)
+        }
         save()
     }
 

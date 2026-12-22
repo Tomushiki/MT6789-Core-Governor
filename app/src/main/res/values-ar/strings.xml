@@ -1243,4 +1243,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">تثبيت المشغّل على الأنوية</string>
+    <string name="launcher_pin_desc">يثبّت كل خيوط المشغّل الافتراضي على الأنوية المختارة (CPU0-CPU7). يعيد التطبيق عند العودة إلى الشاشة الرئيسية وبعد ثانية تقريبًا، وبعد إيقاظ الجهاز؛ وأثناء التواجد في الشاشة الرئيسية يفحص التقارب كل بضع ثوانٍ ولا يشغّل taskset إلا إذا كان مختلفًا. لا ينقل المشغّل أبدًا بين cpusets أو الأنوية المتصلة/المفصولة. يُحرَّر إلى جميع الأنوية عند إيقاف الميزة أو إيقاف الحاكم.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">المشغّل: %1$s</string>
+    <string name="launcher_pin_status_no_cores">لم يتم اختيار أنوية — المشغّل غير مثبّت.</string>
+    <string name="launcher_pin_status_failed">فشل التثبيت: %1$s</string>
+    <string name="launcher_pin_status_active">الأنوية الفعلية (مقروءة من /proc): %1$s (%2$d خيط)</string>
+    <string name="launcher_pin_status_waiting">في انتظار التطبيق…</string>
+    <string name="launcher_pin_status_stopped">الحاكم متوقف — المشغّل غير مثبّت.</string>
+    <string name="vmt_title">مزيد من إعدادات الذاكرة</string>
+    <string name="vmt_desc">إعدادات ‎/proc/sys/vm‎ الأخرى. اضغط على الاسم للتعديل. التشغيل = حفظ وإعادة تطبيق بعد إعادة التشغيل، والإيقاف = استعادة القيمة السابقة.</string>
+    <string name="vmt_refresh">تحديث</string>
+    <string name="vmt_set">تعيين</string>
+    <string name="vmt_refused">رفضت النواة هذه القيمة أو غيّرتها. لم تُحفظ.</string>
+    <string name="ram_used">المستخدمة</string>
+    <string name="ram_available">المتاحة</string>
+    <string name="ram_free">الفارغة</string>
+    <string name="ram_total">الإجمالي</string>
+    <string name="ram_apps">التطبيقات والخدمات</string>
+    <string name="ram_cache">ملفات مخبأة (قابلة للاسترجاع)</string>
+    <string name="ram_shared">ذاكرة مشتركة ومخازن الرسوميات</string>
+    <string name="ram_compressed">مجمع ZRAM وZswap</string>
+    <string name="ram_kernel">النواة</string>
+    <string name="ram_other">التعريفات والمعالج الرسومي وغيرها</string>
+    <string name="ram_top">أكبر العمليات</string>
+    <string name="ram_explain">الفارغة لا تحتوي شيئًا. المتاحة تشمل أيضًا ذاكرة مخبأة يمكن للنظام استرجاعها. المستخدمة = الإجمالي ناقص المتاحة. أحجام العمليات تشمل الصفحات المشتركة لذا تتداخل.</string>
+    <string name="ram_swap_title">التبديل والضغط</string>
 </resources>

@@ -18,6 +18,7 @@ import com.example.governor.LmkPrefs
 import com.example.governor.LmkSettings
 import com.example.governor.MemSetup
 import com.example.governor.MemoryTuning
+import com.example.governor.VmTunables
 import com.example.governor.SwapPriorityMode
 import com.example.governor.ZramWbHistory
 import com.example.governor.ZramWbSetup
@@ -284,8 +285,36 @@ object MemoryStore {
 }
 
 object MemoryBoot {
+    /** v8.2.0: saved extra VM tunables, applied at every boot. Records the fresh defaults first. */
+    private fun applyVmTunables(context: Context, log: (String) -> Unit) {
+        val prefs = context.getSharedPreferences(VmTunables.PREF, Context.MODE_PRIVATE)
+        val saved = prefs.all.filterKeys { it.startsWith(VmTunables.SAVED) }
+            .map { it.key.removePrefix(VmTunables.SAVED) to it.value.toString() }.toMap()
+        if (saved.isEmpty()) return
+        Thread {
+            try {
+                Thread.sleep(20_000L) // after the ROM's own init and the saved memory setup
+                fun su(script: String): String {
+                    val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+                    val out = p.inputStream.bufferedReader().readText()
+                    p.waitFor()
+                    return out
+                }
+                val defaults = VmTunables.parse(su(VmTunables.READ_SCRIPT))
+                val edit = prefs.edit()
+                saved.keys.forEach { n -> defaults[n]?.let { edit.putString(VmTunables.ORIGINAL + n, it) } }
+                edit.apply()
+                su(VmTunables.bootScript(saved))
+                log("Memory: ${saved.size} extra VM tunable(s) applied at boot.")
+            } catch (t: Throwable) {
+                log("Memory: VM tunables boot apply failed: ${t.message}")
+            }
+        }.start()
+    }
+
     /** Called from BootReceiver on a real boot. Runs on its own thread with its own `su`, never blocks the receiver. */
     fun maybeApply(context: Context, log: (String) -> Unit) {
+        applyVmTunables(context, log)
         if (!MemoryStore.applyOnBoot(context)) return
         val setup = MemoryStore.load(context)
         val script = if (setup.isEmpty) null else MemoryTuning.bootScript(setup)

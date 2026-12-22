@@ -1211,4 +1211,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">लॉन्चर को कोर पर पिन करें</string>
+    <string name="launcher_pin_desc">डिफ़ॉल्ट लॉन्चर के सभी थ्रेड को चुने गए कोर (CPU0-CPU7) पर पिन करता है। होम पर लौटने और लगभग 1 सेकंड बाद, या जागने के बाद फिर लागू होता है; होम पर हर कुछ सेकंड में एफ़िनिटी जाँचता है और केवल अलग होने पर taskset चलाता है। लॉन्चर को कभी cpusets या ऑनलाइन/ऑफ़लाइन कोर के बीच नहीं ले जाता। बंद करने या गवर्नर रुकने पर सभी कोर पर रिलीज़ होता है।</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">लॉन्चर: %1$s</string>
+    <string name="launcher_pin_status_no_cores">कोई कोर चयनित नहीं — लॉन्चर पिन नहीं है।</string>
+    <string name="launcher_pin_status_failed">पिन विफल: %1$s</string>
+    <string name="launcher_pin_status_active">वास्तविक कोर (/proc से पढ़े गए): %1$s (%2$d थ्रेड)</string>
+    <string name="launcher_pin_status_waiting">लागू होने की प्रतीक्षा…</string>
+    <string name="launcher_pin_status_stopped">गवर्नर रुका हुआ है — लॉन्चर पिन नहीं है।</string>
+    <string name="vmt_title">और मेमोरी ट्यूनेबल</string>
+    <string name="vmt_desc">/proc/sys/vm की अन्य सेटिंग। बदलने के लिए नाम पर टैप करें। चालू = सहेजा जाएगा और रीबूट के बाद फिर लागू होगा; बंद = पुराना मान वापस।</string>
+    <string name="vmt_refresh">रीफ़्रेश</string>
+    <string name="vmt_set">सेट करें</string>
+    <string name="vmt_refused">कर्नेल ने यह मान अस्वीकार या बदल दिया। सहेजा नहीं गया।</string>
+    <string name="ram_used">उपयोग में</string>
+    <string name="ram_available">उपलब्ध</string>
+    <string name="ram_free">खाली</string>
+    <string name="ram_total">कुल</string>
+    <string name="ram_apps">ऐप और सेवाएँ</string>
+    <string name="ram_cache">कैश फ़ाइलें (वापस ली जा सकती हैं)</string>
+    <string name="ram_shared">साझा मेमोरी और ग्राफ़िक्स बफ़र</string>
+    <string name="ram_compressed">ZRAM और Zswap पूल</string>
+    <string name="ram_kernel">कर्नेल</string>
+    <string name="ram_other">ड्राइवर, GPU और अन्य</string>
+    <string name="ram_top">सबसे बड़ी प्रक्रियाएँ</string>
+    <string name="ram_explain">खाली वह RAM है जिसमें कुछ नहीं है। उपलब्ध में वह कैश भी है जिसे Android वापस ले सकता है। उपयोग में = कुल घटा उपलब्ध। प्रक्रिया के आकार में साझा पेज भी गिने जाते हैं।</string>
+    <string name="ram_swap_title">स्वैप और कंप्रेशन</string>
 </resources>

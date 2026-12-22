@@ -363,6 +363,11 @@ class GovernorEngine(context: Context) {
             log(LogLevel.INFO, "ForegroundPriority", msg)
         }
     }
+    /** v8.1.0: pins all threads of the default launcher package to the selected cores. */
+    private val launcherPinner by lazy {
+        LauncherPinner(appContext, rootShell) { level, tag, msg -> log(level, tag, msg) }
+    }
+    val launcherPinStatus: StateFlow<LauncherPinStatus> get() = launcherPinner.status
 
     /** On-device learned power model & opt-in efficiency governor helper. */
     val powerModel = PowerModel(java.io.File(appContext.filesDir, "power_model.json")) { level, tag, msg ->
@@ -1657,6 +1662,8 @@ class GovernorEngine(context: Context) {
             batteryEstimator.load()
             batteryHistory.load()
             batteryWear.load()
+            // v8.1.0: release launcher pins left by a killed session, only if the PID is still the same process.
+            launcherPinner.cleanupOnStart()
         }
         powerModel.start(engineScope)
         log(LogLevel.INFO, "Engine", "CoreGovernor v2 initialized (OPP-index GPU control).")
@@ -2108,6 +2115,7 @@ class GovernorEngine(context: Context) {
         isScreenInteractive = false
         foregroundDetector.setScreenInteractive(false)
         sensorPinner.setScreenInteractive(false)
+        launcherPinner.onScreenOff()
         engineScope.launch { foregroundPriority.restoreAll() }
         if (controlJob?.isActive == true && _config.value.screenOffSavingEnabled) {
             scheduleScreenOffWatcher()
@@ -2249,6 +2257,7 @@ class GovernorEngine(context: Context) {
             controlCpuWriter.clearPending()
             controlGpuWriter.clearPending()
             foregroundPriority.restoreAll()
+            launcherPinner.onScreenOff()
             isSleepSaving = true
             val hw = _hardwareSpec.value
             for (p in hw.cpuPolicies) {
@@ -2353,7 +2362,9 @@ class GovernorEngine(context: Context) {
             controlGpuWriter.clearPending()
             failedWriteCooldownUntil.clear()
             backgroundIsolator.restore()
-            hogPinner.releaseAll()
+            val protectedLauncherNames = launcherPinner.launcherExclusionNames()
+            hogPinner.releaseAll(protectedLauncherNames)
+            launcherPinner.releaseAll()
             foregroundPriority.restoreAll()
             orchestrator.reset()
             OrchestratorStatus.verdict.value = null
@@ -3501,11 +3512,23 @@ class GovernorEngine(context: Context) {
 
         // 5c. v5.8.0 Adaptive Resource Orchestration (part of the opt-in efficiency governor).
         // v6.1.0: Foreground priority is independent of this block and works in Normal mode too.
+        // v8.1.0: default launcher core pinning, independent of foreground priority.
+        launcherPinner.tick(
+            nowMs = nowMs,
+            enabled = cfg.launcherPinEnabled,
+            screenInteractive = isScreenInteractive,
+            sleepSaving = isSleepSaving,
+            foregroundPackage = fgPkg,
+            selectedCores = cfg.launcherPinCores,
+            availableCpus = allCpuIds
+        )
+        val launcherPinNames = if (cfg.launcherPinEnabled) launcherPinner.launcherExclusionNames() else emptySet<String>()
         val orchOn = cfg.efficiencyLearningEnabled && isScreenInteractive && !isSleepSaving
         val fgPriorityOn = cfg.fgPriorityEnabled && isScreenInteractive && !isSleepSaving
         // v6.1.2: Hardware Composer has its own independent toggle and outranks foreground/hog tiers.
         val hwcPriorityOn = cfg.hwcPriorityEnabled && isScreenInteractive && !isSleepSaving
         val fgPriorityLauncherNames = if (fgPriorityOn) foregroundPriority.launcherExclusionNames() else emptySet<String>()
+        val launcherExclusionNames = fgPriorityLauncherNames + launcherPinNames
         val orchBgScopeOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
         val orchBgOn = orchOn && orchBgScopeOn
         // v7.0.0: smart priority reuses the same background scan (no extra scan); it only asks for it while its switch is on.
@@ -3532,7 +3555,7 @@ class GovernorEngine(context: Context) {
                     nowMs,
                     batch["/proc/stat"].orEmpty(),
                     allCpuIds.size,
-                    fgPriorityLauncherNames
+                    launcherExclusionNames
                 )
             } else {
                 // v6.0.0: the scan walks every process of the background cpusets through root, which is expensive and
@@ -3737,14 +3760,16 @@ class GovernorEngine(context: Context) {
                     ownPid = android.os.Process.myPid(),
                     owned = { name ->
                         // ART compile cores card, Game Thread Controller and the default launcher keep the last word.
-                        fgPriorityLauncherNames.any { ForegroundPriorityLogic.commMatches(name, it) } ||
+                        launcherExclusionNames.any { ForegroundPriorityLogic.commMatches(name, it) } ||
                             (artPinned && (name.startsWith("dex2oat") || name.startsWith("odrefresh"))) ||
                             cfg.gamePackages.any { it.takeLast(15) == name || it.take(15) == name }
-                    }
+                    },
+                    // v8.1.0: while launcher pinning is on, HogPinner must never taskset the launcher.
+                    protectedNames = launcherPinNames
                 ).forEach { log(LogLevel.INFO, "Orchestrator", it) }
             }
         } else {
-            hogPinner.releaseAll()
+            hogPinner.releaseAll(launcherPinNames)
         }
         val littleCpus = hw.cpuPolicies.minByOrNull { it.origMaxFreqKhz }?.relatedCpus?.sorted().orEmpty()
         if (littleCpus.isNotEmpty()) {
@@ -5410,6 +5435,10 @@ class GovernorEngine(context: Context) {
                 prev.hwcPriorityEnabled != next.hwcPriorityEnabled)
         ) {
             engineScope.launch { foregroundPriority.onEnabled() }
+        }
+
+        if (prev.launcherPinEnabled && !next.launcherPinEnabled) {
+            engineScope.launch { launcherPinner.releaseAll() }
         }
 
         if (controlJob?.isActive == true) {

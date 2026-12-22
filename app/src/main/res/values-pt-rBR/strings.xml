@@ -1211,4 +1211,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">Fixar iniciador nos núcleos</string>
+    <string name="launcher_pin_desc">Fixa todos os threads do iniciador padrão nos núcleos selecionados (CPU0-CPU7). Reaplicado ao voltar à tela inicial e ~1 s depois, ou após acordar; na tela inicial verifica a afinidade a cada poucos segundos e só executa taskset se estiver diferente. Nunca move o iniciador entre cpusets nem núcleos online/offline. Liberado para todos os núcleos quando desligado ou quando o governador para.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">Iniciador: %1$s</string>
+    <string name="launcher_pin_status_no_cores">Nenhum núcleo selecionado — o iniciador não está fixado.</string>
+    <string name="launcher_pin_status_failed">Falha ao fixar: %1$s</string>
+    <string name="launcher_pin_status_active">Núcleos reais (lidos de /proc): %1$s (%2$d threads)</string>
+    <string name="launcher_pin_status_waiting">Aguardando aplicar…</string>
+    <string name="launcher_pin_status_stopped">O governador está parado — o iniciador não está fixado.</string>
+    <string name="vmt_title">Mais ajustes de memória</string>
+    <string name="vmt_desc">Outros ajustes de /proc/sys/vm. Toque em um nome para editar. Ligado = salvo e reaplicado após reiniciar; desligado = restaura o valor anterior.</string>
+    <string name="vmt_refresh">Atualizar</string>
+    <string name="vmt_set">Definir</string>
+    <string name="vmt_refused">O kernel recusou ou alterou esse valor. Não foi salvo.</string>
+    <string name="ram_used">Em uso</string>
+    <string name="ram_available">Disponível</string>
+    <string name="ram_free">Livre</string>
+    <string name="ram_total">Total</string>
+    <string name="ram_apps">Apps e serviços</string>
+    <string name="ram_cache">Arquivos em cache (recuperáveis)</string>
+    <string name="ram_shared">Memória compartilhada e buffers gráficos</string>
+    <string name="ram_compressed">Pool de ZRAM e Zswap</string>
+    <string name="ram_kernel">Kernel</string>
+    <string name="ram_other">Drivers, GPU e outros</string>
+    <string name="ram_top">Maiores processos</string>
+    <string name="ram_explain">Livre é RAM vazia. Disponível inclui o cache que o Android pode recuperar. Em uso = Total menos Disponível. Os tamanhos dos processos incluem páginas compartilhadas e se sobrepõem.</string>
+    <string name="ram_swap_title">Swap e compressão</string>
 </resources>

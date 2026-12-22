@@ -1165,4 +1165,31 @@
     <string name="energy_hwcprio_desc">به Hardware Composer اندروید (هال ترکیب تصویر نمایشگر) اولویت nice اختصاصی و بالاتر می‌دهد، مستقل از برنامه پیش‌زمینه. این اولویت از رده پیش‌زمینه و پردازش‌های سنگین پس‌زمینه بالاتر است، هرگز به SurfaceFlinger، سرویس‌های اصلی سیستم، برنامه‌های اولویت‌دار یا بازی‌های تنظیم‌شده دست نمی‌زند و با خاموش کردن، خاموشی صفحه یا توقف سرویس همه مقادیر اصلی را برمی‌گرداند.</string>
     <string name="energy_hwcprio_nice">مقدار nice برای Hardware Composer</string>
     <string name="energy_hwcprio_nice_desc">مقدار nice رشته‌های Hardware Composer (از -15 تا -1، پیش‌فرض -10؛ هرگز -20). فقط وقتی اندروید آن را بازنشانی کند یا فرایند دوباره راه‌اندازی شود اعمال می‌شود.</string>
+    <string name="launcher_pin_title">سنجاق کردن لانچر به هسته‌ها</string>
+    <string name="launcher_pin_desc">همه نخ‌های لانچر پیش‌فرض را به هسته‌های انتخاب‌شده (CPU0-CPU7) سنجاق می‌کند. با بازگشت به صفحه اصلی و حدود ۱ ثانیه بعد، یا پس از بیدار شدن دوباره اعمال می‌شود؛ در صفحه اصلی هر چند ثانیه وابستگی را بررسی می‌کند و فقط در صورت تفاوت taskset را اجرا می‌کند. هرگز لانچر را بین cpusets یا هسته‌های آنلاین/آفلاین جابه‌جا نمی‌کند. با خاموش کردن یا توقف فرمانروا به همه هسته‌ها آزاد می‌شود.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">لانچر: %1$s</string>
+    <string name="launcher_pin_status_no_cores">هیچ هسته‌ای انتخاب نشده — لانچر سنجاق نشده است.</string>
+    <string name="launcher_pin_status_failed">سنجاق ناموفق: %1$s</string>
+    <string name="launcher_pin_status_active">هسته‌های واقعی (خوانده‌شده از /proc): %1$s (%2$d نخ)</string>
+    <string name="launcher_pin_status_waiting">در انتظار اعمال…</string>
+    <string name="launcher_pin_status_stopped">فرمانروا متوقف است — لانچر سنجاق نشده است.</string>
+    <string name="vmt_title">تنظیمات بیشتر حافظه</string>
+    <string name="vmt_desc">سایر تنظیمات ‎/proc/sys/vm‎. برای ویرایش روی نام بزنید. روشن = ذخیره و اعمال دوباره پس از راه‌اندازی مجدد؛ خاموش = بازگرداندن مقدار قبلی.</string>
+    <string name="vmt_refresh">تازه‌سازی</string>
+    <string name="vmt_set">تنظیم</string>
+    <string name="vmt_refused">هسته این مقدار را نپذیرفت یا تغییر داد. ذخیره نشد.</string>
+    <string name="ram_used">در حال استفاده</string>
+    <string name="ram_available">در دسترس</string>
+    <string name="ram_free">خالی</string>
+    <string name="ram_total">کل</string>
+    <string name="ram_apps">برنامه‌ها و سرویس‌ها</string>
+    <string name="ram_cache">فایل‌های کش (قابل بازپس‌گیری)</string>
+    <string name="ram_shared">حافظه مشترک و بافر گرافیک</string>
+    <string name="ram_compressed">مخزن ZRAM و Zswap</string>
+    <string name="ram_kernel">هسته</string>
+    <string name="ram_other">درایورها، GPU و غیره</string>
+    <string name="ram_top">بزرگ‌ترین پردازش‌ها</string>
+    <string name="ram_explain">خالی یعنی RAM بدون محتوا. در دسترس شامل کش قابل بازپس‌گیری هم هست. در حال استفاده = کل منهای در دسترس. اندازه پردازش‌ها صفحات مشترک را هم دارد و همپوشانی دارند.</string>
+    <string name="ram_swap_title">سواپ و فشرده‌سازی</string>
 </resources>

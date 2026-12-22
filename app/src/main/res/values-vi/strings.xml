@@ -1203,4 +1203,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">Ghim trình khởi chạy vào lõi</string>
+    <string name="launcher_pin_desc">Ghim tất cả luồng của trình khởi chạy mặc định vào các lõi đã chọn (CPU0-CPU7). Áp dụng lại khi quay về màn hình chính và khoảng 1 giây sau, hoặc sau khi đánh thức; khi ở màn hình chính sẽ kiểm tra ái lực vài giây một lần và chỉ chạy taskset nếu khác. Không bao giờ di chuyển trình khởi chạy giữa các cpusets hoặc lõi trực tuyến/ngoại tuyến. Được giải phóng về tất cả lõi khi tắt hoặc khi bộ điều tiết dừng.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">Trình khởi chạy: %1$s</string>
+    <string name="launcher_pin_status_no_cores">Chưa chọn lõi — trình khởi chạy không được ghim.</string>
+    <string name="launcher_pin_status_failed">Ghim thất bại: %1$s</string>
+    <string name="launcher_pin_status_active">Lõi thực tế (đọc từ /proc): %1$s (%2$d luồng)</string>
+    <string name="launcher_pin_status_waiting">Đang chờ áp dụng…</string>
+    <string name="launcher_pin_status_stopped">Bộ điều tiết đã dừng — trình khởi chạy không được ghim.</string>
+    <string name="vmt_title">Thêm tinh chỉnh bộ nhớ</string>
+    <string name="vmt_desc">Các thiết lập /proc/sys/vm khác. Chạm vào tên để sửa. Bật = lưu và áp dụng lại sau khi khởi động lại; tắt = khôi phục giá trị cũ.</string>
+    <string name="vmt_refresh">Làm mới</string>
+    <string name="vmt_set">Đặt</string>
+    <string name="vmt_refused">Kernel đã từ chối hoặc thay đổi giá trị đó. Chưa lưu.</string>
+    <string name="ram_used">Đang dùng</string>
+    <string name="ram_available">Khả dụng</string>
+    <string name="ram_free">Trống</string>
+    <string name="ram_total">Tổng</string>
+    <string name="ram_apps">Ứng dụng và dịch vụ</string>
+    <string name="ram_cache">Tệp đệm (có thể thu hồi)</string>
+    <string name="ram_shared">Bộ nhớ dùng chung và bộ đệm đồ họa</string>
+    <string name="ram_compressed">Vùng ZRAM và Zswap</string>
+    <string name="ram_kernel">Kernel</string>
+    <string name="ram_other">Trình điều khiển, GPU và khác</string>
+    <string name="ram_top">Tiến trình lớn nhất</string>
+    <string name="ram_explain">Trống là RAM không chứa gì. Khả dụng gồm cả bộ đệm Android có thể thu hồi. Đang dùng = Tổng trừ Khả dụng. Kích thước tiến trình gồm trang dùng chung nên bị chồng lấn.</string>
+    <string name="ram_swap_title">Hoán đổi và nén</string>
 </resources>

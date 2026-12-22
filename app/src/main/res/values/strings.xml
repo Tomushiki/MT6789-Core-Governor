@@ -1645,4 +1645,31 @@
     <string name="energy_hwcprio_desc">Gives Android Hardware Composer (the display composition HAL) its own elevated nice priority, independent of the foreground app. It outranks the foreground and background-hog tiers, never touches SurfaceFlinger, core system processes, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
     <string name="energy_hwcprio_nice">Hardware Composer nice</string>
     <string name="energy_hwcprio_nice_desc">nice value for Hardware Composer threads (-15 to -1, default -10; never -20). Re-applied only when Android resets it or the process restarts.</string>
+    <string name="launcher_pin_title">Pin launcher to cores</string>
+    <string name="launcher_pin_desc">Pins every thread of the default launcher to the selected cores (CPU0-CPU7). Re-applies when you return home and about 1 second later, or after wake; while home it checks affinity every few seconds and only runs taskset if it differs. Never moves the launcher between cpusets or online/offline cores. Released to all cores when switched off or when the governor stops.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">Launcher: %1$s</string>
+    <string name="launcher_pin_status_no_cores">No cores selected — the launcher is not pinned.</string>
+    <string name="launcher_pin_status_failed">Pin failed: %1$s</string>
+    <string name="launcher_pin_status_active">Actual cores (read from /proc): %1$s (%2$d threads)</string>
+    <string name="launcher_pin_status_waiting">Waiting to apply…</string>
+    <string name="launcher_pin_status_stopped">Governor is stopped — the launcher is not pinned.</string>
+    <string name="vmt_title">More memory tunables</string>
+    <string name="vmt_desc">Other /proc/sys/vm settings. Tap a name to edit. Switch on = saved and re-applied after reboot; off = restores the old value.</string>
+    <string name="vmt_refresh">Refresh</string>
+    <string name="vmt_set">Set</string>
+    <string name="vmt_refused">The kernel refused or changed that value. Not saved.</string>
+    <string name="ram_used">In use</string>
+    <string name="ram_available">Available</string>
+    <string name="ram_free">Free</string>
+    <string name="ram_total">Total</string>
+    <string name="ram_apps">Apps and services</string>
+    <string name="ram_cache">Cached files (reclaimable)</string>
+    <string name="ram_shared">Shared and graphics buffers</string>
+    <string name="ram_compressed">ZRAM and Zswap pool</string>
+    <string name="ram_kernel">Kernel</string>
+    <string name="ram_other">Drivers, GPU and other</string>
+    <string name="ram_top">Biggest processes</string>
+    <string name="ram_explain">Free is RAM holding nothing. Available also counts cache Android can take back. In use = Total minus Available. Process sizes include shared pages, so they overlap.</string>
+    <string name="ram_swap_title">Swap and compression</string>
 </resources>

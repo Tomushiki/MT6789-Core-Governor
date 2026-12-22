@@ -87,6 +87,8 @@ import com.example.R
 import com.example.governor.BatteryEstimatorUiSnapshot
 import com.example.governor.ComponentFreqCurvePoint
 import com.example.governor.ComponentPowerSummary
+import com.example.governor.LauncherPinLogic
+import com.example.governor.LauncherPinStatus
 import com.example.governor.PowerModelUiSnapshot
 import com.example.model.BatteryState
 import com.example.model.EfficiencyMode
@@ -136,6 +138,10 @@ fun EnergyScreen(
     onClearBatteryHistory: () -> Unit = {},
     batteryWearBuckets: List<com.example.governor.WearDailyBucket> = emptyList(),
     onClearBatteryWear: () -> Unit = {},
+    /** v8.1.0: launcher core pin status and existing CPU cores (CPU0-CPU7). */
+    launcherPinStatus: LauncherPinStatus = LauncherPinStatus(),
+    availableCpus: List<Int> = emptyList(),
+    onUpdateLauncherPin: (Boolean, Set<Int>) -> Unit = { _, _ -> },
     extraContent: (LazyListScope.() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -776,6 +782,17 @@ fun EnergyScreen(
             }
         }
 
+        // 2b. v8.1.0 Launcher core pinning card
+        item(key = "launcher_pin") {
+            LauncherPinCard(
+                config = config,
+                status = launcherPinStatus,
+                isRunning = isRunning,
+                availableCpus = availableCpus,
+                onUpdate = onUpdateLauncherPin
+            )
+        }
+
         // 3. Per-Component Power vs Frequency Curves
         if (snapshot.components.isEmpty()) {
             item {
@@ -797,6 +814,94 @@ fun EnergyScreen(
         }
 
         extraContent?.invoke(this)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LauncherPinCard(
+    config: GovernorConfig,
+    status: LauncherPinStatus,
+    isRunning: Boolean,
+    availableCpus: List<Int>,
+    onUpdate: (Boolean, Set<Int>) -> Unit
+) {
+    val ext = LocalExtendedColors.current
+    val cpus = availableCpus.filter { it in 0..7 }.distinct().sorted()
+    val selectedEffective = config.launcherPinCores.filter { it in cpus && it in 0..7 }.toSet()
+    EcuCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Bolt,
+                contentDescription = stringResource(R.string.launcher_pin_title),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.launcher_pin_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingSwitchRow(
+            title = stringResource(R.string.launcher_pin_title),
+            explanation = stringResource(R.string.launcher_pin_desc),
+            checked = config.launcherPinEnabled,
+            onCheckedChange = { enabled -> onUpdate(enabled, config.launcherPinCores) },
+            testTag = "switch_launcher_pin"
+        )
+        if (config.launcherPinEnabled) {
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                cpus.forEach { cpu ->
+                    val selected = cpu in config.launcherPinCores
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            val next = if (selected) config.launcherPinCores - cpu else config.launcherPinCores + cpu
+                            onUpdate(true, next)
+                        },
+                        label = { Text(stringResource(R.string.launcher_pin_chip_cpu, cpu)) },
+                        modifier = Modifier.testTag("chip_launcher_pin_cpu_$cpu")
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            if (isRunning && selectedEffective.isNotEmpty() && status.launcherPackage.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.launcher_pin_status_package, status.launcherPackage),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+            val (statusText, statusColor) = when {
+                !isRunning -> stringResource(R.string.launcher_pin_status_stopped) to
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                selectedEffective.isEmpty() -> stringResource(R.string.launcher_pin_status_no_cores) to
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                status.failure.isNotBlank() -> stringResource(R.string.launcher_pin_status_failed, status.failure) to
+                    ext.throttle
+                status.active && status.requestedCpus == selectedEffective -> {
+                    val actual = status.actualCpuLists
+                        .joinToString(" / ") { LauncherPinLogic.formatCpuList(it).ifEmpty { "--" } }
+                        .ifEmpty { "--" }
+                    stringResource(R.string.launcher_pin_status_active, actual, status.threadCount) to ext.optimal
+                }
+                else -> stringResource(R.string.launcher_pin_status_waiting) to
+                    MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor
+            )
+        }
     }
 }
 

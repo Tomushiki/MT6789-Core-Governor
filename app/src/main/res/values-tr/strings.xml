@@ -1211,4 +1211,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">Başlatıcıyı çekirdeklere sabitle</string>
+    <string name="launcher_pin_desc">Varsayılan başlatıcının tüm iş parçacıklarını seçilen çekirdeklere (CPU0-CPU7) sabitler. Ana ekrana dönünce ve yaklaşık 1 sn sonra ya da uyandıktan sonra yeniden uygulanır; ana ekrandayken birkaç saniyede bir benzeşimi denetler ve yalnızca farklıysa taskset çalıştırır. Başlatıcıyı asla cpusets veya çevrimiçi/çevrimdışı çekirdekler arasında taşımaz. Kapatıldığında veya yönetici durduğunda tüm çekirdeklere bırakılır.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">Başlatıcı: %1$s</string>
+    <string name="launcher_pin_status_no_cores">Çekirdek seçilmedi — başlatıcı sabitlenmedi.</string>
+    <string name="launcher_pin_status_failed">Sabitleme başarısız: %1$s</string>
+    <string name="launcher_pin_status_active">Gerçek çekirdekler (/proc\'tan okunan): %1$s (%2$d iş parçacığı)</string>
+    <string name="launcher_pin_status_waiting">Uygulanması bekleniyor…</string>
+    <string name="launcher_pin_status_stopped">Yönetici durdu — başlatıcı sabitlenmedi.</string>
+    <string name="vmt_title">Diğer bellek ayarları</string>
+    <string name="vmt_desc">Diğer /proc/sys/vm ayarları. Düzenlemek için ada dokunun. Açık = kaydedilir ve yeniden başlatmadan sonra uygulanır; kapalı = eski değeri geri yükler.</string>
+    <string name="vmt_refresh">Yenile</string>
+    <string name="vmt_set">Ayarla</string>
+    <string name="vmt_refused">Çekirdek bu değeri reddetti veya değiştirdi. Kaydedilmedi.</string>
+    <string name="ram_used">Kullanımda</string>
+    <string name="ram_available">Kullanılabilir</string>
+    <string name="ram_free">Boş</string>
+    <string name="ram_total">Toplam</string>
+    <string name="ram_apps">Uygulamalar ve hizmetler</string>
+    <string name="ram_cache">Önbellek dosyaları (geri alınabilir)</string>
+    <string name="ram_shared">Paylaşılan bellek ve grafik arabellekleri</string>
+    <string name="ram_compressed">ZRAM ve Zswap havuzu</string>
+    <string name="ram_kernel">Çekirdek</string>
+    <string name="ram_other">Sürücüler, GPU ve diğer</string>
+    <string name="ram_top">En büyük işlemler</string>
+    <string name="ram_explain">Boş, hiçbir şey tutmayan RAM’dir. Kullanılabilir, Android’in geri alabileceği önbelleği de içerir. Kullanımda = Toplam eksi Kullanılabilir. İşlem boyutları paylaşılan sayfaları içerir ve çakışır.</string>
+    <string name="ram_swap_title">Takas ve sıkıştırma</string>
 </resources>

@@ -150,6 +150,8 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), telemetry.value.isRunning)
     val sensorPin = engine.sensorPinner.state
+    /** v8.1.0: launcher core pin status read back from /proc. */
+    val launcherPinStatus: StateFlow<com.example.governor.LauncherPinStatus> = engine.launcherPinStatus
     val protectionStatus: StateFlow<com.example.governor.ProtectionStatus> = engine.processProtection.status
     val logs: StateFlow<List<LogEntry>> = engine.logs
     val powerModelSnapshot: StateFlow<PowerModelUiSnapshot> = engine.powerModel.uiSnapshot
@@ -1075,6 +1077,16 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     fun updateHogPinning(enabled: Boolean, policyId: Int, hogPct: Int) {
         engine.updateConfig { it.copy(orchPinHogs = enabled, orchPinPolicy = policyId, orchHogPct = hogPct.coerceIn(20, 100)) }
+    }
+
+    /** v8.1.0: switch + per-core selection for pinning the default launcher's threads. */
+    fun updateLauncherPin(enabled: Boolean, cpus: Set<Int>) {
+        engine.updateConfig {
+            it.copy(
+                launcherPinEnabled = enabled,
+                launcherPinCores = cpus.filter { c -> c in 0..7 }.toSet()
+            )
+        }
     }
 
     fun updateForegroundPriority(enabled: Boolean, fgNice: Int, hogNice: Int) {

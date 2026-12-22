@@ -234,24 +234,58 @@ object ForegroundPriorityLogic {
     }
 
     /**
+     * Resolves the system default HOME launcher. Shared by foreground priority and launcher core pinning so
+     * the launcher can be followed even when foreground priority is switched off.
+     */
+    fun resolveDefaultLauncher(context: Context): LauncherTarget? {
+        return try {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            @Suppress("DEPRECATION")
+            val resolved = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) ?: return null
+            val info = resolved.activityInfo ?: return null
+            val pkg = info.packageName?.trim().orEmpty()
+            if (pkg.isEmpty() || pkg == "android") return null
+            val proc = info.applicationInfo?.processName ?: info.processName
+            val processName = launcherProcessName(pkg, proc)
+            if (processName.isEmpty()) return null
+            LauncherTarget(pkg, processName)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
      * One shell exchange that finds all processes of the foreground package (package itself and
      * package:xxx), the resolved default launcher process and, when [includeHwc] is set, Hardware
      * Composer candidates. HWC candidates are printed as `C|pid|cmdline` and filtered in Kotlin by
      * [isHwcProcessName], so the shell only pre-filters on plausible comm prefixes.
+     *
+     * v8.1.0: /proc/<pid>/comm is at most 15 chars and Android may keep the head or the tail of a long
+     * process name. The comm pre-filter therefore matches both the 15-char head and the 15-char tail, and
+     * the candidate is always confirmed against /proc/<pid>/cmdline. When [launcherPackage] is given,
+     * every process of that package (package itself and package:*) is returned as `L|pid`.
      */
     fun buildPidLookupScript(
         fgPkg: String?,
         launcherProcess: String?,
-        includeHwc: Boolean = false
+        includeHwc: Boolean = false,
+        launcherPackage: String? = null
     ): String? {
         val fg = fgPkg?.trim().orEmpty().takeIf { isValidToken(it) }
         val lp = launcherProcess?.trim().orEmpty().takeIf { isValidToken(it) }
-        if (fg == null && lp == null && !includeHwc) return null
+        val lpkg = launcherPackage?.trim().orEmpty().takeIf { isValidToken(it) }
+        if (fg == null && lp == null && lpkg == null && !includeHwc) return null
         val sb = StringBuilder(512)
-        if (fg != null || lp != null) {
+        if (fg != null || lp != null || lpkg != null) {
             val patterns = LinkedHashSet<String>()
-            if (fg != null) patterns.add(fg.take(15) + "*")
-            if (lp != null) patterns.add(lp.take(15) + "*")
+            fun addCommPatterns(name: String) {
+                patterns.add(name.take(15) + "*")
+                patterns.add("*" + name.takeLast(15))
+            }
+            if (fg != null) addCommPatterns(fg)
+            if (lp != null) addCommPatterns(lp)
+            if (lpkg != null) addCommPatterns(lpkg)
             sb.append("for p in /proc/[0-9]*; do ")
                 .append("pid=${'$'}{p##*/}; ")
                 .append("c=''; IFS= read -r c 2>/dev/null < \"${'$'}p/comm\" || continue; ")
@@ -262,8 +296,14 @@ object ForegroundPriorityLogic {
                 sb.append("case \"${'$'}name\" in ").append(fg).append('|').append(fg).append(":*) ")
                     .append("printf 'FG|%s\\n' \"${'$'}pid\";; esac; ")
             }
-            if (lp != null) {
-                sb.append("case \"${'$'}name\" in ").append(lp).append(") ")
+            if (lp != null || lpkg != null) {
+                val alts = LinkedHashSet<String>()
+                if (lpkg != null) {
+                    alts.add(lpkg)
+                    alts.add(lpkg + ":*")
+                }
+                if (lp != null) alts.add(lp)
+                sb.append("case \"${'$'}name\" in ").append(alts.joinToString("|")).append(") ")
                     .append("printf 'L|%s\\n' \"${'$'}pid\";; esac; ")
             }
             sb.append("done")
@@ -468,23 +508,8 @@ class ForegroundPriorityController(
         }
     }
 
-    private fun resolveDefaultLauncher(): ForegroundPriorityLogic.LauncherTarget? {
-        return try {
-            val pm = context.packageManager
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            @Suppress("DEPRECATION")
-            val resolved = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) ?: return null
-            val info = resolved.activityInfo ?: return null
-            val pkg = info.packageName?.trim().orEmpty()
-            if (pkg.isEmpty() || pkg == "android") return null
-            val proc = info.applicationInfo?.processName ?: info.processName
-            val processName = ForegroundPriorityLogic.launcherProcessName(pkg, proc)
-            if (processName.isEmpty()) return null
-            ForegroundPriorityLogic.LauncherTarget(pkg, processName)
-        } catch (_: Throwable) {
-            null
-        }
-    }
+    private fun resolveDefaultLauncher(): ForegroundPriorityLogic.LauncherTarget? =
+        ForegroundPriorityLogic.resolveDefaultLauncher(context)
 
     private fun loadLocked() {
         if (loaded) return

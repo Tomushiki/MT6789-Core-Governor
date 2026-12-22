@@ -733,6 +733,17 @@ fun CoreGovernorRootScreen(
                 val refreshUi by vm.refreshState.collectAsStateWithLifecycle()
                 val screenOffSnap by vm.screenOffSnapshot.collectAsStateWithLifecycle()
                 val isRunning by vm.isRunning.collectAsStateWithLifecycle()
+                val launcherPinStatus by vm.launcherPinStatus.collectAsStateWithLifecycle()
+                val launcherPinCpus = remember(hardwareSpec) {
+                    val existing = hardwareSpec.cpuPolicies
+                        .flatMap { it.relatedCpus }
+                        .filter { it in 0..7 }
+                        .distinct()
+                        .sorted()
+                    existing.ifEmpty {
+                        (0 until Runtime.getRuntime().availableProcessors().coerceIn(1, 8)).toList()
+                    }
+                }
                 EnergyScreen(
                     snapshot = energySnapshot,
                     batterySnapshot = batterySnapshot,
@@ -753,6 +764,9 @@ fun CoreGovernorRootScreen(
                     onClearBatteryHistory = vm::clearBatteryHistory,
                     batteryWearBuckets = batteryWearBuckets,
                     onClearBatteryWear = vm::clearBatteryWear,
+                    launcherPinStatus = launcherPinStatus,
+                    availableCpus = launcherPinCpus,
+                    onUpdateLauncherPin = vm::updateLauncherPin,
                     extraContent = {
                         item(key = "smart_app_demand") {
                             AppDemandCard(

@@ -1211,4 +1211,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">Épingler le lanceur aux cœurs</string>
+    <string name="launcher_pin_desc">Épingle tous les threads du lanceur par défaut sur les cœurs sélectionnés (CPU0-CPU7). Réappliqué au retour à l\'accueil puis ~1 s après, ou après le réveil ; sur l\'accueil il vérifie l\'affinité toutes les quelques secondes et n\'exécute taskset que si elle diffère. Ne déplace jamais le lanceur entre cpusets ni entre cœurs en ligne/hors ligne. Libéré sur tous les cœurs quand l\'option est désactivée ou quand le gouverneur s\'arrête.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">Lanceur : %1$s</string>
+    <string name="launcher_pin_status_no_cores">Aucun cœur sélectionné — le lanceur n\'est pas épinglé.</string>
+    <string name="launcher_pin_status_failed">Échec de l\'épinglage : %1$s</string>
+    <string name="launcher_pin_status_active">Cœurs réels (lus depuis /proc) : %1$s (%2$d threads)</string>
+    <string name="launcher_pin_status_waiting">En attente d\'application…</string>
+    <string name="launcher_pin_status_stopped">Le gouverneur est arrêté — le lanceur n\'est pas épinglé.</string>
+    <string name="vmt_title">Autres réglages mémoire</string>
+    <string name="vmt_desc">Autres réglages de /proc/sys/vm. Touchez un nom pour le modifier. Activé = enregistré et réappliqué après redémarrage ; désactivé = restaure l’ancienne valeur.</string>
+    <string name="vmt_refresh">Actualiser</string>
+    <string name="vmt_set">Définir</string>
+    <string name="vmt_refused">Le noyau a refusé ou modifié cette valeur. Non enregistrée.</string>
+    <string name="ram_used">Utilisée</string>
+    <string name="ram_available">Disponible</string>
+    <string name="ram_free">Libre</string>
+    <string name="ram_total">Totale</string>
+    <string name="ram_apps">Applis et services</string>
+    <string name="ram_cache">Fichiers en cache (récupérables)</string>
+    <string name="ram_shared">Mémoire partagée et tampons graphiques</string>
+    <string name="ram_compressed">Réserve ZRAM et Zswap</string>
+    <string name="ram_kernel">Noyau</string>
+    <string name="ram_other">Pilotes, GPU et autres</string>
+    <string name="ram_top">Plus gros processus</string>
+    <string name="ram_explain">Libre = RAM vide. Disponible inclut le cache qu’Android peut récupérer. Utilisée = totale moins disponible. La taille des processus inclut les pages partagées, qui se recoupent.</string>
+    <string name="ram_swap_title">Swap et compression</string>
 </resources>

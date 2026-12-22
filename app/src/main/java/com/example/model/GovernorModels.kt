@@ -578,6 +578,10 @@ data class GovernorConfig(
     val orchPinPolicy: Int = -1,
     /** Percent of one core that makes a background process a hog. */
     val orchHogPct: Int = 50,
+    /** v8.1.0: pin all threads of the default launcher to [launcherPinCores] (off by default). */
+    val launcherPinEnabled: Boolean = false,
+    /** v8.1.0: 0-based CPU cores the default launcher is pinned to (CPU0-CPU7, existing cores only). */
+    val launcherPinCores: Set<Int> = emptySet(),
     /** v6.1.0: foreground app / default launcher / background hog nice priority (off by default). */
     val fgPriorityEnabled: Boolean = false,
     /** nice value for the foreground app and default launcher; -6 by default, never -20. */

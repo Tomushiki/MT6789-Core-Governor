@@ -343,20 +343,14 @@ private fun UsagePage(
 ) {
     MemoryPage {
         item {
-            val ramTitle = stringResource(R.string.mem_title_ram)
-            val ramSummary = stringResource(R.string.mem_ram_line, fmtKb(snap.availKb), fmtKb(snap.totalKb), fmtKb(snap.cachedKb))
-            CollapsibleCard(title = ramTitle, summary = ramSummary, defaultExpanded = true) {
+            RamUsageCard((snap.zramMemUsedBytes + if (snap.zswap.enabled) snap.zswap.poolBytes else 0L) / 1024L, onRefresh)
+        }
+        item {
+            val swapTitle = stringResource(R.string.ram_swap_title)
+            val swapSummary = stringResource(R.string.mem_swap_line, fmtKb(snap.swapTotalKb - snap.swapFreeKb), fmtKb(snap.swapTotalKb))
+            CollapsibleCard(title = swapTitle, summary = swapSummary, defaultExpanded = true) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.mem_title_ram), style = MaterialTheme.typography.titleMedium)
-                        OutlinedButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.testTag("mem_refresh")) {
-                            Text(stringResource(R.string.mem_refresh))
-                        }
-                    }
-                    val usedFrac = if (snap.totalKb > 0) 1f - snap.availKb.toFloat() / snap.totalKb else 0f
-                    LinearProgressIndicator(progress = { usedFrac.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                    Text(stringResource(R.string.mem_ram_line, fmtKb(snap.availKb), fmtKb(snap.totalKb), fmtKb(snap.cachedKb)),
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(swapTitle, style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.mem_swap_line, fmtKb(snap.swapTotalKb - snap.swapFreeKb), fmtKb(snap.swapTotalKb)),
                         style = MaterialTheme.typography.bodySmall)
                     val zs = snap.zswap
@@ -481,6 +475,7 @@ private fun KernelPage(
 ) {
     MemoryPage {
         item { VmCard(snap, busy, onApplyVm, defaultExpanded = lastApplied == "vm") }
+        item { VmTunablesCard() }
         item { KswapdCard(snap, kswapdPrefs, busy, onApplyKswapd, onResetKswapd, defaultExpanded = lastApplied == "kswapd") }
         item { ArtCard(snap, artPrefs, busy, onApplyArt, onResetArt, defaultExpanded = lastApplied == "art") }
         // v7.6.0: dex opt manager sits right under the ART compile cores card (same subject: ART compile).

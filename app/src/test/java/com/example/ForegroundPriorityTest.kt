@@ -139,6 +139,29 @@ class ForegroundPriorityTest {
     }
 
     @Test
+    fun commPrefilterMatchesHeadAndTailAndConfirmsAgainstCmdline() {
+        val pkg = "com.sec.android.app.launcher"
+        val script = ForegroundPriorityLogic.buildPidLookupScript(
+            fgPkg = null,
+            launcherProcess = pkg,
+            includeHwc = false,
+            launcherPackage = pkg
+        )
+        assertNotNull(script)
+        // /proc/<pid>/comm is 15 chars; both the head and the tail pattern must be in the pre-filter.
+        assertTrue(script!!.contains(pkg.take(15) + "*"))
+        assertTrue(script.contains("*" + pkg.takeLast(15)))
+        // The candidate is confirmed against cmdline and returned as L|pid for the package and package:*
+        assertTrue(script.contains("p/cmdline"))
+        assertTrue(script.contains("printf 'L|%s"))
+        assertTrue(script.contains(pkg + ":*"))
+
+        val roles = ForegroundPriorityLogic.parsePidLookup("L|400\nFG|500\nL|600\n")
+        assertTrue(400 in roles.second && 600 in roles.second)
+        assertEquals(setOf(500), roles.first)
+    }
+
+    @Test
     fun savedNiceRoundTripsAndThreadScriptHandlesEmptyList() {
         val saved = ForegroundPriorityLogic.SavedNice(100, 101, 0, "com.foo:home")
         assertEquals(saved, ForegroundPriorityLogic.decodeSaved(ForegroundPriorityLogic.encodeSaved(saved)))

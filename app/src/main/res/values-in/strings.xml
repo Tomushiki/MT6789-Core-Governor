@@ -1203,4 +1203,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">Sematkan peluncur ke inti</string>
+    <string name="launcher_pin_desc">Menyematkan semua utas peluncur bawaan ke inti yang dipilih (CPU0-CPU7). Diterapkan ulang saat kembali ke layar utama dan sekitar 1 detik kemudian, atau setelah bangun; di layar utama memeriksa afinitas setiap beberapa detik dan hanya menjalankan taskset jika berbeda. Tidak pernah memindahkan peluncur antar cpusets atau inti online/offline. Dilepas ke semua inti saat dimatikan atau saat governor berhenti.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">Peluncur: %1$s</string>
+    <string name="launcher_pin_status_no_cores">Tidak ada inti dipilih — peluncur tidak disematkan.</string>
+    <string name="launcher_pin_status_failed">Gagal menyematkan: %1$s</string>
+    <string name="launcher_pin_status_active">Inti sebenarnya (dibaca dari /proc): %1$s (%2$d utas)</string>
+    <string name="launcher_pin_status_waiting">Menunggu penerapan…</string>
+    <string name="launcher_pin_status_stopped">Governor berhenti — peluncur tidak disematkan.</string>
+    <string name="vmt_title">Pengaturan memori lainnya</string>
+    <string name="vmt_desc">Pengaturan /proc/sys/vm lainnya. Ketuk nama untuk mengubah. Aktif = disimpan dan diterapkan lagi setelah reboot; nonaktif = kembali ke nilai lama.</string>
+    <string name="vmt_refresh">Segarkan</string>
+    <string name="vmt_set">Setel</string>
+    <string name="vmt_refused">Kernel menolak atau mengubah nilai itu. Tidak disimpan.</string>
+    <string name="ram_used">Terpakai</string>
+    <string name="ram_available">Tersedia</string>
+    <string name="ram_free">Bebas</string>
+    <string name="ram_total">Total</string>
+    <string name="ram_apps">Aplikasi dan layanan</string>
+    <string name="ram_cache">File cache (bisa diambil kembali)</string>
+    <string name="ram_shared">Memori bersama dan buffer grafis</string>
+    <string name="ram_compressed">Pool ZRAM dan Zswap</string>
+    <string name="ram_kernel">Kernel</string>
+    <string name="ram_other">Driver, GPU, dan lainnya</string>
+    <string name="ram_top">Proses terbesar</string>
+    <string name="ram_explain">Bebas adalah RAM kosong. Tersedia juga mencakup cache yang bisa diambil Android. Terpakai = Total dikurangi Tersedia. Ukuran proses mencakup halaman bersama sehingga tumpang tindih.</string>
+    <string name="ram_swap_title">Swap dan kompresi</string>
 </resources>

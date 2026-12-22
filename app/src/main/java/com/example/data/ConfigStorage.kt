@@ -549,6 +549,8 @@ class ConfigStorage(private val context: Context) {
             put("orchPinHogs", c.orchPinHogs)
             put("orchPinPolicy", c.orchPinPolicy)
             put("orchHogPct", c.orchHogPct)
+            put("launcherPinEnabled", c.launcherPinEnabled)
+            put("launcherPinCores", JSONArray().apply { c.launcherPinCores.sorted().forEach { put(it) } })
             put("fgPriorityEnabled", c.fgPriorityEnabled)
             put("fgPriorityNice", c.fgPriorityNice)
             put("fgHogNice", c.fgHogNice)
@@ -981,6 +983,15 @@ class ConfigStorage(private val context: Context) {
             orchPinHogs = obj.optBoolean("orchPinHogs", default.orchPinHogs),
             orchPinPolicy = obj.optInt("orchPinPolicy", default.orchPinPolicy),
             orchHogPct = obj.optInt("orchHogPct", default.orchHogPct).coerceIn(20, 100),
+            launcherPinEnabled = obj.optBoolean("launcherPinEnabled", default.launcherPinEnabled),
+            launcherPinCores = obj.optJSONArray("launcherPinCores")?.let { arr ->
+                val cores = linkedSetOf<Int>()
+                for (i in 0 until arr.length()) {
+                    val cpu = arr.optInt(i, -1)
+                    if (cpu in 0..7) cores.add(cpu)
+                }
+                cores
+            } ?: default.launcherPinCores,
             fgPriorityEnabled = obj.optBoolean("fgPriorityEnabled", default.fgPriorityEnabled),
             fgPriorityNice = obj.optInt("fgPriorityNice", default.fgPriorityNice).coerceIn(-10, -1),
             fgHogNice = obj.optInt("fgHogNice", default.fgHogNice).coerceIn(1, 19),

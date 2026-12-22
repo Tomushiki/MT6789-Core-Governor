@@ -2,6 +2,25 @@
 
 All notable changes to **CoreGovernor** will be documented in this file.
 
+## 8.3.0 (versionCode 176)
+- Memory > Usage redesigned: in use, available, free and total RAM, a coloured breakdown of what holds it, and the biggest processes.
+
+## 8.2.0 (versionCode 175)
+- New: Memory > Kernel > "More memory tunables": edit other /proc/sys/vm values (for example watermark_scale_factor). Saved values are re-applied at boot; switching one off restores the previous value. Not part of config export.
+
+## 8.1.1 (versionCode 174)
+- Fixed "Pin launcher to cores" reporting "No running process found": Android's shell (mksh) did not strip the `L|` prefix from the PID. Same fix for releasing the launcher.
+
+## 8.1.0 (versionCode 173)
+- New: **Pin launcher to cores** (Energy > controls, off by default). Pins every thread of the default launcher package (main process and `package:*` processes) to the selected CPU0-CPU7 chips of the cores this phone actually has.
+- Re-applies on every return to the launcher and again about 1 second later, and after screen wake; while home it verifies affinity at most every few seconds by reading `Cpus_allowed_list` and only runs `taskset` when a thread differs. No extra root shells per tick, and screen off does no pinning work.
+- Shows the resolved launcher package and the actual cores read back from `/proc` (or the failure reason) in the card. No chip selected means no pinning and the card says so.
+- Never writes cpusets or onlines/offlines cores. Releases the launcher to all cores when switched off or when the governor stops, follows a changed default launcher by releasing the old one first, and cleans up saved pins on the next app start only when the PID still belongs to the same process.
+- While launcher pinning is on, HogPinner never pins or releases the launcher; chip changes apply on the next control tick.
+- Config export/import and autosave include `launcherPinEnabled` and `launcherPinCores`. Log tag: `LauncherPin`.
+- Fixed: foreground priority's process lookup comm pre-filter now matches both the 15-character head and tail of long process names, then confirms candidates against `/proc/<pid>/cmdline`.
+- Tests: LauncherPinTest (mask building, process matching, apply/release parsing, scheduler re-apply rules) and the lookup pre-filter test in ForegroundPriorityTest.
+
 ## 8.0.0 (versionCode 172)
 Rolls up 7.5.1 and 7.6.0 and adds a crash fix and full translations. Every screen is now available in all ten languages, and the Dex optimization card opens without crashing.
 

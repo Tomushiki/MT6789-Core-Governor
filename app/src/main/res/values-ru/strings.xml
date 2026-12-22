@@ -1227,4 +1227,31 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
+    <string name="launcher_pin_title">Закрепить лаунчер за ядрами</string>
+    <string name="launcher_pin_desc">Закрепляет все потоки лаунчера по умолчанию за выбранными ядрами (CPU0-CPU7). Повторно применяется при возврате на главный экран и примерно через 1 с, а также после пробуждения; на главном экране проверяет привязку каждые несколько секунд и запускает taskset только при отличии. Никогда не перемещает лаунчер между cpusets или онлайн/офлайн ядрами. Освобождается на все ядра при выключении или остановке регулятора.</string>
+    <string name="launcher_pin_chip_cpu">CPU%1$d</string>
+    <string name="launcher_pin_status_package">Лаунчер: %1$s</string>
+    <string name="launcher_pin_status_no_cores">Ядра не выбраны — лаунчер не закреплён.</string>
+    <string name="launcher_pin_status_failed">Ошибка закрепления: %1$s</string>
+    <string name="launcher_pin_status_active">Фактические ядра (из /proc): %1$s (%2$d потоков)</string>
+    <string name="launcher_pin_status_waiting">Ожидание применения…</string>
+    <string name="launcher_pin_status_stopped">Регулятор остановлен — лаунчер не закреплён.</string>
+    <string name="vmt_title">Другие параметры памяти</string>
+    <string name="vmt_desc">Остальные настройки /proc/sys/vm. Нажмите на имя, чтобы изменить. Вкл. = сохраняется и применяется после перезагрузки; выкл. = возвращает прежнее значение.</string>
+    <string name="vmt_refresh">Обновить</string>
+    <string name="vmt_set">Задать</string>
+    <string name="vmt_refused">Ядро отклонило или изменило это значение. Не сохранено.</string>
+    <string name="ram_used">Занято</string>
+    <string name="ram_available">Доступно</string>
+    <string name="ram_free">Свободно</string>
+    <string name="ram_total">Всего</string>
+    <string name="ram_apps">Приложения и службы</string>
+    <string name="ram_cache">Кэш файлов (освобождаемый)</string>
+    <string name="ram_shared">Общая память и графические буферы</string>
+    <string name="ram_compressed">Пул ZRAM и Zswap</string>
+    <string name="ram_kernel">Ядро</string>
+    <string name="ram_other">Драйверы, GPU и прочее</string>
+    <string name="ram_top">Самые крупные процессы</string>
+    <string name="ram_explain">Свободно — это пустая RAM. Доступно включает кэш, который Android может вернуть. Занято = всего минус доступно. Размеры процессов включают общие страницы и пересекаются.</string>
+    <string name="ram_swap_title">Подкачка и сжатие</string>
 </resources>
