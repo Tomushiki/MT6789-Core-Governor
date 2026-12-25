@@ -2,6 +2,45 @@
 
 All notable changes to **CoreGovernor** will be documented in this file.
 
+## 9.2.0 (versionCode 182)
+
+- **Removed Foreground priority:** the Energy tab's Foreground priority switch, foreground nice slider, heavy-background (hog) nice slider, their strings in all 11 languages, and the `fgPriorityEnabled`, `fgPriorityNice` and `fgHogNice` config/export fields are gone. The foreground/launcher/hog nice tiers were deprecated and removed. Hardware Composer priority, experimental Demote background user apps, FramePacer, Game Thread Controller, HogPinner, LauncherPinner and the shared launcher/foreground lookup helpers remain. Old configs, presets, imports and autosaves containing the removed keys still load without error and the keys are ignored and dropped on the next save.
+- **Fixed demoted apps staying slow after reopening:** on the first demotion of a process, CoreGovernor now persists a watermark with the highest thread starttime seen, the applied demote nice, the process's original main-thread nice, and the process comm/main starttime. When the app is restored (foreground, no longer eligible, feature off, screen off, sleep saving, service stop or startup recovery), every thread is scanned; an unrecorded thread created after the watermark that still carries the applied demote nice is restored to the original main-thread nice. Threads at or below the watermark, pre-existing `+10` threads, real-time threads, FramePacer-owned threads and reused PIDs are never touched. The process record is kept until this check succeeds.
+- **Same-boot upgrade restore:** on service start, saved nice records from 9.1.0 (v2) and 9.0.0 (legacy) are restored once, even when every remaining priority feature is off. The restore finishes before any new priority work or the control loop starts. Records are still discarded when the boot ID changes.
+- **Fail closed on system app lookup:** if `getPackagesForUid` returns no packages or `getApplicationInfo` throws for any package of a UID (including `NameNotFoundException`), that UID is not eligible for background demotion. Failed lookups are not cached and are retried later, so a temporary PackageManager failure can never demote a system app.
+- **Tests:** removed tests for the deleted roles and added coverage for inherited-thread restore, pre-existing `+10` threads left alone, failed package lookup ineligibility, legacy/v2 upgrade restore and old config/preset keys ignored.
+- **Docs:** README and User Guide now state that Foreground priority was deprecated and removed, and describe the remaining Hardware Composer and background-demotion controls.
+
+## 9.1.0 (versionCode 181)
+
+- **Safer priority changes:** foreground/launcher boosts only lower nice on threads whose current nice is above the target and never raise the nice of a thread that already has a lower value. Heavy background process and background user app demotion only raises nice on threads with current nice >= 0 that are below the target; negative-nice threads are never touched. `SCHED_FIFO` / `SCHED_RR` threads are skipped.
+- **Per-thread saved records:** each saved nice now stores pid, tid, starttime, original nice, the value applied and the process name. Restore only writes back when the thread's starttime matches and its current nice still equals the value applied; externally changed threads are left alone and their record dropped. Records are written with the boot ID, and every saved record is discarded if the phone rebooted into a different boot. Records saved by 9.0.0 still load without crashing.
+- **Priority off the control loop:** the priority controller runs on its own job with a dedicated root shell and never overlaps itself. Turning a feature off, turning the master switch off, screen off, sleep saving or stopping the service cancels the in-flight run and restores everything; a cancelled run can no longer apply new values afterwards. On a foreground app change, its previously demoted processes are restored first before any other priority work.
+- **Batched, guarded renice:** changes are grouped by the delta needed and run as one `renice -n <delta> -p id1 id2 ...` per delta. Immediately before each renice the thread's starttime and current nice are re-checked, and results are verified on the next scan. `AppControlStore.priorityPackages()` is cached and only re-read when its JSON file changes.
+- **Foreground nice range widened to -15..-1** (default `-6`). Values below -10 apply only to the foreground app's main thread and RenderThread; all other app threads and the launcher are capped at -10. A thread is never lowered below a value it already has.
+- **New experimental, off by default: Demote background user apps** on the Energy tab, nice `+1..+19` (default `+10`). Eligible only when all of these hold: UID app id is in 10000..19999 and isolated/sandbox UIDs are never used; no package sharing the UID has `FLAG_SYSTEM` or `FLAG_UPDATED_SYSTEM_APP`; `/proc/<pid>/oom_score_adj` is greater than 200; and the app is not the foreground app, default launcher, current keyboard, an enabled accessibility service, CoreGovernor, a configured game or an App Control Preferred/Favorite app. Demoted with the demote rules above, restored when it stops being eligible or when the foreground changes, and rescanned at most every 6 seconds plus immediately on foreground change. One full scan is read in a single shell exchange using shell builtins.
+- **Logging:** one summary line per change (processes and threads demoted, boosted, HWC-updated or restored), not one line per thread.
+- New settings are included in config export/import, autosave and the backup allowlist. New and updated slider/switch texts are present in all 11 supported languages.
+- **Tests:** 24 `ForegroundPriorityTest` cases, adding audio thread at -16 untouched, directional boost/demote rules, -15 only on main/RenderThread, restore skipping externally changed threads, boot ID mismatch, background demote eligibility (system app, oom_score_adj 200/201, shared UID, keyboard, priority app), relative renice grouping and full-scan parsing.
+
+## 9.0.0 (versionCode 180)
+
+- New (experimental, off by default): **FramePacer**, an event-driven frame-pacing priority controller on the Energy tab, with a one-tap enable confirmation, warning, status and "Restore all now".
+- Boosts only threads producing the next frame (foreground main/RenderThread/hwuiTask/GPU submit, games, display, input/animation, visible launcher, IME and System UI) using runtime evidence (CPU time, run-queue wait, runnable state, frame misses); no app or package whitelist.
+- Safe writes only: nice ramps toward the target in steps, never below -10 and never below an existing lower value; per-thread uclamp.min only rises and is capped by the thread's own uclamp.max (uclamp.max is never changed); optional affinity only narrows foreground frame threads to the fastest cluster and never touches system_server, SurfaceFlinger or Composer threads.
+- CoreGovernor's bundled static root helper performs nice + uclamp + affinity and checks boot ID, PID, TID, starttime and comm before every write. If the helper cannot run, FramePacer logs once and falls back to nice-only shell renice with uclamp and affinity off.
+- Saves every original per thread before writing and restores on disable, screen off, app switch, sleep saving, service stop, crash (best effort) and startup recovery while the boot ID matches. Restore skips threads changed externally and never writes over another controller's values.
+- Coordinates ownership with ForegroundPriority/HWC priority, Game Thread Controller, LauncherPinner and HogPinner so they never fight over the same thread or affinity mask.
+- Bounded by a max boosted-thread cap, hold + decay timers, cooldown and a duty-cycle budget. When thermal/power caps, GPU-bound or blocked I/O cause a missed frame, identifies the likely late thread and logs that priority cannot help instead of overriding limits.
+- New settings are included in JSON export/import, autosave and backup allowlist. Added 44 UI strings in English plus Arabic, Spanish, Persian, French, Hindi, Indonesian, Portuguese (BR), Russian, Turkish and Vietnamese.
+- Added unit tests for nice/uclamp/affinity rules, runtime-evidence classification, diagnosis, ranking, cooldowns, duty window, saved-record boot/identity safety and ownership conflicts.
+
+## 8.4.0
+
+- JSON export now includes settings kept outside the config: Memory tab, VM tunables, lmkd tuning, Charge sleep guard, appearance, language, sensor pin, HUD colour and touch, App Control, performance pin cores.
+- Autosave now also saves VM tunables, Charge sleep guard and its own schedule (they were missing).
+- Presets and exports no longer carry observed game thread history; loading or importing keeps the current history.
+
 ## 8.3.5 (versionCode 178)
 - Dex optimization: with "Show system apps" on, every installed app with code can be picked, including ones with no launcher icon (System UI and so on).
 

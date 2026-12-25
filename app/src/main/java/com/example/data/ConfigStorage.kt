@@ -17,6 +17,8 @@ package com.example.data
 
 import android.content.Context
 import android.net.Uri
+import com.example.governor.AppControlSettings
+import com.example.governor.AppControlStore
 import com.example.governor.GameThreadLogic
 import com.example.governor.PollPolicy
 import com.example.model.AfterburnConfig
@@ -158,7 +160,7 @@ class ConfigStorage(private val context: Context) {
                         id = obj.getString("id"),
                         name = obj.getString("name"),
                         builtIn = obj.optBoolean("builtIn", false),
-                        config = jsonToConfig(obj.getJSONObject("config"))
+                        config = jsonToConfig(obj.getJSONObject("config")).withoutThreadHistory()
                     )
                 )
             }
@@ -270,15 +272,20 @@ class ConfigStorage(private val context: Context) {
     fun exportToUri(uri: Uri, config: GovernorConfig, presets: List<PresetItem>): Boolean {
         return try {
             val root = JSONObject().apply {
-                put("schemaVersion", 2)
+                put("schemaVersion", 3)
                 put("exportedAtMs", System.currentTimeMillis())
-                put("activeConfig", configToJson(config))
+                put("activeConfig", configToJson(config.withoutThreadHistory()))
+                // v8.4: settings kept outside the config (memory, VM, charge guard, look, App Control, ...).
+                put("settings", AutoBackup.exportSettings(context))
+                val appControlFile = File(context.filesDir, AppControlStore.FILE_NAME)
+                if (appControlFile.isFile) put("appControl", JSONObject(appControlFile.readText()))
+                put("performancePinPolicies", JSONArray(loadPerformancePinPolicies().sorted()))
                 val arr = JSONArray()
                 presets.filter { !it.builtIn }.forEach { preset ->
                     arr.put(JSONObject().apply {
                         put("id", preset.id)
                         put("name", preset.name)
-                        put("config", configToJson(preset.config))
+                        put("config", configToJson(preset.config.withoutThreadHistory()))
                     })
                 }
                 put("customPresets", arr)
@@ -309,14 +316,36 @@ class ConfigStorage(private val context: Context) {
                             id = p.optString("id", "imp_${System.currentTimeMillis()}_$i"),
                             name = p.optString("name", "Imported Preset ${i + 1}"),
                             builtIn = false,
-                            config = jsonToConfig(p.getJSONObject("config"))
+                            config = jsonToConfig(p.getJSONObject("config")).withoutThreadHistory()
                         )
                     )
                 }
             }
+            applyImportedExtras(root)
             importedConfig to importedPresets
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    /** App Control settings read by the last import; the engine hands them to the running manager. */
+    var importedAppControl: AppControlSettings? = null
+        private set
+
+    private fun applyImportedExtras(root: JSONObject) {
+        importedAppControl = null
+        root.optJSONObject("settings")?.let { AutoBackup.importSettings(context, it) }
+        root.optJSONObject("appControl")?.let { obj ->
+            val tmp = File(context.cacheDir, "import_app_control.json")
+            tmp.writeText(obj.toString())
+            importedAppControl = AppControlStore(tmp).load()
+            tmp.delete()
+        }
+        root.optJSONArray("performancePinPolicies")?.let { arr ->
+            val wanted = (0 until arr.length()).map { arr.getInt(it) }.toSet()
+            val now = loadPerformancePinPolicies()
+            (now - wanted).forEach { setPerformancePinPolicy(it, false) }
+            (wanted - now).forEach { setPerformancePinPolicy(it, true) }
         }
     }
 
@@ -551,11 +580,23 @@ class ConfigStorage(private val context: Context) {
             put("orchHogPct", c.orchHogPct)
             put("launcherPinEnabled", c.launcherPinEnabled)
             put("launcherPinCores", JSONArray().apply { c.launcherPinCores.sorted().forEach { put(it) } })
-            put("fgPriorityEnabled", c.fgPriorityEnabled)
-            put("fgPriorityNice", c.fgPriorityNice)
-            put("fgHogNice", c.fgHogNice)
+            put("bgUserDemoteEnabled", c.bgUserDemoteEnabled)
+            put("bgUserDemoteNice", c.bgUserDemoteNice)
             put("hwcPriorityEnabled", c.hwcPriorityEnabled)
             put("hwcPriorityNice", c.hwcPriorityNice)
+            put("framePacerEnabled", c.framePacerEnabled)
+            put("framePacerNice", c.framePacerNice)
+            put("framePacerNiceStep", c.framePacerNiceStep)
+            put("framePacerNiceFloor", c.framePacerNiceFloor)
+            put("framePacerUclamp", c.framePacerUclamp)
+            put("framePacerUclampMin", c.framePacerUclampMin)
+            put("framePacerAffinity", c.framePacerAffinity)
+            put("framePacerMaxThreads", c.framePacerMaxThreads)
+            put("framePacerHoldMs", c.framePacerHoldMs)
+            put("framePacerDecayMs", c.framePacerDecayMs)
+            put("framePacerCooldownMs", c.framePacerCooldownMs)
+            put("framePacerDutyPct", c.framePacerDutyPct)
+            put("framePacerVerboseLogging", c.framePacerVerboseLogging)
             put("minConfidencePct", c.minConfidencePct)
             put("smoothMinConfidencePct", c.smoothMinConfidencePct)
             put("smoothSliceMs", c.smoothSliceMs)
@@ -992,11 +1033,23 @@ class ConfigStorage(private val context: Context) {
                 }
                 cores
             } ?: default.launcherPinCores,
-            fgPriorityEnabled = obj.optBoolean("fgPriorityEnabled", default.fgPriorityEnabled),
-            fgPriorityNice = obj.optInt("fgPriorityNice", default.fgPriorityNice).coerceIn(-10, -1),
-            fgHogNice = obj.optInt("fgHogNice", default.fgHogNice).coerceIn(1, 19),
+            bgUserDemoteEnabled = obj.optBoolean("bgUserDemoteEnabled", default.bgUserDemoteEnabled),
+            bgUserDemoteNice = obj.optInt("bgUserDemoteNice", default.bgUserDemoteNice).coerceIn(1, 19),
             hwcPriorityEnabled = obj.optBoolean("hwcPriorityEnabled", default.hwcPriorityEnabled),
             hwcPriorityNice = obj.optInt("hwcPriorityNice", default.hwcPriorityNice).coerceIn(-15, -1),
+            framePacerEnabled = obj.optBoolean("framePacerEnabled", default.framePacerEnabled),
+            framePacerNice = obj.optInt("framePacerNice", default.framePacerNice).coerceIn(-10, -1),
+            framePacerNiceStep = obj.optInt("framePacerNiceStep", default.framePacerNiceStep).coerceIn(1, 4),
+            framePacerNiceFloor = obj.optInt("framePacerNiceFloor", default.framePacerNiceFloor).coerceIn(-10, -1),
+            framePacerUclamp = obj.optBoolean("framePacerUclamp", default.framePacerUclamp),
+            framePacerUclampMin = obj.optInt("framePacerUclampMin", default.framePacerUclampMin).coerceIn(0, 1024),
+            framePacerAffinity = obj.optBoolean("framePacerAffinity", default.framePacerAffinity),
+            framePacerMaxThreads = obj.optInt("framePacerMaxThreads", default.framePacerMaxThreads).coerceIn(1, 16),
+            framePacerHoldMs = obj.optLong("framePacerHoldMs", default.framePacerHoldMs).coerceIn(100L, 5_000L),
+            framePacerDecayMs = obj.optLong("framePacerDecayMs", default.framePacerDecayMs).coerceIn(100L, 10_000L),
+            framePacerCooldownMs = obj.optLong("framePacerCooldownMs", default.framePacerCooldownMs).coerceIn(0L, 5_000L),
+            framePacerDutyPct = obj.optInt("framePacerDutyPct", default.framePacerDutyPct).coerceIn(10, 100),
+            framePacerVerboseLogging = obj.optBoolean("framePacerVerboseLogging", default.framePacerVerboseLogging),
             minConfidencePct = obj.optInt("minConfidencePct", default.minConfidencePct).coerceIn(20, 95),
             smoothMinConfidencePct = obj.optInt("smoothMinConfidencePct", default.smoothMinConfidencePct).coerceIn(10, 95),
             smoothSliceMs = obj.optInt("smoothSliceMs", default.smoothSliceMs).coerceIn(30, 400),
@@ -1381,3 +1434,16 @@ class ConfigStorage(private val context: Context) {
         }
     }
 }
+
+/** v8.4: observed game threads are runtime history, not a setting. Presets and exports leave them out. */
+fun GovernorConfig.withoutThreadHistory(): GovernorConfig =
+    copy(gameThreadController = gameThreadController.copy(threadHistory = emptyMap(), lastObservedGamePackage = ""))
+
+/** Keeps this phone's observed history when another config (preset or import) replaces the current one. */
+fun GovernorConfig.withThreadHistoryOf(current: GovernorConfig): GovernorConfig =
+    copy(
+        gameThreadController = gameThreadController.copy(
+            threadHistory = current.gameThreadController.threadHistory,
+            lastObservedGamePackage = current.gameThreadController.lastObservedGamePackage
+        )
+    )

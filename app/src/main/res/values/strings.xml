@@ -1635,12 +1635,10 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
-    <string name="energy_fgprio_title">Foreground priority</string>
-    <string name="energy_fgprio_desc">Raises the foreground app and default launcher with nice for snappier response, and lowers heavy background processes while they stay busy. Works in Normal and Game mode, never touches core system processes, this app, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
-    <string name="energy_fgprio_fg_nice">Foreground priority nice</string>
-    <string name="energy_fgprio_fg_nice_desc">nice value for the foreground app and the default launcher (-10 to -1, default -6; never -20). Re-applied if Android resets it.</string>
-    <string name="energy_fgprio_hog_nice">Background hog nice</string>
-    <string name="energy_fgprio_hog_nice_desc">nice value for heavy background processes (+1 to +19, default +10). Released when they calm down or leave.</string>
+    <string name="energy_bgdemote_title">Demote background user apps</string>
+    <string name="energy_bgdemote_desc">Experimental and off by default. Demotes ordinary user-installed background apps with oom_score_adj above 200 to a higher nice value. System apps, apps sharing a UID with a system app, isolated apps, the foreground app, launcher, keyboard, accessibility services, CoreGovernor, games and App Control priority apps are never touched. Restored when the foreground app changes, when no longer eligible, on disable, screen off or service stop.</string>
+    <string name="energy_bgdemote_nice">Background user app nice</string>
+    <string name="energy_bgdemote_nice_desc">nice value for eligible background user apps (+1 to +19, default +10). Never touches threads with a negative nice value. Rescanned every 6 seconds and immediately when the foreground app changes.</string>
     <string name="energy_hwcprio_title">Hardware Composer priority</string>
     <string name="energy_hwcprio_desc">Gives Android Hardware Composer (the display composition HAL) its own elevated nice priority, independent of the foreground app. It outranks the foreground and background-hog tiers, never touches SurfaceFlinger, core system processes, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
     <string name="energy_hwcprio_nice">Hardware Composer nice</string>
@@ -1672,4 +1670,50 @@
     <string name="ram_top">Biggest processes</string>
     <string name="ram_explain">Free is RAM holding nothing. Available also counts cache Android can take back. In use = Total minus Available. Process sizes include shared pages, so they overlap.</string>
     <string name="ram_swap_title">Swap and compression</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (experimental)</string>
+    <string name="frame_pacer_warning">Experimental and off by default. Changes priority only for threads producing the next frame. Test off, nice only, then nice + uclamp, then + affinity, and remove any step that does not clearly help.</string>
+    <string name="frame_pacer_enable_title">Enable FramePacer</string>
+    <string name="frame_pacer_enable_desc">Event-driven: on touch, app launch, animation or a missed frame, boosts foreground frame, display, input/animation and visible launcher, IME or System UI threads. Holds briefly, then decays and restores every original value.</string>
+    <string name="frame_pacer_confirm_title">Enable experimental FramePacer?</string>
+    <string name="frame_pacer_confirm_body">FramePacer changes per-thread nice, uclamp.min and optional CPU affinity only for threads producing the next frame. It never makes priority worse, never changes uclamp.max or global tuning, and restores originals on disable, screen off, app switch, sleep and service stop. It is experimental. Continue?</string>
+    <string name="frame_pacer_confirm_enable">Enable</string>
+    <string name="frame_pacer_status_stopped">Governor stopped; nothing is boosted.</string>
+    <string name="frame_pacer_mode_helper">Root helper (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">Nice-only shell fallback</string>
+    <string name="frame_pacer_mode_unchecked">Not checked yet</string>
+    <string name="frame_pacer_status_mode">Mode: %1$s</string>
+    <string name="frame_pacer_status_fallback">Native helper unavailable: %1$s. Only nice priority is changed; uclamp and affinity stay off.</string>
+    <string name="frame_pacer_status_active_none">Boosted threads: none</string>
+    <string name="frame_pacer_status_active">Boosted threads (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">Last action: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">Last miss: %1$s</string>
+    <string name="frame_pacer_status_preferred">Fastest cores for optional affinity: %1$s</string>
+    <string name="frame_pacer_restore_now">Restore all now</string>
+    <string name="frame_pacer_restore_now_desc">Restores every saved nice, uclamp.min and affinity value immediately.</string>
+    <string name="frame_pacer_uclamp_title">Per-thread uclamp.min</string>
+    <string name="frame_pacer_uclamp_desc">Raises uclamp.min toward the target, capped by the thread\'s own uclamp.max. Needs the root helper; uclamp.max is never changed.</string>
+    <string name="frame_pacer_uclamp_min_title">Target uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">Kernel uclamp scale 0-1024. Applied only up to the current uclamp.max of each thread.</string>
+    <string name="frame_pacer_affinity_title">Pin to fastest cores</string>
+    <string name="frame_pacer_affinity_desc">Narrows CPU affinity of foreground app/game, launcher, IME and System UI frame threads to the fastest cluster. Never used on system_server, SurfaceFlinger or Composer threads, or threads owned by Game Thread Controller or launcher pinning.</string>
+    <string name="frame_pacer_verbose_title">Verbose logging</string>
+    <string name="frame_pacer_verbose_desc">Logs each tick decision and the top candidate threads with TID, comm, CPU, run-queue wait and score.</string>
+    <string name="frame_pacer_nice_title">Target nice</string>
+    <string name="frame_pacer_nice_desc">Nice goal for boosted frame threads. Ramps by the step and stays at or above the floor; never below -10.</string>
+    <string name="frame_pacer_nice_floor_title">Nice floor</string>
+    <string name="frame_pacer_nice_floor_desc">Lowest allowed nice (more negative is higher priority). Clamped to -10 to -1, so FramePacer never requests -20.</string>
+    <string name="frame_pacer_step_title">Nice step</string>
+    <string name="frame_pacer_step_desc">How many nice levels one ramp step may move toward the target.</string>
+    <string name="frame_pacer_max_threads_title">Max boosted threads</string>
+    <string name="frame_pacer_max_threads_desc">Hard cap on threads boosted at the same time (1-16).</string>
+    <string name="frame_pacer_hold_title">Hold time</string>
+    <string name="frame_pacer_hold_desc">How long a boost stays after the last activity before decay begins.</string>
+    <string name="frame_pacer_decay_title">Decay time</string>
+    <string name="frame_pacer_decay_desc">Extra time after the hold before original values are restored.</string>
+    <string name="frame_pacer_cooldown_title">Cooldown</string>
+    <string name="frame_pacer_cooldown_desc">Time a restored or failed thread is skipped before it may be boosted again.</string>
+    <string name="frame_pacer_duty_title">Duty budget</string>
+    <string name="frame_pacer_duty_desc">Maximum share of each 10 s window spent boosting. Once used, no new boosts start and held boosts expire.</string>
 </resources>

@@ -1238,4 +1238,54 @@
     <string name="ram_top">Maiores processos</string>
     <string name="ram_explain">Livre é RAM vazia. Disponível inclui o cache que o Android pode recuperar. Em uso = Total menos Disponível. Os tamanhos dos processos incluem páginas compartilhadas e se sobrepõem.</string>
     <string name="ram_swap_title">Swap e compressão</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (experimental)</string>
+    <string name="frame_pacer_warning">Experimental e desativado por padrão. Altera a prioridade apenas de threads que produzem o próximo quadro. Teste desativado, só nice, depois nice + uclamp e depois + affinity, e remova qualquer etapa que não ajude claramente.</string>
+    <string name="frame_pacer_enable_title">Ativar FramePacer</string>
+    <string name="frame_pacer_enable_desc">Por eventos: ao tocar, abrir um app, animar ou perder um quadro, eleva a prioridade de threads do quadro em primeiro plano, exibição, entrada/animação e do launcher, teclado ou System UI visíveis. Mantém por pouco tempo, depois decai e restaura cada valor original.</string>
+    <string name="frame_pacer_confirm_title">Ativar FramePacer experimental?</string>
+    <string name="frame_pacer_confirm_body">O FramePacer altera nice, uclamp.min e afinidade de CPU opcional por thread apenas para threads que produzem o próximo quadro. Nunca piora a prioridade, nunca altera uclamp.max nem ajustes globais, e restaura os originais ao desativar, desligar a tela, trocar de app, dormir e parar o serviço. É experimental. Continuar?</string>
+    <string name="frame_pacer_confirm_enable">Ativar</string>
+    <string name="frame_pacer_status_stopped">Serviço parado; nada foi impulsionado.</string>
+    <string name="frame_pacer_mode_helper">Auxiliar root (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">Fallback shell só nice</string>
+    <string name="frame_pacer_mode_unchecked">Ainda não verificado</string>
+    <string name="frame_pacer_status_mode">Modo: %1$s</string>
+    <string name="frame_pacer_status_fallback">Auxiliar nativo indisponível: %1$s. Apenas nice é alterado; uclamp e affinity ficam desativados.</string>
+    <string name="frame_pacer_status_active_none">Threads impulsionadas: nenhuma</string>
+    <string name="frame_pacer_status_active">Threads impulsionadas (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">Última ação: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">Último quadro perdido: %1$s</string>
+    <string name="frame_pacer_status_preferred">Núcleos mais rápidos para afinidade opcional: %1$s</string>
+    <string name="frame_pacer_restore_now">Restaurar tudo agora</string>
+    <string name="frame_pacer_restore_now_desc">Restaura imediatamente cada valor salvo de nice, uclamp.min e afinidade.</string>
+    <string name="frame_pacer_uclamp_title">uclamp.min por thread</string>
+    <string name="frame_pacer_uclamp_desc">Eleva uclamp.min até o alvo, limitado pelo uclamp.max da própria thread. Requer o auxiliar root; uclamp.max nunca é alterado.</string>
+    <string name="frame_pacer_uclamp_min_title">Alvo uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">Escala uclamp do kernel 0-1024. Aplicado apenas até o uclamp.max atual de cada thread.</string>
+    <string name="frame_pacer_affinity_title">Fixar nos núcleos mais rápidos</string>
+    <string name="frame_pacer_affinity_desc">Restringe a afinidade de CPU das threads de quadro de apps/jogos em primeiro plano, launcher, teclado e System UI ao cluster mais rápido. Nunca usado em system_server, SurfaceFlinger, Composer ou threads controladas pelo Game Thread Controller ou pela fixação do launcher.</string>
+    <string name="frame_pacer_verbose_title">Log detalhado</string>
+    <string name="frame_pacer_verbose_desc">Registra cada decisão do ciclo e as principais threads candidatas com TID, nome, CPU, espera na fila e pontuação.</string>
+    <string name="frame_pacer_nice_title">Alvo nice</string>
+    <string name="frame_pacer_nice_desc">Meta de nice para threads de quadro impulsionadas. Sobe por degraus e fica no piso ou acima; nunca abaixo de -10.</string>
+    <string name="frame_pacer_nice_floor_title">Piso nice</string>
+    <string name="frame_pacer_nice_floor_desc">Menor nice permitido (mais negativo = prioridade maior). Limitado de -10 a -1, então o FramePacer nunca pede -20.</string>
+    <string name="frame_pacer_step_title">Degrau nice</string>
+    <string name="frame_pacer_step_desc">Quantos níveis de nice um degrau pode mover rumo ao alvo.</string>
+    <string name="frame_pacer_max_threads_title">Máx. threads impulsionadas</string>
+    <string name="frame_pacer_max_threads_desc">Limite rígido de threads impulsionadas ao mesmo tempo (1-16).</string>
+    <string name="frame_pacer_hold_title">Tempo de retenção</string>
+    <string name="frame_pacer_hold_desc">Quanto tempo o impulso permanece após a última atividade antes de começar a decair.</string>
+    <string name="frame_pacer_decay_title">Tempo de decaimento</string>
+    <string name="frame_pacer_decay_desc">Tempo extra após a retenção antes de restaurar os valores originais.</string>
+    <string name="frame_pacer_cooldown_title">Esfriamento</string>
+    <string name="frame_pacer_cooldown_desc">Tempo em que uma thread restaurada ou com falha é ignorada antes de poder ser impulsionada novamente.</string>
+    <string name="frame_pacer_duty_title">Orçamento de uso</string>
+    <string name="frame_pacer_duty_desc">Parcela máxima de cada janela de 10 s gasta impulsionando. Quando esgota, novos impulsos não iniciam e os mantidos expiram.</string>
+    <string name="energy_bgdemote_title">Rebaixar apps de usuário em segundo plano</string>
+    <string name="energy_bgdemote_desc">Experimental e desativado por padrão. Rebaixa apps comuns instalados pelo usuário em segundo plano com oom_score_adj acima de 200 para um valor nice maior. Nunca toca em apps do sistema, apps que compartilham UID com um app do sistema, apps isolados, o app em primeiro plano, o launcher, o teclado, serviços de acessibilidade, o CoreGovernor, jogos ou apps prioritários do App Control. Restaurado quando o app em primeiro plano muda, quando deixa de ser elegível, ao desativar, com a tela desligada ou ao parar o serviço.</string>
+    <string name="energy_bgdemote_nice">nice de apps de usuário em segundo plano</string>
+    <string name="energy_bgdemote_nice_desc">valor nice para apps de usuário em segundo plano elegíveis (+1 a +19, padrão +10). Nunca toca em threads com nice negativo. Reescaneado a cada 6 segundos e imediatamente quando o app em primeiro plano muda.</string>
 </resources>

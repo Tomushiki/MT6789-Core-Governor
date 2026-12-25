@@ -1238,4 +1238,54 @@
     <string name="ram_top">En büyük işlemler</string>
     <string name="ram_explain">Boş, hiçbir şey tutmayan RAM’dir. Kullanılabilir, Android’in geri alabileceği önbelleği de içerir. Kullanımda = Toplam eksi Kullanılabilir. İşlem boyutları paylaşılan sayfaları içerir ve çakışır.</string>
     <string name="ram_swap_title">Takas ve sıkıştırma</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (deneysel)</string>
+    <string name="frame_pacer_warning">Deneysel ve varsayılan olarak kapalı. Yalnızca sonraki kareyi üreten iş parçacıklarının önceliğini değiştirir. Kapalı, yalnızca nice, sonra nice + uclamp ve ardından + affinity olarak test edin; açıkça yardımcı olmayan adımı kaldırın.</string>
+    <string name="frame_pacer_enable_title">FramePacer\'ı etkinleştir</string>
+    <string name="frame_pacer_enable_desc">Olay tabanlı: dokunma, uygulama açılışı, animasyon veya kaçırılan karede ön plan kare, ekran, giriş/animasyon ve görünür başlatıcı, klavye veya System UI iş parçacıklarını yükseltir. Kısa süre tutar, sonra azaltır ve tüm özgün değerleri geri yükler.</string>
+    <string name="frame_pacer_confirm_title">Deneysel FramePacer etkinleştirilsin mi?</string>
+    <string name="frame_pacer_confirm_body">FramePacer yalnızca sonraki kareyi üreten iş parçacıkları için iş parçacığı başına nice, uclamp.min ve isteğe bağlı CPU affinity değerlerini değiştirir. Önceliği asla kötüleştirmez, uclamp.max veya genel ayarları değiştirmez ve devre dışı bırakma, ekran kapanması, uygulama değişimi, uyku ve hizmet durdurulmasında özgün değerleri geri yükler. Deneyseldir. Devam edilsin mi?</string>
+    <string name="frame_pacer_confirm_enable">Etkinleştir</string>
+    <string name="frame_pacer_status_stopped">Hizmet durdu; hiçbir şey yükseltilmiyor.</string>
+    <string name="frame_pacer_mode_helper">Root yardımcısı (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">Yalnızca nice kabuk yedeği</string>
+    <string name="frame_pacer_mode_unchecked">Henüz denetlenmedi</string>
+    <string name="frame_pacer_status_mode">Mod: %1$s</string>
+    <string name="frame_pacer_status_fallback">Yerel yardımcı kullanılamıyor: %1$s. Yalnızca nice değişir; uclamp ve affinity kapalı kalır.</string>
+    <string name="frame_pacer_status_active_none">Yükseltilen iş parçacıkları: yok</string>
+    <string name="frame_pacer_status_active">Yükseltilen iş parçacıkları (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">Son işlem: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">Son kaçırılan kare: %1$s</string>
+    <string name="frame_pacer_status_preferred">İsteğe bağlı affinity için en hızlı çekirdekler: %1$s</string>
+    <string name="frame_pacer_restore_now">Tümünü şimdi geri yükle</string>
+    <string name="frame_pacer_restore_now_desc">Kaydedilen tüm nice, uclamp.min ve affinity değerlerini hemen geri yükler.</string>
+    <string name="frame_pacer_uclamp_title">İş parçacığı başına uclamp.min</string>
+    <string name="frame_pacer_uclamp_desc">uclamp.min değerini hedefe doğru yükseltir, iş parçacığının kendi uclamp.max değeriyle sınırlıdır. Root yardımcısı gerekir; uclamp.max asla değişmez.</string>
+    <string name="frame_pacer_uclamp_min_title">Hedef uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">Çekirdek uclamp ölçeği 0-1024. Her iş parçacığının mevcut uclamp.max değerine kadar uygulanır.</string>
+    <string name="frame_pacer_affinity_title">En hızlı çekirdeklere sabitle</string>
+    <string name="frame_pacer_affinity_desc">Ön plan uygulama/oyun, başlatıcı, klavye ve System UI kare iş parçacıklarının CPU affinity değerini en hızlı kümeye daraltır. system_server, SurfaceFlinger, Composer veya Game Thread Controller ya da başlatıcı sabitlemesine ait iş parçacıklarında asla kullanılmaz.</string>
+    <string name="frame_pacer_verbose_title">Ayrıntılı günlük</string>
+    <string name="frame_pacer_verbose_desc">Her tik kararını ve en iyi aday iş parçacıklarını TID, ad, CPU, çalışma kuyruğu beklemesi ve puanla günlüğe yazar.</string>
+    <string name="frame_pacer_nice_title">Hedef nice</string>
+    <string name="frame_pacer_nice_desc">Yükseltilen kare iş parçacıkları için nice hedefi. Adımla yükselir ve taban veya üstünde kalır; asla -10 altına inmez.</string>
+    <string name="frame_pacer_nice_floor_title">nice tabanı</string>
+    <string name="frame_pacer_nice_floor_desc">İzin verilen en düşük nice (daha negatif = daha yüksek öncelik). -10 ile -1 aralığına sınırlıdır, bu yüzden FramePacer asla -20 istemez.</string>
+    <string name="frame_pacer_step_title">nice adımı</string>
+    <string name="frame_pacer_step_desc">Bir yükseltme adımının hedefe doğru kaç nice düzeyi ilerleyebileceği.</string>
+    <string name="frame_pacer_max_threads_title">En fazla yükseltilen iş parçacığı</string>
+    <string name="frame_pacer_max_threads_desc">Aynı anda yükseltilen iş parçacıkları için kesin sınır (1-16).</string>
+    <string name="frame_pacer_hold_title">Tutma süresi</string>
+    <string name="frame_pacer_hold_desc">Son etkinlikten sonra yükseltmenin azalma başlamadan önce ne kadar kaldığı.</string>
+    <string name="frame_pacer_decay_title">Azalma süresi</string>
+    <string name="frame_pacer_decay_desc">Özgün değerler geri yüklenmeden önce tutma sonrası ek süre.</string>
+    <string name="frame_pacer_cooldown_title">Bekleme süresi</string>
+    <string name="frame_pacer_cooldown_desc">Geri yüklenen veya başarısız iş parçacığının yeniden yükseltilmeden önce atlandığı süre.</string>
+    <string name="frame_pacer_duty_title">Görev bütçesi</string>
+    <string name="frame_pacer_duty_desc">Her 10 sn penceresinin yükseltmeye ayrılan en büyük payı. Tükendiğinde yeni yükseltmeler başlamaz ve tutulan yükseltmeler sona erer.</string>
+    <string name="energy_bgdemote_title">Arka plandaki kullanıcı uygulamalarını düşür</string>
+    <string name="energy_bgdemote_desc">Deneysel ve varsayılan olarak kapalı. oom_score_adj değeri 200\'ün üzerinde olan sıradan kullanıcı yüklü arka plan uygulamalarının önceliğini daha yüksek bir nice değerine düşürür. Sistem uygulamalarına, bir sistem uygulamasıyla UID paylaşan uygulamalara, yalıtılmış uygulamalara, ön plandaki uygulamaya, başlatıcıya, klavyeye, erişilebilirlik hizmetlerine, CoreGovernor\'a, oyunlara ve App Control öncelikli uygulamalarına asla dokunmaz. Ön plandaki uygulama değiştiğinde, uygunluk bittiğinde, devre dışı bırakıldığında, ekran kapandığında veya hizmet durduğunda geri yüklenir.</string>
+    <string name="energy_bgdemote_nice">Arka plan kullanıcı uygulaması nice</string>
+    <string name="energy_bgdemote_nice_desc">Uygun arka plan kullanıcı uygulamaları için nice değeri (+1 ile +19, varsayılan +10). Negatif nice değerli iş parçacıklarına asla dokunmaz. Her 6 saniyede bir ve ön plandaki uygulama değiştiğinde hemen yeniden taranır.</string>
 </resources>

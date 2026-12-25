@@ -122,12 +122,35 @@ class AppControlStore(private val file: File) {
     companion object {
         const val FILE_NAME = "app_control.json"
 
-        /** Apps with a priority. Read straight from the file so other features can ask without the manager. */
-        fun priorityPackages(ctx: Context): Set<String> = try {
-            AppControlStore(File(ctx.filesDir, FILE_NAME)).load()
-                .let { s -> if (s.enabled) s.rules.values.filter { it.priority > 0 }.map { it.pkg }.toSet() else emptySet() }
-        } catch (_: Exception) {
-            emptySet()
+        private val priorityCacheLock = Any()
+        private var priorityCacheStamp: String? = null
+        private var priorityCachePackages: Set<String> = emptySet()
+
+        /**
+         * Apps with a priority. v9.1.0: cached and only re-parsed when app_control.json changes
+         * (path, modified time or size), so the priority tick does not read and parse JSON every time.
+         */
+        fun priorityPackages(ctx: Context): Set<String> {
+            val file = File(ctx.filesDir, FILE_NAME)
+            val stamp = "${file.absolutePath}\u001F${file.lastModified()}\u001F${file.length()}\u001F${file.exists()}"
+            synchronized(priorityCacheLock) {
+                if (stamp == priorityCacheStamp) return priorityCachePackages
+                val loaded = try {
+                    AppControlStore(file).load()
+                        .let { s ->
+                            if (s.enabled) {
+                                s.rules.values.filter { it.priority > 0 }.map { it.pkg }.toSet()
+                            } else {
+                                emptySet()
+                            }
+                        }
+                } catch (_: Exception) {
+                    emptySet()
+                }
+                priorityCacheStamp = stamp
+                priorityCachePackages = loaded
+                return loaded
+            }
         }
     }
 }

@@ -102,7 +102,16 @@ object AutoBackup {
         "rating_history" to null,
         "hud_color" to null,
         "hud_touch" to null,
-        "coregovernor_boot" to setOf("restore_last_state")
+        // v8.4: these two were missing, so VM tunables and Charge sleep guard were never autosaved.
+        "vm_tunables_v2" to null,
+        "charge_guard" to null,
+        "coregovernor_autosave" to setOf("enabled", "interval_hours"),
+        "update_checker" to setOf("auto_check", "include_prereleases"),
+        "coregovernor_boot" to setOf("restore_last_state"),
+        // v9.0.0 FramePacer saved originals (records from another boot are dropped on load).
+        "frame_pacer" to null,
+        // v9.1.0 Foreground priority saved originals (records from another boot are dropped on load).
+        "foreground_priority" to null
     )
 
     private val DENY_FILE_NAMES = setOf("refresh_original.json")
@@ -220,6 +229,48 @@ object AutoBackup {
         if (last <= 0L) return true
         if (last > nowMs) return false
         return nowMs - last >= intervalHours(ctx) * 3_600_000L
+    }
+
+    // ---- Settings inside the JSON export (v8.4) ----
+
+    /** Preference files that travel in the JSON export. Learned data about one phone stays out. */
+    private val EXPORT_PREFS = PREF_ALLOWLIST.keys - setOf("battery_truth", "rating_history")
+
+    /** Keys that record this phone's original values or live state; importing them elsewhere would be wrong. */
+    fun isExportKey(pref: String, key: String): Boolean {
+        val only = PREF_ALLOWLIST[pref]
+        if (only != null && key !in only) return false
+        return when (pref) {
+            "vm_tunables_v2" -> !key.startsWith("orig.")
+            "coregovernor_lmkd_tuning" -> !key.startsWith("saved_") && !key.startsWith("orig_")
+            else -> true
+        }
+    }
+
+    fun exportSettings(ctx: Context): JSONObject {
+        val out = JSONObject()
+        for (name in EXPORT_PREFS) {
+            val all = prefsToJson(ctx, name, PREF_ALLOWLIST[name])
+            val kept = JSONObject()
+            all.keys().forEach { k -> if (isExportKey(name, k)) kept.put(k, all.get(k)) }
+            if (kept.length() > 0) out.put(name, kept)
+        }
+        return out
+    }
+
+    /** Merges exported settings over the current ones; keys the export does not carry are left alone. */
+    fun importSettings(ctx: Context, settings: JSONObject) {
+        for (name in EXPORT_PREFS) {
+            val obj = settings.optJSONObject(name) ?: continue
+            val kept = JSONObject()
+            obj.keys().forEach { k -> if (isExportKey(name, k)) kept.put(k, obj.get(k)) }
+            try {
+                restorePrefs(ctx.applicationContext, name, PREF_ALLOWLIST[name], kept, clear = false)
+            } catch (t: Throwable) {
+                Log.w(TAG, "import of $name failed: ${t.message}")
+            }
+        }
+        reschedule(ctx)
     }
 
     // ---- Snapshot ----
@@ -552,10 +603,10 @@ object AutoBackup {
         return n
     }
 
-    private fun restorePrefs(ctx: Context, name: String, only: Set<String>?, obj: JSONObject) {
+    private fun restorePrefs(ctx: Context, name: String, only: Set<String>?, obj: JSONObject, clear: Boolean = true) {
         val sp = ctx.getSharedPreferences(name, Context.MODE_PRIVATE)
         val e = sp.edit()
-        if (only == null) e.clear()
+        if (only == null && clear) e.clear()
         val keys = obj.keys()
         while (keys.hasNext()) {
             val k = keys.next()

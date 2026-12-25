@@ -756,6 +756,12 @@ class GameThreadRuntime(
     private var trackedPkg: String = ""
     private var trackedSignature: String = ""
     private val appliedByTid = HashMap<Int, Pair<String, String>>()
+    private val affinityOwner = "GameThreadController"
+
+    private fun clearAppliedOwned() {
+        for (tid in appliedByTid.keys) FramePacerOwnership.releaseAffinity(tid, affinityOwner)
+        appliedByTid.clear()
+    }
 
     fun reset() {
         lastRunAtMs = 0L
@@ -764,7 +770,7 @@ class GameThreadRuntime(
         trackedPid = -1
         trackedPkg = ""
         trackedSignature = ""
-        appliedByTid.clear()
+        clearAppliedOwned()
     }
 
     suspend fun onControlTick(
@@ -808,7 +814,7 @@ class GameThreadRuntime(
         } else null
         if (pid == null || pid <= 0) {
             trackedPid = -1
-            appliedByTid.clear()
+            clearAppliedOwned()
             return
         }
 
@@ -868,7 +874,7 @@ class GameThreadRuntime(
         }
         val threads = parsed.threads
         if (threads.isEmpty()) {
-            appliedByTid.clear()
+            clearAppliedOwned()
             return
         }
 
@@ -878,12 +884,14 @@ class GameThreadRuntime(
         val sig = GameThreadLogic.configSignature(config, availableCpuCount)
         if (pid != trackedPid || fgPkg != trackedPkg || sig != trackedSignature) {
             settleUntilMs = nowMs + GameThreadLogic.SETTLE_WINDOW_MS
-            appliedByTid.clear()
+            clearAppliedOwned()
             trackedPid = pid
             trackedPkg = fgPkg
             trackedSignature = sig
         } else {
             val liveTids = threads.mapTo(HashSet(threads.size)) { it.tid }
+            val droppedTids = appliedByTid.keys.filter { it !in liveTids }
+            for (tid in droppedTids) FramePacerOwnership.releaseAffinity(tid, affinityOwner)
             appliedByTid.keys.retainAll(liveTids)
         }
 
@@ -895,6 +903,9 @@ class GameThreadRuntime(
         val pendingMasks = ArrayList<String>()
         val pendingCmds = ArrayList<String>()
         for (thread in threads) {
+            // v9.0.0: a TID currently owned by FramePacer (nice boost) is left alone so the two
+            // controllers never overwrite each other's placement; it is picked up after restore.
+            if (FramePacerOwnership.isPriorityOwned(thread.tid)) continue
             val targetMask = GameThreadLogic.resolveTargetMask(
                 threadName = thread.name,
                 foregroundPkg = fgPkg,
@@ -930,6 +941,7 @@ class GameThreadRuntime(
                     for (i in from until to) {
                         if (pendingTids[i] in okTids) {
                             appliedByTid[pendingTids[i]] = pendingNames[i] to pendingMasks[i]
+                            FramePacerOwnership.claimAffinity(pendingTids[i], affinityOwner)
                             appliedCount++
                         }
                     }
@@ -944,6 +956,7 @@ class GameThreadRuntime(
                     val res = shellExec(pendingCmds[i])
                     if (res.isSuccess) {
                         appliedByTid[pendingTids[i]] = pendingNames[i] to pendingMasks[i]
+                        FramePacerOwnership.claimAffinity(pendingTids[i], affinityOwner)
                         appliedCount++
                     }
                 } catch (_: Throwable) {

@@ -259,12 +259,6 @@
     <string name="scores_open">Saluran</string>
     <string name="scores_copied">Skor postingan disalin - tempel di obrolan</string>
     <string name="scores_note">\"Kirim di Telegram\" menyalin postingan skor Anda dan membuka saluran skor. Tempelkan di obrolan di sana agar terdaftar.</string>
-    <string name="energy_fgprio_title">Prioritas latar depan</string>
-    <string name="energy_fgprio_desc">Meningkatkan aplikasi latar depan dan peluncur default dengan bagus untuk respons yang lebih cepat, dan menurunkan proses latar belakang yang berat saat sedang sibuk. Bekerja dalam mode Normal dan Game, tidak pernah menyentuh proses sistem inti, aplikasi ini, aplikasi prioritas, atau game yang dikonfigurasi, dan memulihkan setiap nilai asli saat dimatikan, di layar mati, atau saat layanan berhenti.</string>
-    <string name="energy_fgprio_fg_nice">Prioritas latar depan bagus</string>
-    <string name="energy_fgprio_fg_nice_desc">nilai bagus untuk aplikasi latar depan dan peluncur default (-10 hingga -1, default -6; tidak pernah -20). Diterapkan kembali jika Android meresetnya.</string>
-    <string name="energy_fgprio_hog_nice">Nice proses latar beratnice proses latar berat</string>
-    <string name="energy_fgprio_hog_nice_desc">nilai bagus untuk proses latar belakang yang berat (+1 hingga +19, default +10). Dirilis ketika mereka tenang atau pergi.</string>
     <string name="energy_hwcprio_title">Prioritas Komposer Perangkat Keras</string>
     <string name="energy_hwcprio_desc">Memberi Android Hardware Composer (komposisi tampilan HAL) prioritas bagusnya yang lebih tinggi, tidak bergantung pada aplikasi latar depan. Ini mengungguli tingkatan latar depan dan latar belakang, tidak pernah menyentuh SurfaceFlinger, proses sistem inti, aplikasi prioritas atau game yang dikonfigurasi, dan memulihkan setiap nilai asli saat dimatikan, di layar mati, atau saat layanan berhenti.</string>
     <string name="energy_hwcprio_nice">Nice Hardware Composernice Hardware Composer</string>

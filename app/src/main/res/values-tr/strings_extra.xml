@@ -259,12 +259,6 @@
     <string name="scores_open">Kanal</string>
     <string name="scores_copied">Puan gönderisi kopyalandı - sohbete yapıştırın</string>
     <string name="scores_note">\"Send in Telegram\" copies your score post and opens the score channel. Listelenmesi için sohbete yapıştırın.</string>
-    <string name="energy_fgprio_title">Ön plan önceliği</string>
-    <string name="energy_fgprio_desc">Ön plan uygulamasını ve varsayılan başlatıcıyı daha hızlı yanıt için güzel bir şekilde yükseltir ve yoğun arka plan işlemlerini, meşgul kaldıkları süre boyunca azaltır. Normal ve Oyun modunda çalışır, çekirdek sistem işlemlerine, bu uygulamaya, öncelikli uygulamalara veya yapılandırılmış oyunlara hiçbir zaman dokunmaz ve kapatıldığında, ekran kapatıldığında veya hizmet durdurulduğunda tüm orijinal değerleri geri yükler.</string>
-    <string name="energy_fgprio_fg_nice">Ön plan önceliği güzel</string>
-    <string name="energy_fgprio_fg_nice_desc">ön plan uygulaması ve varsayılan başlatıcı için hoş bir değer (-10 ila -1, varsayılan -6; asla -20). Android onu sıfırlarsa yeniden uygulanır.</string>
-    <string name="energy_fgprio_hog_nice">Ağır arka plan süreci nice değeriAğır arka plan süreci nice değeri</string>
-    <string name="energy_fgprio_hog_nice_desc">yoğun arka plan işlemleri için hoş bir değer (+1 ila +19, varsayılan +10). Sakinleştiklerinde veya gittiklerinde serbest bırakılırlar.</string>
     <string name="energy_hwcprio_title">Donanım Oluşturucu önceliği</string>
     <string name="energy_hwcprio_desc">Ön plandaki uygulamadan bağımsız olarak Android Hardware Composer\'a (ekran kompozisyonu HAL) kendi yükseltilmiş güzel önceliğini verir. Ön plan ve arka plandaki domuz katmanlarını geride bırakır, SurfaceFlinger\'a, çekirdek sistem işlemlerine, öncelikli uygulamalara veya yapılandırılmış oyunlara asla dokunmaz ve kapatıldığında, ekran kapatıldığında veya hizmet durduğunda her orijinal değeri geri yükler.</string>
     <string name="energy_hwcprio_nice">Hardware Composer nice değeriHardware Composer nice değeri</string>

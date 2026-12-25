@@ -1254,4 +1254,54 @@
     <string name="ram_top">Самые крупные процессы</string>
     <string name="ram_explain">Свободно — это пустая RAM. Доступно включает кэш, который Android может вернуть. Занято = всего минус доступно. Размеры процессов включают общие страницы и пересекаются.</string>
     <string name="ram_swap_title">Подкачка и сжатие</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (экспериментально)</string>
+    <string name="frame_pacer_warning">Экспериментально и по умолчанию выключено. Меняет приоритет только потоков, создающих следующий кадр. Проверьте выключенным, только nice, затем nice + uclamp и затем + affinity; уберите шаги без явной пользы.</string>
+    <string name="frame_pacer_enable_title">Включить FramePacer</string>
+    <string name="frame_pacer_enable_desc">По событиям: при касании, запуске приложения, анимации или пропущенном кадре повышает приоритет потоков кадра приложения, дисплея, ввода/анимации, а также видимого лаунчера, клавиатуры или System UI. Недолго удерживает, затем снижает и восстанавливает все исходные значения.</string>
+    <string name="frame_pacer_confirm_title">Включить экспериментальный FramePacer?</string>
+    <string name="frame_pacer_confirm_body">FramePacer меняет nice, uclamp.min и дополнительную привязку CPU к ядрам только для потоков, создающих следующий кадр. Он никогда не ухудшает приоритет, не меняет uclamp.max и глобальные настройки и восстанавливает исходные значения при выключении, отключении экрана, смене приложения, засыпании и остановке службы. Это экспериментально. Продолжить?</string>
+    <string name="frame_pacer_confirm_enable">Включить</string>
+    <string name="frame_pacer_status_stopped">Служба остановлена; ничего не повышено.</string>
+    <string name="frame_pacer_mode_helper">Root-помощник (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">Запасной shell только nice</string>
+    <string name="frame_pacer_mode_unchecked">Ещё не проверено</string>
+    <string name="frame_pacer_status_mode">Режим: %1$s</string>
+    <string name="frame_pacer_status_fallback">Нативный помощник недоступен: %1$s. Меняется только nice; uclamp и affinity остаются выключены.</string>
+    <string name="frame_pacer_status_active_none">Повышенные потоки: нет</string>
+    <string name="frame_pacer_status_active">Повышенные потоки (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">Последнее действие: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">Последний пропуск кадра: %1$s</string>
+    <string name="frame_pacer_status_preferred">Самые быстрые ядра для доп. affinity: %1$s</string>
+    <string name="frame_pacer_restore_now">Восстановить всё сейчас</string>
+    <string name="frame_pacer_restore_now_desc">Немедленно восстанавливает все сохранённые значения nice, uclamp.min и affinity.</string>
+    <string name="frame_pacer_uclamp_title">uclamp.min для потока</string>
+    <string name="frame_pacer_uclamp_desc">Повышает uclamp.min к цели с ограничением по uclamp.max самого потока. Нужен root-помощник; uclamp.max не меняется.</string>
+    <string name="frame_pacer_uclamp_min_title">Цель uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">Шкала uclamp ядра 0-1024. Применяется только до текущего uclamp.max каждого потока.</string>
+    <string name="frame_pacer_affinity_title">Привязать к самым быстрым ядрам</string>
+    <string name="frame_pacer_affinity_desc">Сужает привязку CPU потоков кадра приложения/игры, лаунчера, клавиатуры и System UI до самого быстрого кластера. Никогда не применяется к system_server, SurfaceFlinger, Composer или потокам Game Thread Controller и привязки лаунчера.</string>
+    <string name="frame_pacer_verbose_title">Подробный лог</string>
+    <string name="frame_pacer_verbose_desc">Записывает каждое решение тика и лучшие потоки-кандидаты с TID, именем, CPU, ожиданием очереди и оценкой.</string>
+    <string name="frame_pacer_nice_title">Целевой nice</string>
+    <string name="frame_pacer_nice_desc">Цель nice для повышенных потоков кадра. Растёт шагами и не опускается ниже минимума; никогда ниже -10.</string>
+    <string name="frame_pacer_nice_floor_title">Минимум nice</string>
+    <string name="frame_pacer_nice_floor_desc">Наименьший допустимый nice (более отрицательный = выше приоритет). Ограничен от -10 до -1, поэтому FramePacer никогда не запрашивает -20.</string>
+    <string name="frame_pacer_step_title">Шаг nice</string>
+    <string name="frame_pacer_step_desc">Сколько уровней nice может пройти один шаг к цели.</string>
+    <string name="frame_pacer_max_threads_title">Макс. повышенных потоков</string>
+    <string name="frame_pacer_max_threads_desc">Жёсткий предел одновременно повышенных потоков (1-16).</string>
+    <string name="frame_pacer_hold_title">Время удержания</string>
+    <string name="frame_pacer_hold_desc">Сколько длится повышение после последней активности до начала снижения.</string>
+    <string name="frame_pacer_decay_title">Время снижения</string>
+    <string name="frame_pacer_decay_desc">Дополнительное время после удержания до восстановления исходных значений.</string>
+    <string name="frame_pacer_cooldown_title">Охлаждение</string>
+    <string name="frame_pacer_cooldown_desc">Время, в течение которого восстановленный или сбойный поток пропускается до повторного повышения.</string>
+    <string name="frame_pacer_duty_title">Бюджет работы</string>
+    <string name="frame_pacer_duty_desc">Максимальная доля каждого 10-секундного окна, потраченная на повышение. Когда исчерпан, новые повышения не начинаются, а удерживаемые истекают.</string>
+    <string name="energy_bgdemote_title">Понижать приоритет фоновых пользовательских приложений</string>
+    <string name="energy_bgdemote_desc">Экспериментально и отключено по умолчанию. Понижает приоритет обычных пользовательских приложений в фоне с oom_score_adj выше 200 до более высокого значения nice. Никогда не затрагивает системные приложения, приложения с общим UID с системным, изолированные приложения, приложение на переднем плане, лаунчер, клавиатуру, службы специальных возможностей, CoreGovernor, игры и приоритетные приложения App Control. Восстанавливается при смене приложения на переднем плане, потере права, отключении, выключении экрана или остановке службы.</string>
+    <string name="energy_bgdemote_nice">nice фоновых пользовательских приложений</string>
+    <string name="energy_bgdemote_nice_desc">значение nice для подходящих фоновых пользовательских приложений (от +1 до +19, по умолчанию +10). Никогда не затрагивает потоки с отрицательным nice. Сканируется заново каждые 6 секунд и сразу при смене приложения на переднем плане.</string>
 </resources>

@@ -28,6 +28,12 @@ class HogPinner(context: Context, private val shell: RootShell) {
         prefs.edit().putString("all", allMask).putStringSet("pins", pinned.map { "${it.key}:${it.value}" }.toSet()).apply()
     }
 
+    /** v9.0.0: PIDs currently pinned by HogPinner (excluded from FramePacer candidates). */
+    fun pinnedPids(): Set<Int> {
+        load()
+        return pinned.keys.toSet()
+    }
+
     /** [usage] is percent of one core per background pid. Returns messages for the log. */
     suspend fun update(
         usage: Map<Int, Float>,

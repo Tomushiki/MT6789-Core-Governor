@@ -259,12 +259,6 @@
     <string name="scores_open">قناة</string>
     <string name="scores_copied">تم نسخ المنشور - لصقه في الدردشة</string>
     <string name="scores_note">\"إرسال في Telegram\" ينسخ منشور درجاتك ويفتح قناة النتائج. الصقها في الدردشة هناك لإدراجها.</string>
-    <string name="energy_fgprio_title">الأولوية الأمامية</string>
-    <string name="energy_fgprio_desc">يرفع التطبيق الأمامي والمشغل الافتراضي بشكل رائع للحصول على استجابة أسرع، ويقلل العمليات الثقيلة في الخلفية أثناء انشغالهم. يعمل في الوضع العادي ووضع الألعاب، ولا يمس مطلقًا عمليات النظام الأساسية، أو هذا التطبيق، أو التطبيقات ذات الأولوية أو الألعاب التي تم تكوينها، ويستعيد كل القيمة الأصلية عند إيقاف تشغيله، أو إيقاف تشغيله على الشاشة، أو عند توقف الخدمة.</string>
-    <string name="energy_fgprio_fg_nice">الأولوية في المقدمة جميلة</string>
-    <string name="energy_fgprio_fg_nice_desc">قيمة رائعة لتطبيق المقدمة والمشغل الافتراضي (-10 إلى -1، الافتراضي -6؛ أبدًا -20). يتم إعادة تطبيقه إذا قام Android بإعادة تعيينه.</string>
-    <string name="energy_fgprio_hog_nice">nice للعملية الخلفية الثقيلةnice للعملية الخلفية الثقيلة</string>
-    <string name="energy_fgprio_hog_nice_desc">قيمة رائعة للعمليات ذات الخلفية الثقيلة (+1 إلى +19، الافتراضي +10). يتم إطلاق سراحهم عندما يهدأون أو يغادرون.</string>
     <string name="energy_hwcprio_title">أولوية مؤلف الأجهزة</string>
     <string name="energy_hwcprio_desc">يمنح Android Hardware Composer (تكوين العرض HAL) أولويته الرائعة المرتفعة، بشكل مستقل عن التطبيق الأمامي. فهو يتفوق على الطبقات الأمامية والخلفية، ولا يمس SurfaceFlinger أبدًا أو عمليات النظام الأساسية أو التطبيقات ذات الأولوية أو الألعاب التي تم تكوينها، ويستعيد كل قيمة أصلية عند إيقاف تشغيله أو إيقاف تشغيله على الشاشة أو عند توقف الخدمة.</string>
     <string name="energy_hwcprio_nice">nice لـ Hardware Composernice لـ Hardware Composer</string>

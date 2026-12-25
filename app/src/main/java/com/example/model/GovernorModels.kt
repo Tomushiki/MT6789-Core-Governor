@@ -582,16 +582,28 @@ data class GovernorConfig(
     val launcherPinEnabled: Boolean = false,
     /** v8.1.0: 0-based CPU cores the default launcher is pinned to (CPU0-CPU7, existing cores only). */
     val launcherPinCores: Set<Int> = emptySet(),
-    /** v6.1.0: foreground app / default launcher / background hog nice priority (off by default). */
-    val fgPriorityEnabled: Boolean = false,
-    /** nice value for the foreground app and default launcher; -6 by default, never -20. */
-    val fgPriorityNice: Int = -6,
-    /** nice value for heavy background processes; +10 by default. */
-    val fgHogNice: Int = 10,
+    /** v9.1.0: off-by-default demotion of eligible background user apps. */
+    val bgUserDemoteEnabled: Boolean = false,
+    /** nice value for eligible background user apps (+1 to +19, default +10). */
+    val bgUserDemoteNice: Int = 10,
     /** v6.1.2: independent Hardware Composer dedicated priority (off by default). */
     val hwcPriorityEnabled: Boolean = false,
     /** nice value for Hardware Composer threads; -10 by default, -15..-1, never -20. */
     val hwcPriorityNice: Int = -10,
+    /** v9.0.0 FramePacer: experimental, off-by-default event-driven frame pacing priority. */
+    val framePacerEnabled: Boolean = false,
+    val framePacerNice: Int = -8,
+    val framePacerNiceStep: Int = 1,
+    val framePacerNiceFloor: Int = -10,
+    val framePacerUclamp: Boolean = false,
+    val framePacerUclampMin: Int = 512,
+    val framePacerAffinity: Boolean = false,
+    val framePacerMaxThreads: Int = 8,
+    val framePacerHoldMs: Long = 650L,
+    val framePacerDecayMs: Long = 1200L,
+    val framePacerCooldownMs: Long = 350L,
+    val framePacerDutyPct: Int = 65,
+    val framePacerVerboseLogging: Boolean = false,
     val minConfidencePct: Int = 60,
     /** v4.0.6: average model confidence the smooth power limit needs before it switches between two steps. */
     val smoothMinConfidencePct: Int = 40,

@@ -1230,4 +1230,54 @@
     <string name="ram_top">Proses terbesar</string>
     <string name="ram_explain">Bebas adalah RAM kosong. Tersedia juga mencakup cache yang bisa diambil Android. Terpakai = Total dikurangi Tersedia. Ukuran proses mencakup halaman bersama sehingga tumpang tindih.</string>
     <string name="ram_swap_title">Swap dan kompresi</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (eksperimental)</string>
+    <string name="frame_pacer_warning">Eksperimental dan nonaktif secara bawaan. Hanya mengubah prioritas thread yang menghasilkan frame berikutnya. Uji saat nonaktif, hanya nice, lalu nice + uclamp, lalu + affinity, dan hapus langkah yang tidak jelas membantu.</string>
+    <string name="frame_pacer_enable_title">Aktifkan FramePacer</string>
+    <string name="frame_pacer_enable_desc">Berbasis peristiwa: saat sentuhan, peluncuran aplikasi, animasi, atau frame terlewat, menaikkan prioritas thread frame aplikasi latar depan, tampilan, input/animasi, serta peluncur, IME, atau System UI yang terlihat. Menahan sebentar, lalu meluruh dan memulihkan setiap nilai asli.</string>
+    <string name="frame_pacer_confirm_title">Aktifkan FramePacer eksperimental?</string>
+    <string name="frame_pacer_confirm_body">FramePacer mengubah nice, uclamp.min, dan afinitas CPU opsional per thread hanya untuk thread yang menghasilkan frame berikutnya. Tidak pernah memperburuk prioritas, tidak mengubah uclamp.max atau penyetelan global, dan memulihkan nilai asli saat dinonaktifkan, layar mati, ganti aplikasi, tidur, dan layanan berhenti. Ini eksperimental. Lanjutkan?</string>
+    <string name="frame_pacer_confirm_enable">Aktifkan</string>
+    <string name="frame_pacer_status_stopped">Layanan berhenti; tidak ada yang di-boost.</string>
+    <string name="frame_pacer_mode_helper">Helper root (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">Fallback shell hanya nice</string>
+    <string name="frame_pacer_mode_unchecked">Belum diperiksa</string>
+    <string name="frame_pacer_status_mode">Mode: %1$s</string>
+    <string name="frame_pacer_status_fallback">Helper native tidak tersedia: %1$s. Hanya nice yang diubah; uclamp dan affinity tetap nonaktif.</string>
+    <string name="frame_pacer_status_active_none">Thread di-boost: tidak ada</string>
+    <string name="frame_pacer_status_active">Thread di-boost (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">Tindakan terakhir: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">Frame terlewat terakhir: %1$s</string>
+    <string name="frame_pacer_status_preferred">Core tercepat untuk afinitas opsional: %1$s</string>
+    <string name="frame_pacer_restore_now">Pulihkan semua sekarang</string>
+    <string name="frame_pacer_restore_now_desc">Segera memulihkan setiap nilai nice, uclamp.min, dan afinitas yang tersimpan.</string>
+    <string name="frame_pacer_uclamp_title">uclamp.min per thread</string>
+    <string name="frame_pacer_uclamp_desc">Menaikkan uclamp.min menuju target, dibatasi uclamp.max thread itu sendiri. Perlu helper root; uclamp.max tidak pernah diubah.</string>
+    <string name="frame_pacer_uclamp_min_title">Target uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">Skala uclamp kernel 0-1024. Diterapkan hanya sampai uclamp.max saat ini tiap thread.</string>
+    <string name="frame_pacer_affinity_title">Pin ke core tercepat</string>
+    <string name="frame_pacer_affinity_desc">Mempersempit afinitas CPU thread frame aplikasi/game latar depan, peluncur, IME, dan System UI ke klaster tercepat. Tidak pernah dipakai pada system_server, SurfaceFlinger, Composer, atau thread milik Game Thread Controller atau pinning peluncur.</string>
+    <string name="frame_pacer_verbose_title">Log verbose</string>
+    <string name="frame_pacer_verbose_desc">Mencatat setiap keputusan tick dan kandidat thread teratas dengan TID, nama, CPU, tunggu antrean jalan, dan skor.</string>
+    <string name="frame_pacer_nice_title">Target nice</string>
+    <string name="frame_pacer_nice_desc">Tujuan nice untuk thread frame yang di-boost. Naik per langkah dan tetap di atau atas batas bawah; tidak pernah di bawah -10.</string>
+    <string name="frame_pacer_nice_floor_title">Batas bawah nice</string>
+    <string name="frame_pacer_nice_floor_desc">nice terendah yang diizinkan (lebih negatif = prioritas lebih tinggi). Dibatasi -10 hingga -1, jadi FramePacer tidak pernah meminta -20.</string>
+    <string name="frame_pacer_step_title">Langkah nice</string>
+    <string name="frame_pacer_step_desc">Berapa level nice yang dapat digerakkan satu langkah naik menuju target.</string>
+    <string name="frame_pacer_max_threads_title">Maks. thread di-boost</string>
+    <string name="frame_pacer_max_threads_desc">Batas keras thread yang di-boost bersamaan (1-16).</string>
+    <string name="frame_pacer_hold_title">Waktu tahan</string>
+    <string name="frame_pacer_hold_desc">Berapa lama boost bertahan setelah aktivitas terakhir sebelum peluruhan dimulai.</string>
+    <string name="frame_pacer_decay_title">Waktu peluruhan</string>
+    <string name="frame_pacer_decay_desc">Waktu tambahan setelah tahan sebelum nilai asli dipulihkan.</string>
+    <string name="frame_pacer_cooldown_title">Jeda dingin</string>
+    <string name="frame_pacer_cooldown_desc">Waktu thread yang dipulihkan atau gagal dilewati sebelum bisa di-boost lagi.</string>
+    <string name="frame_pacer_duty_title">Anggaran tugas</string>
+    <string name="frame_pacer_duty_desc">Porsi maksimum tiap jendela 10 dtk yang dipakai untuk boost. Setelah habis, boost baru tidak dimulai dan boost yang ditahan kedaluwarsa.</string>
+    <string name="energy_bgdemote_title">Turunkan prioritas aplikasi pengguna latar belakang</string>
+    <string name="energy_bgdemote_desc">Eksperimental dan nonaktif secara bawaan. Menurunkan prioritas aplikasi pengguna biasa yang terpasang pengguna dan berjalan di latar belakang dengan oom_score_adj di atas 200 ke nilai nice lebih tinggi. Tidak pernah menyentuh aplikasi sistem, aplikasi yang berbagi UID dengan aplikasi sistem, aplikasi terisolasi, aplikasi latar depan, peluncur, papan ketik, layanan aksesibilitas, CoreGovernor, game, atau aplikasi prioritas App Control. Dipulihkan saat aplikasi latar depan berubah, saat tidak lagi memenuhi syarat, saat dinonaktifkan, layar mati, atau layanan berhenti.</string>
+    <string name="energy_bgdemote_nice">nice aplikasi pengguna latar belakang</string>
+    <string name="energy_bgdemote_nice_desc">nilai nice untuk aplikasi pengguna latar belakang yang memenuhi syarat (+1 hingga +19, bawaan +10). Tidak pernah menyentuh utas dengan nice negatif. Dipindai ulang setiap 6 detik dan segera saat aplikasi latar depan berubah.</string>
 </resources>

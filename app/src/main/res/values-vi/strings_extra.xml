@@ -259,12 +259,6 @@
     <string name="scores_open">Kênh</string>
     <string name="scores_copied">Điểm bài viết được sao chép - dán vào cuộc trò chuyện</string>
     <string name="scores_note">\"Gửi qua Telegram\" sao chép bài đăng điểm của bạn và mở kênh điểm. Dán nó vào cuộc trò chuyện ở đó để nó được liệt kê.</string>
-    <string name="energy_fgprio_title">Ưu tiên tiền cảnh</string>
-    <string name="energy_fgprio_desc">Nâng cao ứng dụng nền trước và trình khởi chạy mặc định với khả năng phản hồi nhanh hơn và giảm các quy trình nền nặng khi chúng luôn bận rộn. Hoạt động ở chế độ Bình thường và Trò chơi, không bao giờ chạm vào các quy trình cốt lõi của hệ thống, ứng dụng này, các ứng dụng ưu tiên hoặc trò chơi đã định cấu hình và khôi phục mọi giá trị ban đầu khi tắt, tắt màn hình hoặc khi dịch vụ dừng.</string>
-    <string name="energy_fgprio_fg_nice">Ưu tiên tiền cảnh tốt</string>
-    <string name="energy_fgprio_fg_nice_desc">giá trị tốt cho ứng dụng nền trước và trình khởi chạy mặc định (-10 đến -1, mặc định -6; không bao giờ -20). Áp dụng lại nếu Android đặt lại.</string>
-    <string name="energy_fgprio_hog_nice">Nice tiến trình nền nặngnice tiến trình nền nặng</string>
-    <string name="energy_fgprio_hog_nice_desc">giá trị tốt cho các quy trình nền nặng (+1 đến +19, mặc định +10). Được thả ra khi họ bình tĩnh lại hoặc rời đi.</string>
     <string name="energy_hwcprio_title">Ưu tiên của Trình soạn thảo phần cứng</string>
     <string name="energy_hwcprio_desc">Cung cấp cho Trình soạn thảo phần cứng Android (thành phần hiển thị HAL) mức độ ưu tiên cao, độc lập với ứng dụng trên nền trước. Nó vượt trội hơn so với các cấp độ nền trước và nền sau, không bao giờ chạm vào SurfaceFlinger, các quy trình hệ thống cốt lõi, ứng dụng ưu tiên hoặc trò chơi được định cấu hình và khôi phục mọi giá trị ban đầu khi tắt, tắt trên màn hình hoặc khi dịch vụ dừng.</string>
     <string name="energy_hwcprio_nice">Nice Hardware Composernice Hardware Composer</string>

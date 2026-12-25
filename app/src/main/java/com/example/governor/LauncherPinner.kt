@@ -484,6 +484,7 @@ class LauncherPinner(
     private val mutex = Mutex()
     private val scheduler = LauncherPinLogic.Scheduler()
     private val pinned = LinkedHashMap<Int, String>()
+    private val PIN_OWNER = "LauncherPinner"
     private val _status = MutableStateFlow(LauncherPinStatus())
     val status: StateFlow<LauncherPinStatus> = _status.asStateFlow()
 
@@ -506,6 +507,13 @@ class LauncherPinner(
         return out
     }
 
+    /** v9.0.0: last resolved launcher target for FramePacer candidate discovery. */
+    fun currentLauncherTarget(): ForegroundPriorityLogic.LauncherTarget? = target ?: lastKnownTarget
+
+    private fun syncAffinityOwnership() {
+        FramePacerOwnership.setPinnedPids(PIN_OWNER, pinned.keys.toSet())
+    }
+
     private fun loadLocked() {
         if (loaded) return
         loaded = true
@@ -513,6 +521,7 @@ class LauncherPinner(
             val (pid, name) = LauncherPinLogic.parsePinnedEntry(e) ?: continue
             pinned[pid] = name
         }
+        syncAffinityOwnership()
     }
 
     private fun saveLocked() {
@@ -521,6 +530,7 @@ class LauncherPinner(
             .putString(LauncherPinLogic.PREF_ALL, allMask)
             .putStringSet(LauncherPinLogic.PREF_PINNED, entries)
             .commit()
+        syncAffinityOwnership()
     }
 
     /** Screen off: no shell work, just forget the active run so the first tick after wake re-applies. */

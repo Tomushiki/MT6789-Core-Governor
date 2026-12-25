@@ -259,12 +259,6 @@
     <string name="scores_open">Canal</string>
     <string name="scores_copied">Postagem de pontuação copiada - cole no chat</string>
     <string name="scores_note">\"Send in Telegram\" copia sua postagem de pontuação e abre o canal de pontuação. Cole-o no chat para listá-lo.</string>
-    <string name="energy_fgprio_title">Prioridade em primeiro plano</string>
-    <string name="energy_fgprio_desc">Aumenta o aplicativo em primeiro plano e o inicializador padrão com uma resposta mais rápida e reduz processos pesados ​​em segundo plano enquanto eles permanecem ocupados. Funciona nos modos Normal e Jogo, nunca altera os processos principais do sistema, este aplicativo, aplicativos prioritários ou jogos configurados e restaura todos os valores originais quando desligado, na tela desligada ou quando o serviço é interrompido.</string>
-    <string name="energy_fgprio_fg_nice">Prioridade de primeiro plano boa</string>
-    <string name="energy_fgprio_fg_nice_desc">bom valor para o aplicativo em primeiro plano e o inicializador padrão (-10 a -1, padrão -6; nunca -20). Reaplicado se o Android o redefinir.</string>
-    <string name="energy_fgprio_hog_nice">Nice do processo pesadonice do processo pesado</string>
-    <string name="energy_fgprio_hog_nice_desc">bom valor para processos pesados ​​em segundo plano (+1 a +19, padrão +10). Liberado quando eles se acalmam ou vão embora.</string>
     <string name="energy_hwcprio_title">Prioridade do compositor de hardware</string>
     <string name="energy_hwcprio_desc">Dá ao Android Hardware Composer (a composição de exibição HAL) sua própria prioridade elevada, independente do aplicativo em primeiro plano. Ele supera as camadas de primeiro e segundo plano, nunca toca no SurfaceFlinger, nos principais processos do sistema, nos aplicativos prioritários ou nos jogos configurados e restaura todos os valores originais quando desligado, na tela desligada ou quando o serviço é interrompido.</string>
     <string name="energy_hwcprio_nice">Nice do Hardware Composernice do Hardware Composer</string>

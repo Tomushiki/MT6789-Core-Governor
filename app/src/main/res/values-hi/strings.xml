@@ -1238,4 +1238,54 @@
     <string name="ram_top">सबसे बड़ी प्रक्रियाएँ</string>
     <string name="ram_explain">खाली वह RAM है जिसमें कुछ नहीं है। उपलब्ध में वह कैश भी है जिसे Android वापस ले सकता है। उपयोग में = कुल घटा उपलब्ध। प्रक्रिया के आकार में साझा पेज भी गिने जाते हैं।</string>
     <string name="ram_swap_title">स्वैप और कंप्रेशन</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (प्रयोगात्मक)</string>
+    <string name="frame_pacer_warning">प्रयोगात्मक और डिफ़ॉल्ट रूप से बंद। केवल अगला फ़्रेम बनाने वाले थ्रेड की प्राथमिकता बदलता है। बंद, केवल nice, फिर nice + uclamp और फिर + affinity जांचें, और जो स्पष्ट रूप से मदद न करे उसे हटा दें।</string>
+    <string name="frame_pacer_enable_title">FramePacer चालू करें</string>
+    <string name="frame_pacer_enable_desc">इवेंट-आधारित: स्पर्श, ऐप खुलने, एनिमेशन या छूटे फ़्रेम पर अग्रभूमि फ़्रेम, डिस्प्ले, इनपुट/एनिमेशन और दिखाई देने वाले लॉन्चर, IME या System UI थ्रेड को बढ़ाता है। थोड़ी देर रखता है, फिर घटाकर हर मूल मान बहाल करता है।</string>
+    <string name="frame_pacer_confirm_title">प्रयोगात्मक FramePacer चालू करें?</string>
+    <string name="frame_pacer_confirm_body">FramePacer केवल अगला फ़्रेम बनाने वाले थ्रेड के लिए प्रति-थ्रेड nice, uclamp.min और वैकल्पिक CPU affinity बदलता है। यह प्राथमिकता कभी खराब नहीं करता, uclamp.max या वैश्विक सेटिंग नहीं बदलता, और बंद करने, स्क्रीन बंद, ऐप बदलने, स्लीप और सेवा रुकने पर मूल मान बहाल करता है। यह प्रयोगात्मक है। जारी रखें?</string>
+    <string name="frame_pacer_confirm_enable">चालू करें</string>
+    <string name="frame_pacer_status_stopped">सेवा रुकी है; कुछ भी बूस्ट नहीं है।</string>
+    <string name="frame_pacer_mode_helper">रूट हेल्पर (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">केवल nice शेल फ़ॉलबैक</string>
+    <string name="frame_pacer_mode_unchecked">अभी जांचा नहीं गया</string>
+    <string name="frame_pacer_status_mode">मोड: %1$s</string>
+    <string name="frame_pacer_status_fallback">नेटिव हेल्पर उपलब्ध नहीं: %1$s। केवल nice बदलता है; uclamp और affinity बंद रहते हैं।</string>
+    <string name="frame_pacer_status_active_none">बूस्ट किए गए थ्रेड: कोई नहीं</string>
+    <string name="frame_pacer_status_active">बूस्ट किए गए थ्रेड (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">अंतिम क्रिया: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">अंतिम छूटा फ़्रेम: %1$s</string>
+    <string name="frame_pacer_status_preferred">वैकल्पिक affinity के लिए सबसे तेज़ कोर: %1$s</string>
+    <string name="frame_pacer_restore_now">अभी सब बहाल करें</string>
+    <string name="frame_pacer_restore_now_desc">हर सहेजा गया nice, uclamp.min और affinity मान तुरंत बहाल करता है।</string>
+    <string name="frame_pacer_uclamp_title">प्रति-थ्रेड uclamp.min</string>
+    <string name="frame_pacer_uclamp_desc">uclamp.min को लक्ष्य की ओर बढ़ाता है, थ्रेड के अपने uclamp.max तक सीमित। रूट हेल्पर चाहिए; uclamp.max कभी नहीं बदलता।</string>
+    <string name="frame_pacer_uclamp_min_title">लक्ष्य uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">कर्नेल uclamp स्केल 0-1024। प्रत्येक थ्रेड के वर्तमान uclamp.max तक ही लागू होता है।</string>
+    <string name="frame_pacer_affinity_title">सबसे तेज़ कोर पर पिन करें</string>
+    <string name="frame_pacer_affinity_desc">अग्रभूमि ऐप/गेम, लॉन्चर, IME और System UI फ़्रेम थ्रेड की CPU affinity को सबसे तेज़ क्लस्टर तक सीमित करता है। system_server, SurfaceFlinger, Composer थ्रेड या Game Thread Controller या लॉन्चर पिनिंग वाले थ्रेड पर कभी नहीं।</string>
+    <string name="frame_pacer_verbose_title">विस्तृत लॉग</string>
+    <string name="frame_pacer_verbose_desc">हर टिक निर्णय और शीर्ष उम्मीदवार थ्रेड को TID, नाम, CPU, रन-क्यू प्रतीक्षा और स्कोर के साथ लॉग करता है।</string>
+    <string name="frame_pacer_nice_title">लक्ष्य nice</string>
+    <string name="frame_pacer_nice_desc">बूस्ट किए गए फ़्रेम थ्रेड के लिए nice लक्ष्य। स्टेप से बढ़ता है और फ़्लोर या ऊपर रहता है; कभी -10 से नीचे नहीं।</string>
+    <string name="frame_pacer_nice_floor_title">nice फ़्लोर</string>
+    <string name="frame_pacer_nice_floor_desc">न्यूनतम अनुमत nice (अधिक ऋणात्मक = अधिक प्राथमिकता)। -10 से -1 तक सीमित, इसलिए FramePacer कभी -20 नहीं मांगता।</string>
+    <string name="frame_pacer_step_title">nice स्टेप</string>
+    <string name="frame_pacer_step_desc">एक रैंप स्टेप लक्ष्य की ओर कितने nice स्तर बढ़ सकता है।</string>
+    <string name="frame_pacer_max_threads_title">अधिकतम बूस्ट थ्रेड</string>
+    <string name="frame_pacer_max_threads_desc">एक साथ बूस्ट होने वाले थ्रेड की कड़ी सीमा (1-16)।</string>
+    <string name="frame_pacer_hold_title">होल्ड समय</string>
+    <string name="frame_pacer_hold_desc">अंतिम गतिविधि के बाद बूस्ट कितनी देर रहता है, फिर कमी शुरू होती है।</string>
+    <string name="frame_pacer_decay_title">कमी का समय</string>
+    <string name="frame_pacer_decay_desc">होल्ड के बाद मूल मान बहाल होने तक का अतिरिक्त समय।</string>
+    <string name="frame_pacer_cooldown_title">कूलडाउन</string>
+    <string name="frame_pacer_cooldown_desc">बहाल या विफल थ्रेड को दोबारा बूस्ट होने से पहले कितनी देर छोड़ा जाता है।</string>
+    <string name="frame_pacer_duty_title">ड्यूटी बजट</string>
+    <string name="frame_pacer_duty_desc">हर 10 सेकंड विंडो में बूस्टिंग पर खर्च होने वाला अधिकतम हिस्सा। खत्म होने पर नए बूस्ट शुरू नहीं होते और होल्ड बूस्ट समाप्त हो जाते हैं।</string>
+    <string name="energy_bgdemote_title">बैकग्राउंड यूज़र ऐप्स को धीमा करें</string>
+    <string name="energy_bgdemote_desc">प्रयोगात्मक और डिफ़ॉल्ट रूप से बंद। oom_score_adj 200 से अधिक वाले सामान्य यूज़र-इंस्टॉल्ड बैकग्राउंड ऐप्स को अधिक nice मान पर ले जाता है। सिस्टम ऐप्स, किसी सिस्टम ऐप के साथ UID साझा करने वाले ऐप्स, आइसोलेटेड ऐप्स, फ़ोरग्राउंड ऐप, लॉन्चर, कीबोर्ड, एक्सेसिबिलिटी सेवाएँ, CoreGovernor, गेम और App Control प्राथमिकता वाले ऐप्स को कभी नहीं छूता। फ़ोरग्राउंड ऐप बदलने, पात्रता खत्म होने, बंद करने, स्क्रीन बंद होने या सेवा रुकने पर बहाल होता है।</string>
+    <string name="energy_bgdemote_nice">बैकग्राउंड यूज़र ऐप nice</string>
+    <string name="energy_bgdemote_nice_desc">पात्र बैकग्राउंड यूज़र ऐप्स के लिए nice मान (+1 से +19, डिफ़ॉल्ट +10)। नकारात्मक nice वाले थ्रेड को कभी नहीं छूता। हर 6 सेकंड में और फ़ोरग्राउंड ऐप बदलने पर तुरंत दोबारा स्कैन होता है।</string>
 </resources>

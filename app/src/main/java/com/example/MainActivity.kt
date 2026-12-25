@@ -735,6 +735,7 @@ fun CoreGovernorRootScreen(
                 val screenOffSnap by vm.screenOffSnapshot.collectAsStateWithLifecycle()
                 val isRunning by vm.isRunning.collectAsStateWithLifecycle()
                 val launcherPinStatus by vm.launcherPinStatus.collectAsStateWithLifecycle()
+                val framePacerStatus by vm.framePacerStatus.collectAsStateWithLifecycle()
                 val launcherPinCpus = remember(hardwareSpec) {
                     val existing = hardwareSpec.cpuPolicies
                         .flatMap { it.relatedCpus }
@@ -753,7 +754,7 @@ fun CoreGovernorRootScreen(
                     onUpdateSettings = vm::updateEfficiencySettings,
                     onUpdateBackground = vm::updateBackgroundDetection,
                     onUpdatePinning = vm::updateHogPinning,
-                    onUpdateForegroundPriority = vm::updateForegroundPriority,
+                    onUpdateBgUserDemote = vm::updateBgUserDemote,
                     onUpdateHwcPriority = vm::updateHwcPriority,
                     onResetModel = vm::resetPowerModel,
                     onExportJson = vm::exportPowerModelJson,
@@ -768,6 +769,9 @@ fun CoreGovernorRootScreen(
                     launcherPinStatus = launcherPinStatus,
                     availableCpus = launcherPinCpus,
                     onUpdateLauncherPin = vm::updateLauncherPin,
+                    framePacerStatus = framePacerStatus,
+                    onUpdateFramePacer = vm::updateFramePacer,
+                    onRestoreFramePacerNow = vm::restoreFramePacerNow,
                     extraContent = {
                         item(key = "smart_app_demand") {
                             AppDemandCard(

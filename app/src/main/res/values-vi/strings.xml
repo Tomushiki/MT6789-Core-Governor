@@ -1230,4 +1230,54 @@
     <string name="ram_top">Tiến trình lớn nhất</string>
     <string name="ram_explain">Trống là RAM không chứa gì. Khả dụng gồm cả bộ đệm Android có thể thu hồi. Đang dùng = Tổng trừ Khả dụng. Kích thước tiến trình gồm trang dùng chung nên bị chồng lấn.</string>
     <string name="ram_swap_title">Hoán đổi và nén</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (thử nghiệm)</string>
+    <string name="frame_pacer_warning">Thử nghiệm và tắt mặc định. Chỉ thay đổi ưu tiên của các luồng tạo khung hình tiếp theo. Hãy thử khi tắt, chỉ nice, rồi nice + uclamp, rồi + affinity, và bỏ bước nào không cải thiện rõ ràng.</string>
+    <string name="frame_pacer_enable_title">Bật FramePacer</string>
+    <string name="frame_pacer_enable_desc">Theo sự kiện: khi chạm, mở ứng dụng, hoạt ảnh hoặc lỡ khung hình, nâng ưu tiên các luồng khung hình ứng dụng nền trước, hiển thị, nhập/hoạt ảnh và trình khởi chạy, bàn phím hoặc System UI đang hiển thị. Giữ ngắn, sau đó giảm dần và khôi phục mọi giá trị gốc.</string>
+    <string name="frame_pacer_confirm_title">Bật FramePacer thử nghiệm?</string>
+    <string name="frame_pacer_confirm_body">FramePacer thay đổi nice, uclamp.min và affinity CPU tùy chọn theo từng luồng chỉ cho các luồng tạo khung hình tiếp theo. Không bao giờ làm ưu tiên tệ hơn, không đổi uclamp.max hay cài đặt toàn cục, và khôi phục giá trị gốc khi tắt, tắt màn hình, chuyển ứng dụng, ngủ và dừng dịch vụ. Đây là tính năng thử nghiệm. Tiếp tục?</string>
+    <string name="frame_pacer_confirm_enable">Bật</string>
+    <string name="frame_pacer_status_stopped">Dịch vụ đã dừng; không có gì được tăng ưu tiên.</string>
+    <string name="frame_pacer_mode_helper">Trợ lý root (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">Dự phòng shell chỉ nice</string>
+    <string name="frame_pacer_mode_unchecked">Chưa kiểm tra</string>
+    <string name="frame_pacer_status_mode">Chế độ: %1$s</string>
+    <string name="frame_pacer_status_fallback">Trợ lý gốc không khả dụng: %1$s. Chỉ nice được thay đổi; uclamp và affinity vẫn tắt.</string>
+    <string name="frame_pacer_status_active_none">Luồng được tăng: không có</string>
+    <string name="frame_pacer_status_active">Luồng được tăng (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">Hành động cuối: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">Khung hình lỡ cuối: %1$s</string>
+    <string name="frame_pacer_status_preferred">Nhân nhanh nhất cho affinity tùy chọn: %1$s</string>
+    <string name="frame_pacer_restore_now">Khôi phục tất cả ngay</string>
+    <string name="frame_pacer_restore_now_desc">Khôi phục ngay mọi giá trị nice, uclamp.min và affinity đã lưu.</string>
+    <string name="frame_pacer_uclamp_title">uclamp.min theo luồng</string>
+    <string name="frame_pacer_uclamp_desc">Nâng uclamp.min tới mục tiêu, giới hạn bởi uclamp.max của chính luồng. Cần trợ lý root; uclamp.max không bao giờ bị đổi.</string>
+    <string name="frame_pacer_uclamp_min_title">Mục tiêu uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">Thang uclamp của nhân 0-1024. Chỉ áp dụng tới uclamp.max hiện tại của từng luồng.</string>
+    <string name="frame_pacer_affinity_title">Ghim vào nhân nhanh nhất</string>
+    <string name="frame_pacer_affinity_desc">Thu hẹp affinity CPU của các luồng khung hình ứng dụng/trò chơi nền trước, trình khởi chạy, bàn phím và System UI vào cụm nhanh nhất. Không bao giờ dùng cho system_server, SurfaceFlinger, Composer hoặc luồng thuộc Game Thread Controller hay ghim trình khởi chạy.</string>
+    <string name="frame_pacer_verbose_title">Ghi log chi tiết</string>
+    <string name="frame_pacer_verbose_desc">Ghi mỗi quyết định nhịp và các luồng ứng viên hàng đầu kèm TID, tên, CPU, thời gian chờ hàng đợi chạy và điểm.</string>
+    <string name="frame_pacer_nice_title">Mục tiêu nice</string>
+    <string name="frame_pacer_nice_desc">Mục tiêu nice cho các luồng khung hình được tăng. Tăng theo bước và giữ tại hoặc trên sàn; không bao giờ dưới -10.</string>
+    <string name="frame_pacer_nice_floor_title">Sàn nice</string>
+    <string name="frame_pacer_nice_floor_desc">nice thấp nhất được phép (âm hơn = ưu tiên cao hơn). Giới hạn -10 đến -1, nên FramePacer không bao giờ yêu cầu -20.</string>
+    <string name="frame_pacer_step_title">Bước nice</string>
+    <string name="frame_pacer_step_desc">Một bước tăng có thể dịch bao nhiêu mức nice tới mục tiêu.</string>
+    <string name="frame_pacer_max_threads_title">Tối đa luồng được tăng</string>
+    <string name="frame_pacer_max_threads_desc">Giới hạn cứng số luồng được tăng cùng lúc (1-16).</string>
+    <string name="frame_pacer_hold_title">Thời gian giữ</string>
+    <string name="frame_pacer_hold_desc">Mức tăng được giữ bao lâu sau hoạt động cuối trước khi bắt đầu giảm.</string>
+    <string name="frame_pacer_decay_title">Thời gian giảm</string>
+    <string name="frame_pacer_decay_desc">Thời gian thêm sau khi giữ trước khi khôi phục giá trị gốc.</string>
+    <string name="frame_pacer_cooldown_title">Thời gian hồi</string>
+    <string name="frame_pacer_cooldown_desc">Thời gian bỏ qua luồng đã khôi phục hoặc thất bại trước khi có thể tăng lại.</string>
+    <string name="frame_pacer_duty_title">Ngân sách hoạt động</string>
+    <string name="frame_pacer_duty_desc">Tỷ lệ tối đa mỗi cửa sổ 10 giây dành cho việc tăng ưu tiên. Khi hết, không bắt đầu mức tăng mới và các mức tăng đang giữ sẽ hết hạn.</string>
+    <string name="energy_bgdemote_title">Hạ ưu tiên ứng dụng người dùng chạy nền</string>
+    <string name="energy_bgdemote_desc">Thử nghiệm và tắt theo mặc định. Hạ ưu tiên các ứng dụng người dùng cài đặt thông thường đang chạy nền có oom_score_adj trên 200 xuống giá trị nice cao hơn. Không bao giờ chạm vào ứng dụng hệ thống, ứng dụng dùng chung UID với ứng dụng hệ thống, ứng dụng cô lập, ứng dụng tiền cảnh, trình khởi chạy, bàn phím, dịch vụ trợ năng, CoreGovernor, trò chơi hoặc ứng dụng ưu tiên của App Control. Được khôi phục khi ứng dụng tiền cảnh thay đổi, khi không còn đủ điều kiện, khi tắt, khi tắt màn hình hoặc khi dịch vụ dừng.</string>
+    <string name="energy_bgdemote_nice">nice ứng dụng người dùng chạy nền</string>
+    <string name="energy_bgdemote_nice_desc">giá trị nice cho ứng dụng người dùng chạy nền đủ điều kiện (+1 đến +19, mặc định +10). Không bao giờ chạm vào luồng có nice âm. Quét lại mỗi 6 giây và ngay khi ứng dụng tiền cảnh thay đổi.</string>
 </resources>

@@ -152,6 +152,8 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     val sensorPin = engine.sensorPinner.state
     /** v8.1.0: launcher core pin status read back from /proc. */
     val launcherPinStatus: StateFlow<com.example.governor.LauncherPinStatus> = engine.launcherPinStatus
+    /** v9.0.0: experimental FramePacer status. */
+    val framePacerStatus: StateFlow<com.example.governor.FramePacerStatus> = engine.framePacerStatus
     val protectionStatus: StateFlow<com.example.governor.ProtectionStatus> = engine.processProtection.status
     val logs: StateFlow<List<LogEntry>> = engine.logs
     val powerModelSnapshot: StateFlow<PowerModelUiSnapshot> = engine.powerModel.uiSnapshot
@@ -1089,12 +1091,12 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun updateForegroundPriority(enabled: Boolean, fgNice: Int, hogNice: Int) {
+    /** v9.1.0: off-by-default demotion of eligible background user apps. */
+    fun updateBgUserDemote(enabled: Boolean, nice: Int) {
         engine.updateConfig {
             it.copy(
-                fgPriorityEnabled = enabled,
-                fgPriorityNice = fgNice.coerceIn(-10, -1),
-                fgHogNice = hogNice.coerceIn(1, 19)
+                bgUserDemoteEnabled = enabled,
+                bgUserDemoteNice = nice.coerceIn(1, 19)
             )
         }
     }
@@ -1105,6 +1107,36 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
                 hwcPriorityEnabled = enabled,
                 hwcPriorityNice = nice.coerceIn(-15, -1)
             )
+        }
+    }
+
+    /** v9.0.0: experimental event-driven FramePacer settings (off by default). */
+    fun updateFramePacer(settings: com.example.governor.FramePacerLogic.Settings) {
+        engine.updateConfig {
+            it.copy(
+                framePacerEnabled = settings.enabled,
+                framePacerNice = settings.nice.coerceIn(-10, -1),
+                framePacerNiceStep = settings.niceStep.coerceIn(1, 4),
+                framePacerNiceFloor = settings.niceFloor.coerceIn(-10, -1),
+                framePacerUclamp = settings.uclamp,
+                framePacerUclampMin = settings.uclampMin.coerceIn(0, 1024),
+                framePacerAffinity = settings.affinity,
+                framePacerMaxThreads = settings.maxThreads.coerceIn(1, 16),
+                framePacerHoldMs = settings.holdMs.coerceIn(100L, 5_000L),
+                framePacerDecayMs = settings.decayMs.coerceIn(100L, 10_000L),
+                framePacerCooldownMs = settings.cooldownMs.coerceIn(0L, 5_000L),
+                framePacerDutyPct = settings.dutyPct.coerceIn(10, 100),
+                framePacerVerboseLogging = settings.verboseLogging
+            )
+        }
+    }
+
+    fun restoreFramePacerNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                engine.restoreFramePacerNow()
+            } catch (_: Throwable) {
+            }
         }
     }
 

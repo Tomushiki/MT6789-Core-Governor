@@ -1238,4 +1238,54 @@
     <string name="ram_top">Procesos más grandes</string>
     <string name="ram_explain">Libre es RAM sin nada. Disponible incluye la caché que Android puede recuperar. En uso = Total menos Disponible. Los tamaños de procesos incluyen páginas compartidas y se solapan.</string>
     <string name="ram_swap_title">Intercambio y compresión</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (experimental)</string>
+    <string name="frame_pacer_warning">Experimental y desactivado por defecto. Cambia la prioridad solo de los hilos que producen el siguiente fotograma. Prueba desactivado, solo nice, luego nice + uclamp y luego + affinity; quita cualquier paso que no ayude claramente.</string>
+    <string name="frame_pacer_enable_title">Activar FramePacer</string>
+    <string name="frame_pacer_enable_desc">Por eventos: al tocar, abrir una app, animar o perder un fotograma, eleva la prioridad de hilos del fotograma en primer plano, pantalla, entrada/animación y del lanzador, teclado o System UI visibles. Mantiene brevemente, luego decae y restaura cada valor original.</string>
+    <string name="frame_pacer_confirm_title">¿Activar FramePacer experimental?</string>
+    <string name="frame_pacer_confirm_body">FramePacer cambia nice, uclamp.min y la afinidad de CPU opcional por hilo solo en los hilos que producen el siguiente fotograma. Nunca empeora la prioridad, nunca cambia uclamp.max ni el ajuste global, y restaura los originales al desactivar, apagar la pantalla, cambiar de app, dormir o detener el servicio. Es experimental. ¿Continuar?</string>
+    <string name="frame_pacer_confirm_enable">Activar</string>
+    <string name="frame_pacer_status_stopped">Servicio detenido; no hay nada impulsado.</string>
+    <string name="frame_pacer_mode_helper">Ayudante root (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">Respaldo shell solo nice</string>
+    <string name="frame_pacer_mode_unchecked">Sin comprobar aún</string>
+    <string name="frame_pacer_status_mode">Modo: %1$s</string>
+    <string name="frame_pacer_status_fallback">Ayudante nativo no disponible: %1$s. Solo se cambia nice; uclamp y affinity permanecen desactivados.</string>
+    <string name="frame_pacer_status_active_none">Hilos impulsados: ninguno</string>
+    <string name="frame_pacer_status_active">Hilos impulsados (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">Última acción: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">Último fotograma perdido: %1$s</string>
+    <string name="frame_pacer_status_preferred">Núcleos más rápidos para afinidad opcional: %1$s</string>
+    <string name="frame_pacer_restore_now">Restaurar todo ahora</string>
+    <string name="frame_pacer_restore_now_desc">Restaura de inmediato cada valor guardado de nice, uclamp.min y afinidad.</string>
+    <string name="frame_pacer_uclamp_title">uclamp.min por hilo</string>
+    <string name="frame_pacer_uclamp_desc">Sube uclamp.min hacia el objetivo, limitado por el uclamp.max del hilo. Requiere el ayudante root; uclamp.max nunca se modifica.</string>
+    <string name="frame_pacer_uclamp_min_title">Objetivo uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">Escala uclamp del kernel 0-1024. Se aplica solo hasta el uclamp.max actual de cada hilo.</string>
+    <string name="frame_pacer_affinity_title">Fijar a los núcleos más rápidos</string>
+    <string name="frame_pacer_affinity_desc">Reduce la afinidad de CPU de los hilos de fotograma de apps/juegos en primer plano, lanzador, teclado y System UI al clúster más rápido. Nunca se usa en system_server, SurfaceFlinger, Composer ni hilos controlados por Game Thread Controller o el anclaje del lanzador.</string>
+    <string name="frame_pacer_verbose_title">Registro detallado</string>
+    <string name="frame_pacer_verbose_desc">Registra cada decisión del ciclo y los mejores hilos candidatos con TID, comm, CPU, espera en cola y puntuación.</string>
+    <string name="frame_pacer_nice_title">nice objetivo</string>
+    <string name="frame_pacer_nice_desc">Meta de nice para los hilos impulsados. Sube por pasos y se mantiene en o sobre el mínimo; nunca por debajo de -10.</string>
+    <string name="frame_pacer_nice_floor_title">Mínimo de nice</string>
+    <string name="frame_pacer_nice_floor_desc">nice mínimo permitido (más negativo = mayor prioridad). Limitado de -10 a -1, así FramePacer nunca pide -20.</string>
+    <string name="frame_pacer_step_title">Paso de nice</string>
+    <string name="frame_pacer_step_desc">Cuántos niveles de nice puede mover un paso hacia el objetivo.</string>
+    <string name="frame_pacer_max_threads_title">Máx. hilos impulsados</string>
+    <string name="frame_pacer_max_threads_desc">Límite estricto de hilos impulsados a la vez (1-16).</string>
+    <string name="frame_pacer_hold_title">Tiempo de retención</string>
+    <string name="frame_pacer_hold_desc">Cuánto dura el impulso tras la última actividad antes de empezar a decaer.</string>
+    <string name="frame_pacer_decay_title">Tiempo de decaimiento</string>
+    <string name="frame_pacer_decay_desc">Tiempo extra tras la retención antes de restaurar los valores originales.</string>
+    <string name="frame_pacer_cooldown_title">Enfriamiento</string>
+    <string name="frame_pacer_cooldown_desc">Tiempo que se omite un hilo restaurado o fallido antes de poder impulsarlo de nuevo.</string>
+    <string name="frame_pacer_duty_title">Presupuesto de uso</string>
+    <string name="frame_pacer_duty_desc">Porcentaje máximo de cada ventana de 10 s dedicado a impulsar. Al agotarse no empiezan nuevos impulsos y los retenidos expiran.</string>
+    <string name="energy_bgdemote_title">Degradar apps de usuario en segundo plano</string>
+    <string name="energy_bgdemote_desc">Experimental y desactivado por defecto. Baja la prioridad de apps normales instaladas por el usuario que están en segundo plano con oom_score_adj mayor que 200 a un valor nice más alto. Nunca toca apps del sistema, apps que comparten UID con una app del sistema, apps aisladas, la app en primer plano, el lanzador, el teclado, los servicios de accesibilidad, CoreGovernor, juegos ni apps prioritarias de App Control. Se restaura al cambiar la app en primer plano, al dejar de ser elegible, al desactivar, con la pantalla apagada o al detener el servicio.</string>
+    <string name="energy_bgdemote_nice">nice de apps de usuario en segundo plano</string>
+    <string name="energy_bgdemote_nice_desc">valor nice para apps de usuario en segundo plano elegibles (+1 a +19, predeterminado +10). Nunca toca hilos con nice negativo. Se vuelve a escanear cada 6 segundos y de inmediato al cambiar la app en primer plano.</string>
 </resources>

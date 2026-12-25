@@ -1270,4 +1270,54 @@
     <string name="ram_top">أكبر العمليات</string>
     <string name="ram_explain">الفارغة لا تحتوي شيئًا. المتاحة تشمل أيضًا ذاكرة مخبأة يمكن للنظام استرجاعها. المستخدمة = الإجمالي ناقص المتاحة. أحجام العمليات تشمل الصفحات المشتركة لذا تتداخل.</string>
     <string name="ram_swap_title">التبديل والضغط</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (تجريبي)</string>
+    <string name="frame_pacer_warning">تجريبي ومعطّل افتراضيًا. يغيّر الأولوية فقط للخيوط التي تنتج الإطار التالي. اختبره معطّلًا، ثم nice فقط، ثم nice + uclamp، ثم + affinity، واحذف أي خطوة لا تساعد بوضوح.</string>
+    <string name="frame_pacer_enable_title">تفعيل FramePacer</string>
+    <string name="frame_pacer_enable_desc">يعمل عند الحدث: عند اللمس أو فتح تطبيق أو الحركة أو فقدان إطار، يرفع أولوية خيوط إطار التطبيق الأمامي والعرض واللمس/الحركة والمشغّل الظاهر ولوحة المفاتيح ونظام الواجهة. يثبّتها لفترة قصيرة ثم يخفضها ويعيد كل القيم الأصلية.</string>
+    <string name="frame_pacer_confirm_title">تفعيل FramePacer التجريبي؟</string>
+    <string name="frame_pacer_confirm_body">يغيّر FramePacer قيمة nice وuclamp.min وتخصيص CPU الاختياري لكل خيط فقط للخيوط التي تنتج الإطار التالي. لا يسوء الأولوية أبدًا، ولا يغيّر uclamp.max أو الإعدادات العامة، ويعيد القيم الأصلية عند الإيقاف أو إطفاء الشاشة أو تبديل التطبيق أو النوم أو إيقاف الخدمة. إنه تجريبي. هل تريد المتابعة؟</string>
+    <string name="frame_pacer_confirm_enable">تفعيل</string>
+    <string name="frame_pacer_status_stopped">الخدمة متوقفة؛ لا شيء مُعزّز.</string>
+    <string name="frame_pacer_mode_helper">مساعدة root (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">بديل shell لـ nice فقط</string>
+    <string name="frame_pacer_mode_unchecked">لم يُفحص بعد</string>
+    <string name="frame_pacer_status_mode">الوضع: %1$s</string>
+    <string name="frame_pacer_status_fallback">المساعد الأصلي غير متاح: %1$s. يتغيّر nice فقط؛ يبقى uclamp وaffinity معطّلين.</string>
+    <string name="frame_pacer_status_active_none">الخيوط المُعزّزة: لا شيء</string>
+    <string name="frame_pacer_status_active">الخيوط المُعزّزة (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">آخر إجراء: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">آخر إطار فائت: %1$s</string>
+    <string name="frame_pacer_status_preferred">أسرع الأنوية لـ affinity الاختياري: %1$s</string>
+    <string name="frame_pacer_restore_now">استعادة الكل الآن</string>
+    <string name="frame_pacer_restore_now_desc">يعيد فورًا كل قيم nice وuclamp.min وaffinity المحفوظة.</string>
+    <string name="frame_pacer_uclamp_title">uclamp.min لكل خيط</string>
+    <string name="frame_pacer_uclamp_desc">يرفع uclamp.min نحو الهدف، بحد uclamp.max الخاص بالخيط. يحتاج مساعد root؛ لا يتغيّر uclamp.max أبدًا.</string>
+    <string name="frame_pacer_uclamp_min_title">هدف uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">مقياس uclamp في النواة 0-1024. يُطبّق فقط حتى uclamp.max الحالي لكل خيط.</string>
+    <string name="frame_pacer_affinity_title">تثبيت على أسرع الأنوية</string>
+    <string name="frame_pacer_affinity_desc">يضيّق affinity لخيوط إطار التطبيق/اللعبة الأمامية والمشغّل ولوحة المفاتيح ونظام الواجهة على أسرع مجموعة أنوية فقط. لا يُستخدم أبدًا لخيوط system_server أو SurfaceFlinger أو Composer أو الخيوط المملوكة لـ Game Thread Controller أو تثبيت المشغّل.</string>
+    <string name="frame_pacer_verbose_title">سجل مفصّل</string>
+    <string name="frame_pacer_verbose_desc">يسجّل قرار كل دورة وأفضل الخيوط المرشحة مع TID والاسم واستهلاك CPU وانتظار قائمة التشغيل والنتيجة.</string>
+    <string name="frame_pacer_nice_title">هدف nice</string>
+    <string name="frame_pacer_nice_desc">هدف nice لخيوط الإطار المُعزّزة. يتدرّج حسب الخطوة ويبقى عند الحد الأدنى أو أعلى؛ أبدًا أقل من -10.</string>
+    <string name="frame_pacer_nice_floor_title">حد nice الأدنى</string>
+    <string name="frame_pacer_nice_floor_desc">أدنى nice مسموح (الأكثر سالبية أعلى أولوية). محصور في -10 إلى -1، لذا لا يطلب FramePacer القيمة -20 أبدًا.</string>
+    <string name="frame_pacer_step_title">خطوة nice</string>
+    <string name="frame_pacer_step_desc">عدد مستويات nice التي يمكن أن تتحركها خطوة تدرّج واحدة نحو الهدف.</string>
+    <string name="frame_pacer_max_threads_title">أقصى عدد خيوط مُعزّزة</string>
+    <string name="frame_pacer_max_threads_desc">حد أقصى صارم للخيوط المُعزّزة في الوقت نفسه (1-16).</string>
+    <string name="frame_pacer_hold_title">مدة التثبيت</string>
+    <string name="frame_pacer_hold_desc">كم يبقى التعزيز بعد آخر نشاط قبل بدء الخفض.</string>
+    <string name="frame_pacer_decay_title">مدة الخفض</string>
+    <string name="frame_pacer_decay_desc">وقت إضافي بعد التثبيت قبل استعادة القيم الأصلية.</string>
+    <string name="frame_pacer_cooldown_title">فترة التهدئة</string>
+    <string name="frame_pacer_cooldown_desc">المدة التي يُتجاهل فيها خيط تمت استعادته أو فشل قبل أن يمكن تعزيزه مجددًا.</string>
+    <string name="frame_pacer_duty_title">ميزانية التشغيل</string>
+    <string name="frame_pacer_duty_desc">أقصى نسبة من كل نافذة 10 ثوانٍ تُقضى في التعزيز. بعد استهلاكها لا تبدأ تعزيزات جديدة وتنتهي التعزيزات المثبتة.</string>
+    <string name="energy_bgdemote_title">تخفيض أولوية تطبيقات المستخدم في الخلفية</string>
+    <string name="energy_bgdemote_desc">تجريبي ومعطّل افتراضياً. يخفض أولوية تطبيقات المستخدم العادية التي تعمل في الخلفية وقيمة oom_score_adj فيها أعلى من 200 إلى قيمة nice أعلى. لا يمس تطبيقات النظام، أو التطبيقات المشتركة في UID مع تطبيق نظام، أو التطبيقات المعزولة، أو تطبيق الواجهة الأمامية، أو المشغّل، أو لوحة المفاتيح، أو خدمات إمكانية الوصول، أو CoreGovernor، أو الألعاب، أو تطبيقات أولوية App Control. تُستعاد عند تغيّر تطبيق الواجهة الأمامية، أو عند فقدان الأهلية، أو عند الإيقاف، أو إطفاء الشاشة أو توقف الخدمة.</string>
+    <string name="energy_bgdemote_nice">قيمة nice لتطبيقات المستخدم في الخلفية</string>
+    <string name="energy_bgdemote_nice_desc">قيمة nice لتطبيقات المستخدم المؤهلة في الخلفية (من +1 إلى +19، الافتراضي +10). لا تمس الخيوط ذات قيمة nice سالبة. يُعاد الفحص كل 6 ثوانٍ وفوراً عند تغيّر تطبيق الواجهة الأمامية.</string>
 </resources>

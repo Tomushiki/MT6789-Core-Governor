@@ -1155,12 +1155,10 @@
     <string name="energy_pin_auto">Slowest cores</string>
     <string name="energy_pin_level">Heavy process level</string>
     <string name="energy_pin_level_desc">Percent of one core a single process must use for about 6 seconds.</string>
-    <string name="energy_fgprio_title">Foreground priority</string>
-    <string name="energy_fgprio_desc">Raises the foreground app and default launcher with nice for snappier response, and lowers heavy background processes while they stay busy. Works in Normal and Game mode, never touches core system processes, this app, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
-    <string name="energy_fgprio_fg_nice">Foreground priority nice</string>
-    <string name="energy_fgprio_fg_nice_desc">nice value for the foreground app and the default launcher (-10 to -1, default -6; never -20). Re-applied if Android resets it.</string>
-    <string name="energy_fgprio_hog_nice">Background hog nice</string>
-    <string name="energy_fgprio_hog_nice_desc">nice value for heavy background processes (+1 to +19, default +10). Released when they calm down or leave.</string>
+    <string name="energy_bgdemote_title">کاهش اولویت برنامه‌های کاربری پس‌زمینه</string>
+    <string name="energy_bgdemote_desc">آزمایشی و به‌طور پیش‌فرض خاموش. برنامه‌های کاربری عادی نصب‌شده که در پس‌زمینه‌اند و oom_score_adj آن‌ها بیشتر از 200 است را به مقدار nice بالاتر می‌برد. هرگز به برنامه‌های سیستمی، برنامه‌های هم‌UID با برنامه سیستمی، برنامه‌های ایزوله، برنامه پیش‌زمینه، لانچر، کیبورد، سرویس‌های دسترس‌پذیری، CoreGovernor، بازی‌ها یا برنامه‌های اولویت‌دار App Control دست نمی‌زند. با تغییر برنامه پیش‌زمینه، از دست رفتن شرایط، خاموش کردن، خاموشی صفحه یا توقف سرویس بازگردانده می‌شود.</string>
+    <string name="energy_bgdemote_nice">مقدار nice برنامه‌های کاربری پس‌زمینه</string>
+    <string name="energy_bgdemote_nice_desc">مقدار nice برای برنامه‌های کاربری پس‌زمینه واجد شرایط (از +1 تا +19، پیش‌فرض +10). هرگز به رشته‌هایی با nice منفی دست نمی‌زند. هر 6 ثانیه و بلافاصله با تغییر برنامه پیش‌زمینه دوباره پویش می‌شود.</string>
     <string name="energy_hwcprio_title">اولویت Hardware Composer</string>
     <string name="energy_hwcprio_desc">به Hardware Composer اندروید (هال ترکیب تصویر نمایشگر) اولویت nice اختصاصی و بالاتر می‌دهد، مستقل از برنامه پیش‌زمینه. این اولویت از رده پیش‌زمینه و پردازش‌های سنگین پس‌زمینه بالاتر است، هرگز به SurfaceFlinger، سرویس‌های اصلی سیستم، برنامه‌های اولویت‌دار یا بازی‌های تنظیم‌شده دست نمی‌زند و با خاموش کردن، خاموشی صفحه یا توقف سرویس همه مقادیر اصلی را برمی‌گرداند.</string>
     <string name="energy_hwcprio_nice">مقدار nice برای Hardware Composer</string>
@@ -1192,4 +1190,50 @@
     <string name="ram_top">بزرگ‌ترین پردازش‌ها</string>
     <string name="ram_explain">خالی یعنی RAM بدون محتوا. در دسترس شامل کش قابل بازپس‌گیری هم هست. در حال استفاده = کل منهای در دسترس. اندازه پردازش‌ها صفحات مشترک را هم دارد و همپوشانی دارند.</string>
     <string name="ram_swap_title">سواپ و فشرده‌سازی</string>
+
+    <!-- v9.0.0 FramePacer (experimental, off by default) -->
+    <string name="frame_pacer_title">FramePacer (آزمایشی)</string>
+    <string name="frame_pacer_warning">آزمایشی و به‌طور پیش‌فرض خاموش است. اولویت را فقط برای نخ‌هایی که فریم بعدی را می‌سازند تغییر می‌دهد. خاموش، سپس فقط nice، سپس nice + uclamp و سپس + affinity را آزمایش کنید و هر مرحله‌ای را که کمک واضحی نمی‌کند حذف کنید.</string>
+    <string name="frame_pacer_enable_title">فعال‌سازی FramePacer</string>
+    <string name="frame_pacer_enable_desc">رویدادمحور: هنگام لمس، باز کردن برنامه، انیمیشن یا فریم ازدست‌رفته، اولویت نخ‌های فریم برنامه پیش‌زمینه، نمایش، ورودی/انیمیشن و لانچر، صفحه‌کلید یا رابط سیستم قابل‌مشاهده را بالا می‌برد. کوتاه نگه می‌دارد، سپس کاهش می‌دهد و همه مقادیر اصلی را بازمی‌گرداند.</string>
+    <string name="frame_pacer_confirm_title">FramePacer آزمایشی فعال شود؟</string>
+    <string name="frame_pacer_confirm_body">FramePacer nice، uclamp.min و وابستگی CPU اختیاری هر نخ را فقط برای نخ‌هایی که فریم بعدی را می‌سازند تغییر می‌دهد. هرگز اولویت را بدتر نمی‌کند، uclamp.max یا تنظیمات سراسری را تغییر نمی‌دهد و با خاموش کردن، خاموش شدن صفحه، تغییر برنامه، خواب یا توقف سرویس مقادیر اصلی را بازمی‌گرداند. آزمایشی است. ادامه می‌دهید؟</string>
+    <string name="frame_pacer_confirm_enable">فعال‌سازی</string>
+    <string name="frame_pacer_status_stopped">سرویس متوقف است؛ چیزی تقویت نمی‌شود.</string>
+    <string name="frame_pacer_mode_helper">کمک‌کننده root (nice + uclamp + affinity)</string>
+    <string name="frame_pacer_mode_fallback">جایگزین shell فقط nice</string>
+    <string name="frame_pacer_mode_unchecked">هنوز بررسی نشده</string>
+    <string name="frame_pacer_status_mode">حالت: %1$s</string>
+    <string name="frame_pacer_status_fallback">کمک‌کننده بومی در دسترس نیست: %1$s. فقط nice تغییر می‌کند؛ uclamp و affinity خاموش می‌مانند.</string>
+    <string name="frame_pacer_status_active_none">نخ‌های تقویت‌شده: هیچ</string>
+    <string name="frame_pacer_status_active">نخ‌های تقویت‌شده (%1$d): %2$s</string>
+    <string name="frame_pacer_status_last_action">آخرین اقدام: %1$s</string>
+    <string name="frame_pacer_status_last_diagnosis">آخرین فریم ازدست‌رفته: %1$s</string>
+    <string name="frame_pacer_status_preferred">سریع‌ترین هسته‌ها برای affinity اختیاری: %1$s</string>
+    <string name="frame_pacer_restore_now">بازگردانی همه اکنون</string>
+    <string name="frame_pacer_restore_now_desc">بلافاصله همه مقادیر ذخیره‌شده nice، uclamp.min و affinity را بازمی‌گرداند.</string>
+    <string name="frame_pacer_uclamp_title">uclamp.min هر نخ</string>
+    <string name="frame_pacer_uclamp_desc">uclamp.min را به سمت هدف بالا می‌برد، محدود به uclamp.max خود نخ. به کمک‌کننده root نیاز دارد؛ uclamp.max هرگز تغییر نمی‌کند.</string>
+    <string name="frame_pacer_uclamp_min_title">هدف uclamp.min</string>
+    <string name="frame_pacer_uclamp_min_desc">مقیاس uclamp هسته 0-1024. فقط تا uclamp.max فعلی هر نخ اعمال می‌شود.</string>
+    <string name="frame_pacer_affinity_title">سنجاق به سریع‌ترین هسته‌ها</string>
+    <string name="frame_pacer_affinity_desc">وابستگی CPU نخ‌های فریم برنامه/بازی پیش‌زمینه، لانچر، صفحه‌کلید و رابط سیستم را به سریع‌ترین خوشه محدود می‌کند. هرگز روی نخ‌های system_server، SurfaceFlinger، Composer یا نخ‌های متعلق به Game Thread Controller یا سنجاق لانچر استفاده نمی‌شود.</string>
+    <string name="frame_pacer_verbose_title">ثبت مفصل</string>
+    <string name="frame_pacer_verbose_desc">تصمیم هر تیک و بهترین نخ‌های کاندید را با TID، نام، CPU، انتظار صف اجرا و امتیاز ثبت می‌کند.</string>
+    <string name="frame_pacer_nice_title">هدف nice</string>
+    <string name="frame_pacer_nice_desc">هدف nice برای نخ‌های فریم تقویت‌شده. با گام بالا می‌رود و روی کف یا بالاتر می‌ماند؛ هرگز پایین‌تر از -10 نیست.</string>
+    <string name="frame_pacer_nice_floor_title">کف nice</string>
+    <string name="frame_pacer_nice_floor_desc">کمترین nice مجاز (منفی‌تر یعنی اولویت بالاتر). محدود به -10 تا -1، بنابراین FramePacer هرگز -20 درخواست نمی‌کند.</string>
+    <string name="frame_pacer_step_title">گام nice</string>
+    <string name="frame_pacer_step_desc">هر گام افزایش چند سطح nice می‌تواند به سمت هدف حرکت کند.</string>
+    <string name="frame_pacer_max_threads_title">حداکثر نخ‌های تقویت‌شده</string>
+    <string name="frame_pacer_max_threads_desc">سقف سخت نخ‌هایی که هم‌زمان تقویت می‌شوند (1-16).</string>
+    <string name="frame_pacer_hold_title">مدت نگه‌داری</string>
+    <string name="frame_pacer_hold_desc">تقویت پس از آخرین فعالیت چقدر می‌ماند تا کاهش شروع شود.</string>
+    <string name="frame_pacer_decay_title">مدت کاهش</string>
+    <string name="frame_pacer_decay_desc">زمان اضافی پس از نگه‌داری تا بازگردانی مقادیر اصلی.</string>
+    <string name="frame_pacer_cooldown_title">زمان خنک‌شدن</string>
+    <string name="frame_pacer_cooldown_desc">مدتی که نخ بازگردانده‌شده یا ناموفق نادیده گرفته می‌شود تا دوباره بتواند تقویت شود.</string>
+    <string name="frame_pacer_duty_title">بودجه کارکرد</string>
+    <string name="frame_pacer_duty_desc">حداکثر سهم هر پنجره 10 ثانیه‌ای که صرف تقویت می‌شود. پس از مصرف، تقویت جدیدی شروع نمی‌شود و تقویت‌های نگه‌داشته منقضی می‌شوند.</string>
 </resources>

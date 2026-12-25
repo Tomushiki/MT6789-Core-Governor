@@ -346,23 +346,36 @@ shows the thresholds it has right now and lets you set them:
 - **Memory**: Usage, Swap, Kernel and LMK pages behind one switch on top. Usage holds the RAM overview and the boot switch, Swap holds ZRAM, ZRAM writeback and its live monitor, the swap file, zswap and swap priority, Kernel holds the VM values, kswapd, ART compile cores and the dex optimization manager, and LMK holds the low-memory killer card. The app remembers the last page you were on. Every Memory card collapses to a title and one-line summary; RAM starts expanded and the most recently applied card expands automatically.
 - **Tuning**: opens on a list of groups (Speed ranges, Response & startup, Heat limits, Power limit, Screen-off saving, Overlay, Game boosts & extras, Game threads, Presets & hardware). Tap one to open it; use the back arrow to return. Groups with an On/Off badge show whether the feature is active.
 
-## 7s2. Foreground priority (Energy tab, 6.1.0)
+## 7s2. Foreground priority (removed in 9.2.0)
 
-Energy › Efficiency controls now has a **Foreground priority** switch (off by default). It works in both Normal and Game mode and does not depend on the Efficiency governor or uclamp; it only changes Linux nice values.
+Foreground priority (the foreground app / default launcher / background hog nice tiers) was deprecated and **removed in 9.2.0**. Its switch and both nice sliders are gone from Energy › Efficiency controls, its config/export keys are ignored, and its strings were removed from every language. The remaining priority features are **Demote background user apps** (§7s2a) and **Hardware Composer priority** (§7s3), plus FramePacer, Game Thread Controller, HogPinner and LauncherPinner.
 
-- **Foreground app:** when the foreground package changes, every thread under `/proc/<pid>/task/*` of that app is reniced to the chosen value (default `-6`, adjustable from `-10` to `-1`; `-20` is never used). The previous app's threads go back to the nice value they had before.
-- **Keeps it applied:** Android resets priorities when an app changes process state, so while the app stays in front the values are checked every 6 seconds and re-applied only when a thread differs.
-- **Default launcher:** the current default HOME app is resolved from Android's package manager, re-checked every 3 minutes and whenever the foreground app changes. All launcher threads get the same priority as the foreground app whether the launcher is in front or in the background, and again if its process restarts with a new pid. If you change the default launcher, the old one is restored and the new one gets priority. If the launcher is also the foreground app, it is handled once.
-- **Background hogs:** uses the same background CPU measurement and heavy-process tracking as the orchestrator's pin feature. A heavy background process is lowered to a positive nice value (default `+10`, adjustable `+1..+19`) and restored when it calms down or leaves the background.
-- **Never touched:** `surfaceflinger`, `system_server`, `audioserver`, `init`, `lmkd`, `zygote`/`zygote64`, CoreGovernor itself, App Control priority apps and your configured games. The launcher is also excluded from the `+10` hog renice, heavy-process pinning and background cpuset-narrowing measurements.
-- **Safe restore:** original nice values are saved to shared preferences before anything changes, so a killed app can still restore them on the next start. Turning the switch off, turning the screen off (or entering sleep saving) and stopping the service restore every value. Log lines appear under `ForegroundPriority` only when something actually changes.
+- If you upgraded from 9.1.0 or 9.0.0 without rebooting, saved nice records from Foreground priority are restored once when the service starts, even with every remaining priority feature off.
+- Restoring a demoted app now also restores threads created while it was demoted (see §7s2a), so a reopened app no longer stays slow.
+- The default launcher is still excluded from background contention, HogPinner and background demotion decisions.
+
+## 7s2a. Demote background user apps (Energy tab, 9.1.0, experimental)
+
+Energy › Efficiency controls has a new **Demote background user apps** switch (off by default). It lowers the CPU priority of ordinary user-installed apps that are sitting in the background, and restores them when they come forward or stop being eligible.
+
+- **Nice range:** `+1` to `+19`, default `+10`. Only threads with current nice `>= 0` and below the target are changed; negative-nice threads and real-time threads are never touched.
+- **Eligibility — all of these must hold:**
+  - The UID's app number is in `10000..19999`; shared/system ranges and isolated/sandbox UIDs are never used.
+  - No package sharing that UID is a system app (`FLAG_SYSTEM` or `FLAG_UPDATED_SYSTEM_APP`).
+  - `/proc/<pid>/oom_score_adj` is greater than `200` (values of 200 or lower are ignored).
+  - The app is not the foreground app, the default launcher, the current keyboard, an enabled accessibility service, CoreGovernor itself, a configured game, or an App Control Preferred/Favorite app.
+- **Rescanning:** at most once every 6 seconds, and immediately when the foreground app changes. Each full scan reads everything in one shell exchange using shell builtins. `AppControlStore.priorityPackages()` is cached and only reread when its JSON file changes.
+- **Restore first on app switch:** when you open an app that was demoted, its processes are restored before any other priority work runs. Apps that stop being eligible are also restored.
+- **Inherited threads (9.2.0):** when a process is first demoted, CoreGovernor saves a per-process watermark (main-thread starttime, highest thread starttime seen, applied demote nice and original main-thread nice). If the app creates new threads while demoted, they inherit the demote nice; on restore every thread is scanned and any unrecorded thread created after the watermark that still has the applied demote nice is restored to the original main-thread nice. Threads at or below the watermark, pre-existing `+10` threads, real-time threads, FramePacer-owned threads and reused PIDs are left alone. The watermark is kept until the restore check succeeds, and is discarded together with saved records if the boot ID changes.
+- **Safe package lookup (9.2.0):** if Android returns no package for a UID, or `getApplicationInfo` fails for any of its packages, the UID is not eligible. Failed lookups are not cached and are retried on a later scan.
+- **Safe restore and cancellation:** restore only if the thread's current nice still equals what was applied and its starttime matches; discard records on a boot ID change. Switching the option off, screen off, sleep saving or stopping the service cancels an in-flight run and restores everything. Log lines are one summary per change.
 
 ## 7s3. Hardware Composer priority (Energy tab, 6.1.2)
 
-Energy › Efficiency controls also has a **Hardware Composer priority** switch. It is independent of Foreground priority and off by default; it only changes Linux nice values (no uclamp, no affinity, no cpuset changes).
+Energy › Efficiency controls also has a **Hardware Composer priority** switch. It is independent of Demote background user apps and off by default; it only changes Linux nice values (no uclamp, no affinity, no cpuset changes).
 
 - **What it does:** Android Hardware Composer (the display composition HAL) is found by its real process names, not by assuming a process called "composer": `android.hardware.graphics.composer...`, `android.hardware.graphics.composer3-service`, vendor services such as `vendor.qti.hardware.display.composer-service` or `vendor.mediatek.hardware.display.composer-service`, and similar vendor composer services. All threads of the process get the chosen nice value (default `-10`, adjustable `-15..-1`; `-20` is never used).
-- **Always independent of the foreground app:** HWC keeps its priority whichever app is in front, and it is never lowered as a background hog. The tiers are: protected system processes first, then Hardware Composer, then the default launcher / foreground app, then background hogs.
+- **Always independent of the foreground app:** HWC keeps its priority whichever app is in front, and it is never demoted as a background app. Hardware Composer outranks background demotion if the same process is ever selected for both.
 - **Restart-safe:** if HWC restarts with a new pid, it is looked up and re-prioritized. Values are only re-written when a thread actually differs, and every lookup backs off (2 s doubling up to 3 min) while HWC is not running, so there is no busy polling.
 - **Never touched:** SurfaceFlinger (if HWC shares its process, that process is left alone), `system_server`, `audioserver`, `init`, `lmkd`, `zygote`/`zygote64`, CoreGovernor itself, App Control priority apps and configured games.
 - **Safe restore:** original values are persisted before any change. Turning the switch off, turning the screen off (or sleep saving), stopping the service, or HWC disappearing restores them, and a reused pid is never reniced back because its process name is checked first.

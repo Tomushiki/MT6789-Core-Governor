@@ -32,6 +32,10 @@ No external rule engine, profile daemon, or competing writer runs inside the app
   - **Temperature Throttling**: Smooth continuous curve (`Linear`, `Gentle`, or `Aggressive`) between start and full-strength temperatures, independent CPU/GPU max reduction strength, reaction speed, and recovery hysteresis.
   - **Power-Draw Throttling**: Rolling-average wattage (`current × voltage`) with unit-scale and sign-polarity calibration, sustain timer, small step-down cuts, and slow recovery below budget.
   - Both caps stack (`min` cap wins) and never drop below your **Safety Floor %**.
+- **Energy Priority Controls** (Energy tab):
+  - **Hardware Composer priority** (off by default): gives the display Composer HAL its own elevated nice tier, independent of the foreground app.
+  - **Demote background user apps** (experimental, off by default): lowers the CPU priority of eligible background user apps and restores them when they come back to the foreground, including threads created while demoted.
+  - **Foreground priority was deprecated and removed in 9.2.0** (foreground/launcher/hog nice tiers, sliders and config keys). Saved nice records from 9.1.0/9.0.0 are restored once on the first same-boot start, and old configs, presets, imports and autosaves containing the removed keys still load with those keys ignored. FramePacer, Game Thread Controller, HogPinner and LauncherPinner remain.
 - **Performance Metrics**:
   - A Metrics tab with live and saved-session graphs for power, temperature, FPS, FPS per watt and an estimated work-per-watt, with a shared drag-to-inspect cursor. Game sessions are saved automatically.
 - **Memory Tuning** (Memory tab, split into Usage, Swap, Kernel and LMK pages; every card collapses to a one-line summary):

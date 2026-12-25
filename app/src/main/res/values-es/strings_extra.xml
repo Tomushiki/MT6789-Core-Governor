@@ -259,12 +259,6 @@
     <string name="scores_open">canal</string>
     <string name="scores_copied">Publicación de puntuación copiada: pégala en el chat.</string>
     <string name="scores_note">\"Enviar Telegram\" copia tu publicación de puntuación y abre el canal de puntuación. Pégalo en el chat allí para que aparezca en la lista.</string>
-    <string name="energy_fgprio_title">Prioridad de primer plano</string>
-    <string name="energy_fgprio_desc">Mejora la aplicación en primer plano y el iniciador predeterminado con una agradable respuesta más ágil y reduce los procesos pesados en segundo plano mientras permanecen ocupados. Funciona en modo Normal y Juego, nunca toca los procesos centrales del sistema, esta aplicación, aplicaciones prioritarias o juegos configurados, y restaura todos los valores originales cuando se apaga, se apaga la pantalla o cuando se detiene el servicio.</string>
-    <string name="energy_fgprio_fg_nice">Prioridad de primer plano agradable</string>
-    <string name="energy_fgprio_fg_nice_desc">Buen valor para la aplicación de primer plano y el iniciador predeterminado (-10 a -1, predeterminado -6; nunca -20). Se vuelve a aplicar si Android lo restablece.</string>
-    <string name="energy_fgprio_hog_nice">Nice del proceso pesadonice del proceso pesado</string>
-    <string name="energy_fgprio_hog_nice_desc">Buen valor para procesos pesados en segundo plano (+1 a +19, valor predeterminado +10). Se libera cuando se calman o se van.</string>
     <string name="energy_hwcprio_title">Prioridad del compositor de hardware</string>
     <string name="energy_hwcprio_desc">Le da a Android Hardware Composer (la composición de pantalla HAL) su propia prioridad elevada, independientemente de la aplicación en primer plano. Supera los niveles de primer plano y de fondo, nunca toca SurfaceFlinger, los procesos centrales del sistema, las aplicaciones prioritarias o los juegos configurados, y restaura todos los valores originales cuando se apaga, se apaga la pantalla o cuando se detiene el servicio.</string>
     <string name="energy_hwcprio_nice">Nice de Hardware Composernice de Hardware Composer</string>

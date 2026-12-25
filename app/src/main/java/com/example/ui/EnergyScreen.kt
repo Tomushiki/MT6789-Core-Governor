@@ -87,6 +87,8 @@ import com.example.R
 import com.example.governor.BatteryEstimatorUiSnapshot
 import com.example.governor.ComponentFreqCurvePoint
 import com.example.governor.ComponentPowerSummary
+import com.example.governor.FramePacerLogic
+import com.example.governor.FramePacerStatus
 import com.example.governor.LauncherPinLogic
 import com.example.governor.LauncherPinStatus
 import com.example.governor.PowerModelUiSnapshot
@@ -116,7 +118,7 @@ fun EnergyScreen(
     isRunning: Boolean,
     onUpdateBackground: (Int, Int) -> Unit = { _, _ -> },
     onUpdatePinning: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
-    onUpdateForegroundPriority: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
+    onUpdateBgUserDemote: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateHwcPriority: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateSettings: (
         learningEnabled: Boolean?,
@@ -142,6 +144,10 @@ fun EnergyScreen(
     launcherPinStatus: LauncherPinStatus = LauncherPinStatus(),
     availableCpus: List<Int> = emptyList(),
     onUpdateLauncherPin: (Boolean, Set<Int>) -> Unit = { _, _ -> },
+    /** v9.0.0: experimental event-driven frame pacing priority (off by default). */
+    framePacerStatus: FramePacerStatus = FramePacerStatus(),
+    onUpdateFramePacer: (FramePacerLogic.Settings) -> Unit = {},
+    onRestoreFramePacerNow: () -> Unit = {},
     extraContent: (LazyListScope.() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -595,46 +601,29 @@ fun EnergyScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 SettingSwitchRow(
-                    title = stringResource(R.string.energy_fgprio_title),
-                    explanation = stringResource(R.string.energy_fgprio_desc),
-                    checked = config.fgPriorityEnabled,
+                    title = stringResource(R.string.energy_bgdemote_title),
+                    explanation = stringResource(R.string.energy_bgdemote_desc),
+                    checked = config.bgUserDemoteEnabled,
                     onCheckedChange = {
-                        onUpdateForegroundPriority(it, config.fgPriorityNice, config.fgHogNice)
+                        onUpdateBgUserDemote(it, config.bgUserDemoteNice)
                     },
-                    testTag = "switch_foreground_priority"
+                    testTag = "switch_bg_user_demote"
                 )
-                if (config.fgPriorityEnabled) {
+                if (config.bgUserDemoteEnabled) {
                     SettingSliderRow(
-                        title = stringResource(R.string.energy_fgprio_fg_nice),
-                        valueText = if (config.fgPriorityNice > 0) "+${config.fgPriorityNice}" else "${config.fgPriorityNice}",
-                        explanation = stringResource(R.string.energy_fgprio_fg_nice_desc),
-                        value = config.fgPriorityNice.toFloat(),
-                        valueRange = -10f..-1f,
-                        steps = 8,
-                        onValueChange = {
-                            onUpdateForegroundPriority(
-                                true,
-                                it.roundToInt().coerceIn(-10, -1),
-                                config.fgHogNice
-                            )
-                        },
-                        testTag = "slider_fg_priority_nice"
-                    )
-                    SettingSliderRow(
-                        title = stringResource(R.string.energy_fgprio_hog_nice),
-                        valueText = if (config.fgHogNice > 0) "+${config.fgHogNice}" else "${config.fgHogNice}",
-                        explanation = stringResource(R.string.energy_fgprio_hog_nice_desc),
-                        value = config.fgHogNice.toFloat(),
+                        title = stringResource(R.string.energy_bgdemote_nice),
+                        valueText = if (config.bgUserDemoteNice > 0) "+${config.bgUserDemoteNice}" else "${config.bgUserDemoteNice}",
+                        explanation = stringResource(R.string.energy_bgdemote_nice_desc),
+                        value = config.bgUserDemoteNice.toFloat(),
                         valueRange = 1f..19f,
                         steps = 17,
                         onValueChange = {
-                            onUpdateForegroundPriority(
+                            onUpdateBgUserDemote(
                                 true,
-                                config.fgPriorityNice,
                                 it.roundToInt().coerceIn(1, 19)
                             )
                         },
-                        testTag = "slider_hog_nice"
+                        testTag = "slider_bg_user_demote_nice"
                     )
                 }
 
@@ -793,6 +782,17 @@ fun EnergyScreen(
             )
         }
 
+        // 2c. v9.0.0 FramePacer card (experimental, off by default)
+        item(key = "frame_pacer") {
+            FramePacerCard(
+                config = config,
+                status = framePacerStatus,
+                isRunning = isRunning,
+                onUpdate = onUpdateFramePacer,
+                onRestoreNow = onRestoreFramePacerNow
+            )
+        }
+
         // 3. Per-Component Power vs Frequency Curves
         if (snapshot.components.isEmpty()) {
             item {
@@ -900,6 +900,313 @@ private fun LauncherPinCard(
                 text = statusText,
                 style = MaterialTheme.typography.bodySmall,
                 color = statusColor
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FramePacerCard(
+    config: GovernorConfig,
+    status: FramePacerStatus,
+    isRunning: Boolean,
+    onUpdate: (FramePacerLogic.Settings) -> Unit,
+    onRestoreNow: () -> Unit
+) {
+    val ext = LocalExtendedColors.current
+    val settings = FramePacerLogic.settingsOf(config)
+    var showEnableConfirm by remember { mutableStateOf(false) }
+
+    if (showEnableConfirm) {
+        AlertDialog(
+            onDismissRequest = { showEnableConfirm = false },
+            title = { Text(stringResource(R.string.frame_pacer_confirm_title)) },
+            text = { Text(stringResource(R.string.frame_pacer_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showEnableConfirm = false
+                        onUpdate(settings.copy(enabled = true))
+                    },
+                    modifier = Modifier.testTag("confirm_frame_pacer_enable")
+                ) {
+                    Text(stringResource(R.string.frame_pacer_confirm_enable), color = ext.throttle)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEnableConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+
+    EcuCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Bolt,
+                contentDescription = stringResource(R.string.frame_pacer_title),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.frame_pacer_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.frame_pacer_warning),
+            style = MaterialTheme.typography.bodySmall,
+            color = ext.throttle
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingSwitchRow(
+            title = stringResource(R.string.frame_pacer_enable_title),
+            explanation = stringResource(R.string.frame_pacer_enable_desc),
+            checked = settings.enabled,
+            onCheckedChange = { checked ->
+                if (checked && !settings.enabled) showEnableConfirm = true
+                else onUpdate(settings.copy(enabled = checked))
+            },
+            testTag = "switch_frame_pacer"
+        )
+        if (settings.enabled) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val helperMode = when {
+                !isRunning -> stringResource(R.string.frame_pacer_status_stopped)
+                status.helperAvailable -> stringResource(R.string.frame_pacer_mode_helper)
+                status.fallbackReason.isNotBlank() -> stringResource(R.string.frame_pacer_mode_fallback)
+                else -> stringResource(R.string.frame_pacer_mode_unchecked)
+            }
+            Text(
+                text = stringResource(R.string.frame_pacer_status_mode, helperMode),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (isRunning && !status.helperAvailable && status.fallbackReason.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.frame_pacer_status_fallback, status.fallbackReason),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ext.throttle
+                )
+            }
+            if (isRunning) {
+                Spacer(modifier = Modifier.height(4.dp))
+                if (status.activeThreads > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.frame_pacer_status_active,
+                            status.activeThreads,
+                            status.activeNames.joinToString(", ")
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ext.optimal
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.frame_pacer_status_active_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (status.preferredCores.isNotEmpty()) {
+                    Text(
+                        text = stringResource(
+                            R.string.frame_pacer_status_preferred,
+                            status.preferredCores.sorted().joinToString(", ")
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (status.lastAction.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.frame_pacer_status_last_action, status.lastAction),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (status.lastDiagnosis.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.frame_pacer_status_last_diagnosis, status.lastDiagnosis),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status.lastCause == "NONE") MaterialTheme.colorScheme.onSurfaceVariant else ext.throttle
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onRestoreNow,
+                enabled = isRunning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("btn_frame_pacer_restore_all")
+            ) {
+                Text(stringResource(R.string.frame_pacer_restore_now))
+            }
+            Text(
+                text = stringResource(R.string.frame_pacer_restore_now_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SettingSwitchRow(
+                title = stringResource(R.string.frame_pacer_uclamp_title),
+                explanation = stringResource(R.string.frame_pacer_uclamp_desc),
+                checked = settings.uclamp,
+                onCheckedChange = { onUpdate(settings.copy(uclamp = it)) },
+                testTag = "switch_frame_pacer_uclamp"
+            )
+            if (settings.uclamp) {
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingSliderRow(
+                    title = stringResource(R.string.frame_pacer_uclamp_min_title),
+                    valueText = settings.uclampMin.toString(),
+                    explanation = stringResource(R.string.frame_pacer_uclamp_min_desc),
+                    value = settings.uclampMin.toFloat(),
+                    valueRange = 0f..1024f,
+                    steps = 15,
+                    onValueChange = { raw ->
+                        val v = ((raw / 64f).roundToInt() * 64).coerceIn(0, 1024)
+                        if (v != settings.uclampMin) onUpdate(settings.copy(uclampMin = v))
+                    },
+                    testTag = "slider_frame_pacer_uclamp_min"
+                )
+            }
+
+            SettingSwitchRow(
+                title = stringResource(R.string.frame_pacer_affinity_title),
+                explanation = stringResource(R.string.frame_pacer_affinity_desc),
+                checked = settings.affinity,
+                onCheckedChange = { onUpdate(settings.copy(affinity = it)) },
+                testTag = "switch_frame_pacer_affinity"
+            )
+
+            SettingSwitchRow(
+                title = stringResource(R.string.frame_pacer_verbose_title),
+                explanation = stringResource(R.string.frame_pacer_verbose_desc),
+                checked = settings.verboseLogging,
+                onCheckedChange = { onUpdate(settings.copy(verboseLogging = it)) },
+                testTag = "switch_frame_pacer_verbose"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_nice_title),
+                valueText = settings.nice.toString(),
+                explanation = stringResource(R.string.frame_pacer_nice_desc),
+                value = settings.nice.toFloat(),
+                valueRange = -10f..-1f,
+                steps = 8,
+                onValueChange = { raw ->
+                    val floor = FramePacerLogic.clampNiceFloor(settings.niceFloor)
+                    val v = raw.roundToInt().coerceIn(floor, -1)
+                    if (v != settings.nice) onUpdate(settings.copy(nice = v))
+                },
+                testTag = "slider_frame_pacer_nice"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_nice_floor_title),
+                valueText = settings.niceFloor.toString(),
+                explanation = stringResource(R.string.frame_pacer_nice_floor_desc),
+                value = settings.niceFloor.toFloat(),
+                valueRange = -10f..-1f,
+                steps = 8,
+                onValueChange = { raw ->
+                    val floor = raw.roundToInt().coerceIn(-10, -1)
+                    val nice = maxOf(settings.nice, floor)
+                    if (floor != settings.niceFloor) onUpdate(settings.copy(niceFloor = floor, nice = nice))
+                },
+                testTag = "slider_frame_pacer_nice_floor"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_step_title),
+                valueText = settings.niceStep.toString(),
+                explanation = stringResource(R.string.frame_pacer_step_desc),
+                value = settings.niceStep.toFloat(),
+                valueRange = 1f..4f,
+                steps = 2,
+                onValueChange = { raw ->
+                    val v = raw.roundToInt().coerceIn(1, 4)
+                    if (v != settings.niceStep) onUpdate(settings.copy(niceStep = v))
+                },
+                testTag = "slider_frame_pacer_step"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_max_threads_title),
+                valueText = settings.maxThreads.toString(),
+                explanation = stringResource(R.string.frame_pacer_max_threads_desc),
+                value = settings.maxThreads.toFloat(),
+                valueRange = 1f..16f,
+                steps = 14,
+                onValueChange = { raw ->
+                    val v = raw.roundToInt().coerceIn(1, 16)
+                    if (v != settings.maxThreads) onUpdate(settings.copy(maxThreads = v))
+                },
+                testTag = "slider_frame_pacer_max_threads"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_hold_title),
+                valueText = "${settings.holdMs} ms",
+                explanation = stringResource(R.string.frame_pacer_hold_desc),
+                value = settings.holdMs.toFloat().coerceIn(100f, 3000f),
+                valueRange = 100f..3000f,
+                steps = 28,
+                onValueChange = { raw ->
+                    val v = ((raw / 100f).roundToInt() * 100).coerceIn(100, 3000).toLong()
+                    if (v != settings.holdMs) onUpdate(settings.copy(holdMs = v))
+                },
+                testTag = "slider_frame_pacer_hold"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_decay_title),
+                valueText = "${settings.decayMs} ms",
+                explanation = stringResource(R.string.frame_pacer_decay_desc),
+                value = settings.decayMs.toFloat().coerceIn(100f, 5000f),
+                valueRange = 100f..5000f,
+                steps = 48,
+                onValueChange = { raw ->
+                    val v = ((raw / 100f).roundToInt() * 100).coerceIn(100, 5000).toLong()
+                    if (v != settings.decayMs) onUpdate(settings.copy(decayMs = v))
+                },
+                testTag = "slider_frame_pacer_decay"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_cooldown_title),
+                valueText = "${settings.cooldownMs} ms",
+                explanation = stringResource(R.string.frame_pacer_cooldown_desc),
+                value = settings.cooldownMs.toFloat().coerceIn(0f, 2000f),
+                valueRange = 0f..2000f,
+                steps = 19,
+                onValueChange = { raw ->
+                    val v = ((raw / 100f).roundToInt() * 100).coerceIn(0, 2000).toLong()
+                    if (v != settings.cooldownMs) onUpdate(settings.copy(cooldownMs = v))
+                },
+                testTag = "slider_frame_pacer_cooldown"
+            )
+            SettingSliderRow(
+                title = stringResource(R.string.frame_pacer_duty_title),
+                valueText = "${settings.dutyPct}%",
+                explanation = stringResource(R.string.frame_pacer_duty_desc),
+                value = settings.dutyPct.toFloat(),
+                valueRange = 10f..100f,
+                steps = 8,
+                onValueChange = { raw ->
+                    val v = ((raw / 10f).roundToInt() * 10).coerceIn(10, 100)
+                    if (v != settings.dutyPct) onUpdate(settings.copy(dutyPct = v))
+                },
+                testTag = "slider_frame_pacer_duty"
             )
         }
     }

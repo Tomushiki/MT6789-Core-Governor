@@ -26,6 +26,8 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
+import com.example.data.withThreadHistoryOf
+import com.example.data.withoutThreadHistory
 import com.example.data.ConfigStorage
 import com.example.data.OriginalCpuBackup
 import com.example.data.OriginalHardwareBackup
@@ -358,8 +360,12 @@ class GovernorEngine(context: Context) {
     private val hogPinner by lazy { HogPinner(appContext, rootShell) }
     private var lastPinSequence = 0L
     private val backgroundIsolator by lazy { BackgroundIsolator(appContext, rootShell) }
+    /** v9.1.0: dedicated root shell for the priority controller so its scans never share another shell. */
+    private val priorityShell = RootShell().apply {
+        onLog = { msg -> log(LogLevel.INFO, "PriorityShell", msg) }
+    }
     private val foregroundPriority by lazy {
-        ForegroundPriorityController(appContext, rootShell) { msg ->
+        ForegroundPriorityController(appContext, priorityShell) { msg ->
             log(LogLevel.INFO, "ForegroundPriority", msg)
         }
     }
@@ -368,6 +374,32 @@ class GovernorEngine(context: Context) {
         LauncherPinner(appContext, rootShell) { level, tag, msg -> log(level, tag, msg) }
     }
     val launcherPinStatus: StateFlow<LauncherPinStatus> get() = launcherPinner.status
+
+    /** v9.0.0: experimental off-by-default event-driven frame pacing priority. */
+    private val framePacer by lazy {
+        FramePacerController(
+            context = appContext,
+            shell = rootShell,
+            log = { level, tag, msg -> log(level, tag, msg) },
+            ownPid = android.os.Process.myPid(),
+            fpsProvider = { _telemetry.value.fps },
+            lastTouchMsProvider = { interaction.lastTouchMs },
+            preferredCoresProvider = { fastestCoresFor(_hardwareSpec.value) },
+            hogPinnedPidsProvider = { hogPinner.pinnedPids() },
+            launcherTargetProvider = { launcherPinner.currentLauncherTarget() }
+        )
+    }
+    val framePacerStatus: StateFlow<FramePacerStatus> get() = framePacer.status
+
+    private fun fastestCoresFor(spec: HardwareSpec): Set<Int> {
+        val policies = spec.cpuPolicies.filter { it.relatedCpus.isNotEmpty() }
+        val fastest = policies.maxByOrNull { it.availableFreqsKhz.lastOrNull() ?: it.origMaxFreqKhz } ?: return emptySet()
+        return fastest.relatedCpus.filter { it in 0..7 }.toSet()
+    }
+
+    suspend fun restoreFramePacerNow() {
+        framePacer.restoreAll("Restore all now")
+    }
 
     /** On-device learned power model & opt-in efficiency governor helper. */
     val powerModel = PowerModel(java.io.File(appContext.filesDir, "power_model.json")) { level, tag, msg ->
@@ -536,11 +568,20 @@ class GovernorEngine(context: Context) {
             prev.safetyFloorPct != next.safetyFloorPct ||
             prev.efficiencyLearningEnabled != next.efficiencyLearningEnabled ||
             prev.efficiencyMode != next.efficiencyMode ||
-            prev.fgPriorityEnabled != next.fgPriorityEnabled ||
-            prev.fgPriorityNice != next.fgPriorityNice ||
-            prev.fgHogNice != next.fgHogNice ||
             prev.hwcPriorityEnabled != next.hwcPriorityEnabled ||
-            prev.hwcPriorityNice != next.hwcPriorityNice
+            prev.hwcPriorityNice != next.hwcPriorityNice ||
+            prev.framePacerEnabled != next.framePacerEnabled ||
+            prev.framePacerNice != next.framePacerNice ||
+            prev.framePacerNiceStep != next.framePacerNiceStep ||
+            prev.framePacerNiceFloor != next.framePacerNiceFloor ||
+            prev.framePacerUclamp != next.framePacerUclamp ||
+            prev.framePacerUclampMin != next.framePacerUclampMin ||
+            prev.framePacerAffinity != next.framePacerAffinity ||
+            prev.framePacerMaxThreads != next.framePacerMaxThreads ||
+            prev.framePacerHoldMs != next.framePacerHoldMs ||
+            prev.framePacerDecayMs != next.framePacerDecayMs ||
+            prev.framePacerCooldownMs != next.framePacerCooldownMs ||
+            prev.framePacerDutyPct != next.framePacerDutyPct
     }
 
     /** v3.6.7/3.6.8 Game Thread Controller: thread-level taskset CPU affinity in Game mode & thread history. */
@@ -1664,6 +1705,11 @@ class GovernorEngine(context: Context) {
             batteryWear.load()
             // v8.1.0: release launcher pins left by a killed session, only if the PID is still the same process.
             launcherPinner.cleanupOnStart()
+            // v9.0.0: restore any FramePacer records left by a crash in this same boot.
+            try {
+                framePacer.recoverOnStartup()
+            } catch (_: Throwable) {
+            }
         }
         powerModel.start(engineScope)
         log(LogLevel.INFO, "Engine", "CoreGovernor v2 initialized (OPP-index GPU control).")
@@ -1773,6 +1819,15 @@ class GovernorEngine(context: Context) {
                 log(LogLevel.ERROR, "Start", "Cannot start governor: no CPU cpufreq policies discovered.")
                 return@launch
             }
+            // v9.2.0: finish restoring saved nice records (9.1.0/9.0.0 same-boot upgrades included)
+            // before the control loop or any new priority work starts, even when every priority switch is off.
+            try {
+                foregroundPriority.restoreAll()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log(LogLevel.WARN, "Priority", "Startup priority restore failed: ${e.message ?: e.javaClass.simpleName}")
+            }
             refreshCtl.start()
             screenOff.begin(isScreenInteractive)
             // v4.3: root helper that keeps the frequency/GPU files open for the fast switcher (falls back to the shell).
@@ -1877,6 +1932,12 @@ class GovernorEngine(context: Context) {
                 fastPlans.clear()
                 fastJob?.cancel()
                 fastJob = null
+                gameThreadJob?.cancel()
+                gameThreadJob = null
+                framePacerJob?.cancel()
+                framePacerJob = null
+                priorityJob?.cancel()
+                priorityJob = null
                 controlCpuWriter.stop()
                 controlGpuWriter.stop()
                 fastReader.stop()
@@ -1898,6 +1959,9 @@ class GovernorEngine(context: Context) {
     private var controlWatchdogJob: Job? = null
     private var batteryRefresherJob: Job? = null
     private var gameThreadJob: Job? = null
+    private var framePacerJob: Job? = null
+    /** v9.1.0: priority controller job (HWC / background-user demote), one at a time. */
+    private var priorityJob: Job? = null
 
     /** v5.2.7: which step of the running tick we are in, and since when (read by the watchdog). */
     @Volatile private var tickPhase = "idle"
@@ -2107,6 +2171,10 @@ class GovernorEngine(context: Context) {
     }
 
     fun onScreenOff() {
+        framePacerJob?.cancel()
+        framePacerJob = null
+        priorityJob?.cancel()
+        priorityJob = null
         screenOff.onScreenOff()
         chargeGuard.onScreenOff()
         appControl.onScreenOff()
@@ -2116,7 +2184,10 @@ class GovernorEngine(context: Context) {
         foregroundDetector.setScreenInteractive(false)
         sensorPinner.setScreenInteractive(false)
         launcherPinner.onScreenOff()
-        engineScope.launch { foregroundPriority.restoreAll() }
+        engineScope.launch {
+            framePacer.restoreAll("screen off")
+            foregroundPriority.restoreAll()
+        }
         if (controlJob?.isActive == true && _config.value.screenOffSavingEnabled) {
             scheduleScreenOffWatcher()
         }
@@ -2256,6 +2327,9 @@ class GovernorEngine(context: Context) {
 
             controlCpuWriter.clearPending()
             controlGpuWriter.clearPending()
+            priorityJob?.cancel()
+            priorityJob = null
+            framePacer.restoreAll("sleep saving")
             foregroundPriority.restoreAll()
             launcherPinner.onScreenOff()
             isSleepSaving = true
@@ -2317,6 +2391,10 @@ class GovernorEngine(context: Context) {
     }
 
     fun stopAndRestore() {
+        framePacerJob?.cancel()
+        framePacerJob = null
+        priorityJob?.cancel()
+        priorityJob = null
         appControl.stop()
         storage.flush()
         powerModel.flush()
@@ -2365,6 +2443,7 @@ class GovernorEngine(context: Context) {
             val protectedLauncherNames = launcherPinner.launcherExclusionNames()
             hogPinner.releaseAll(protectedLauncherNames)
             launcherPinner.releaseAll()
+            framePacer.restoreAll("service stopped")
             foregroundPriority.restoreAll()
             orchestrator.reset()
             OrchestratorStatus.verdict.value = null
@@ -2672,9 +2751,6 @@ class GovernorEngine(context: Context) {
         // 1. Foreground app & Mode decision
         setTickPhase(TickPhase.FOREGROUND)
         val fgPkg = foregroundDetector.detectForegroundPackage(nowMs)
-        if (_config.value.fgPriorityEnabled && isScreenInteractive && !isSleepSaving) {
-            foregroundPriority.refreshLauncherIfDue(nowMs, fgPkg)
-        }
         setTickPhase(TickPhase.COMPUTE)
         val prevFg = lastForegroundPkg
         val appChanged = fgPkg.isNotBlank() && prevFg.isNotBlank() && fgPkg != prevFg && fgPkg != appContext.packageName
@@ -3464,7 +3540,7 @@ class GovernorEngine(context: Context) {
 
         setTickPhase(TickPhase.SMART_PROFILE)
         // 5b. v2.7.0 smart app profiles (learning + ceilings/floors). Skipped entirely when disabled.
-        val needTouch = cfg.smartAppProfilesEnabled || cfg.adaptiveRefreshEnabled
+        val needTouch = cfg.smartAppProfilesEnabled || cfg.adaptiveRefreshEnabled || cfg.framePacerEnabled
         interaction.setActive(needTouch, isScreenInteractive && !isSleepSaving)
         val smartOn = cfg.smartAppProfilesEnabled && isScreenInteractive && !isSleepSaving && fgPkg.isNotBlank()
         if (smartOn) {
@@ -3511,8 +3587,8 @@ class GovernorEngine(context: Context) {
         val smartApply = smartOn && !isGameMode && appDemand.outputsActive
 
         // 5c. v5.8.0 Adaptive Resource Orchestration (part of the opt-in efficiency governor).
-        // v6.1.0: Foreground priority is independent of this block and works in Normal mode too.
-        // v8.1.0: default launcher core pinning, independent of foreground priority.
+        // v6.1.2: Hardware Composer priority is independent of this block and works in Normal mode too.
+        // v8.1.0: default launcher core pinning.
         launcherPinner.tick(
             nowMs = nowMs,
             enabled = cfg.launcherPinEnabled,
@@ -3524,11 +3600,9 @@ class GovernorEngine(context: Context) {
         )
         val launcherPinNames = if (cfg.launcherPinEnabled) launcherPinner.launcherExclusionNames() else emptySet<String>()
         val orchOn = cfg.efficiencyLearningEnabled && isScreenInteractive && !isSleepSaving
-        val fgPriorityOn = cfg.fgPriorityEnabled && isScreenInteractive && !isSleepSaving
-        // v6.1.2: Hardware Composer has its own independent toggle and outranks foreground/hog tiers.
+        // v6.1.2: Hardware Composer has its own independent toggle.
         val hwcPriorityOn = cfg.hwcPriorityEnabled && isScreenInteractive && !isSleepSaving
-        val fgPriorityLauncherNames = if (fgPriorityOn) foregroundPriority.launcherExclusionNames() else emptySet<String>()
-        val launcherExclusionNames = fgPriorityLauncherNames + launcherPinNames
+        val launcherExclusionNames = launcherPinNames
         val orchBgScopeOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
         val orchBgOn = orchOn && orchBgScopeOn
         // v7.0.0: smart priority reuses the same background scan (no extra scan); it only asks for it while its switch is on.
@@ -3540,9 +3614,9 @@ class GovernorEngine(context: Context) {
             limitWatts = effPowerThrottle.limitWatts
         )
         val smartCpuScan = smartScanWanted && clusterRawLoads.values.any { it >= BG_SCAN_MIN_CPU_PCT }
-        val needBgSample = orchBgOn || fgPriorityOn || smartScanWanted
+        val needBgSample = orchBgOn || smartScanWanted
         if (needBgSample) {
-            if (fgPriorityOn || smoothedTotalCpuLoad >= BG_SCAN_MIN_CPU_PCT || smartCpuScan) {
+            if (smoothedTotalCpuLoad >= BG_SCAN_MIN_CPU_PCT || smartCpuScan) {
                 if (bgScanPaused) {
                     bgScanPaused = false
                     log(
@@ -3781,29 +3855,41 @@ class GovernorEngine(context: Context) {
             if (newVerdict != null) log(LogLevel.INFO, "Orchestrator", "${newVerdict.title}: ${newVerdict.action}")
         }
 
-        // 5d. v6.1.0 Foreground app, default launcher and background hog nice priority (no uclamp).
-        foregroundPriority.tick(
-            nowMs = nowMs,
-            fgEnabled = fgPriorityOn,
-            hwcEnabled = hwcPriorityOn,
-            screenInteractive = isScreenInteractive,
-            sleepSaving = isSleepSaving,
-            fgPkg = fgPkg,
-            fgNice = cfg.fgPriorityNice,
-            hogNice = cfg.fgHogNice,
-            hwcNice = cfg.hwcPriorityNice,
-            hogPct = cfg.orchHogPct.toFloat(),
-            usage = backgroundIsolator.usage,
-            names = backgroundIsolator.names,
-            sampleSeq = backgroundIsolator.sequence,
-            ownPid = android.os.Process.myPid(),
-            priorityPackages = if (fgPriorityOn || hwcPriorityOn) {
-                AppControlStore.priorityPackages(appContext)
-            } else {
-                emptySet()
-            },
-            gamePackages = cfg.gamePackages
-        )
+        // 5d. v9.1.0/v9.2.0 HWC/background-user priority runs on its own job and
+        // dedicated root shell so shell scans never stall the control loop.
+        val bgDemoteOn = cfg.bgUserDemoteEnabled && isScreenInteractive && !isSleepSaving
+        val priorityWanted = hwcPriorityOn || bgDemoteOn
+        if (priorityWanted && priorityJob?.isActive != true) {
+            val pNow = nowMs
+            val pCfg = cfg
+            val pFg = fgPkg
+            val pHwcOn = hwcPriorityOn
+            val pBgOn = bgDemoteOn
+            val pScreen = isScreenInteractive
+            val pSleep = isSleepSaving
+            val pPackages = if (pBgOn) AppControlStore.priorityPackages(appContext) else emptySet()
+            priorityJob = engineScope.launch(Dispatchers.Default) {
+                try {
+                    foregroundPriority.tick(
+                        nowMs = pNow,
+                        hwcEnabled = pHwcOn,
+                        bgEnabled = pBgOn,
+                        screenInteractive = pScreen,
+                        sleepSaving = pSleep,
+                        fgPkg = pFg,
+                        hwcNice = pCfg.hwcPriorityNice,
+                        bgNice = pCfg.bgUserDemoteNice,
+                        ownPid = android.os.Process.myPid(),
+                        priorityPackages = pPackages,
+                        gamePackages = pCfg.gamePackages
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // a failed priority scan must never reach the control loop
+                }
+            }
+        }
 
         setTickPhase(TickPhase.CPU_WRITE)
         // 6. CPU cluster target selection & write-on-change (min = max)
@@ -4691,6 +4777,36 @@ class GovernorEngine(context: Context) {
             }
         }
 
+        // v9.0.0 FramePacer: event-driven frame pacing priority, runs on its own job so shell scans never stall the tick.
+        if (cfg.framePacerEnabled && framePacerJob?.isActive != true) {
+            val fpCfg = cfg
+            val fpNow = nowMs
+            val fpFg = fgPkg
+            val fpGame = activeMode == GovernorMode.GAME
+            val fpScreen = isScreenInteractive
+            val fpSleep = isSleepSaving
+            val fpThermal = currentTempCpuCapPct
+            val fpPower = currentPowerCapPct
+            val fpGpu = gpuLiveState.loadPct
+            framePacerJob = engineScope.launch(Dispatchers.Default) {
+                try {
+                    framePacer.tick(
+                        nowMs = fpNow,
+                        cfg = fpCfg,
+                        fgPkg = fpFg,
+                        isGame = fpGame,
+                        screenInteractive = fpScreen,
+                        sleepSaving = fpSleep,
+                        thermalCapPct = fpThermal,
+                        powerCapPct = fpPower,
+                        gpuLoadPct = fpGpu
+                    )
+                } catch (_: Throwable) {
+                    // a failed scan must never reach the control loop
+                }
+            }
+        }
+
         // 9. v2.7.4 adaptive polling: decide how long the loop may sleep before the next tick.
         val pollBase = cfg.pollIntervalMs.coerceIn(50L, 1000L)
         val pollDecision = PollPolicy.decide(
@@ -5426,15 +5542,47 @@ class GovernorEngine(context: Context) {
             gameThreadRuntime.reset()
         }
 
-        val priorityWasOn = prev.fgPriorityEnabled || prev.hwcPriorityEnabled
-        val priorityNowOn = next.fgPriorityEnabled || next.hwcPriorityEnabled
+        val priorityWasOn = prev.hwcPriorityEnabled || prev.bgUserDemoteEnabled
+        val priorityNowOn = next.hwcPriorityEnabled || next.bgUserDemoteEnabled
+        val priorityFeatureDisabled =
+            (prev.hwcPriorityEnabled && !next.hwcPriorityEnabled) ||
+                (prev.bgUserDemoteEnabled && !next.bgUserDemoteEnabled)
+        val prioritySettingChanged =
+            prev.hwcPriorityEnabled != next.hwcPriorityEnabled ||
+                prev.bgUserDemoteEnabled != next.bgUserDemoteEnabled ||
+                prev.hwcPriorityNice != next.hwcPriorityNice ||
+                prev.bgUserDemoteNice != next.bgUserDemoteNice
         if (priorityWasOn && !priorityNowOn) {
-            engineScope.launch { foregroundPriority.restoreAll() }
-        } else if (priorityNowOn &&
-            (prev.fgPriorityEnabled != next.fgPriorityEnabled ||
-                prev.hwcPriorityEnabled != next.hwcPriorityEnabled)
-        ) {
+            // Restore FramePacer first so the priority controller/HWC see every thread without a FramePacer claim.
+            priorityJob?.cancel()
+            priorityJob = null
+            engineScope.launch {
+                framePacer.restoreAll("priority controller toggled off")
+                foregroundPriority.restoreAll()
+            }
+        } else if (priorityFeatureDisabled) {
+            // Any feature switched off: cancel the in-flight run and restore everything first, then let the
+            // next tick re-apply whatever remains enabled.
+            priorityJob?.cancel()
+            priorityJob = null
+            engineScope.launch {
+                foregroundPriority.restoreAll()
+                foregroundPriority.onEnabled()
+            }
+        } else if (priorityNowOn && prioritySettingChanged) {
             engineScope.launch { foregroundPriority.onEnabled() }
+        }
+
+        if (prev.framePacerEnabled && !next.framePacerEnabled) {
+            framePacerJob?.cancel()
+            framePacerJob = null
+            engineScope.launch { framePacer.restoreAll("switched off") }
+        } else if (next.framePacerEnabled &&
+            ((prev.framePacerUclamp && !next.framePacerUclamp) ||
+                (prev.framePacerAffinity && !next.framePacerAffinity))
+        ) {
+            // Re-apply clean originals rather than leaving uclamp/affinity boosts from the old setting.
+            engineScope.launch { framePacer.restoreAll("sub-feature switched off") }
         }
 
         if (prev.launcherPinEnabled && !next.launcherPinEnabled) {
@@ -5518,7 +5666,7 @@ class GovernorEngine(context: Context) {
             id = "user_${System.currentTimeMillis()}",
             name = cleanName,
             builtIn = false,
-            config = _config.value
+            config = _config.value.withoutThreadHistory()
         )
         val updated = _presets.value + newPreset
         _presets.value = updated
@@ -5527,7 +5675,7 @@ class GovernorEngine(context: Context) {
     }
 
     fun loadPreset(preset: PresetItem) {
-        val populated = storage.populateDefaultsForHardware(preset.config.copy(gameHud = _config.value.gameHud), _hardwareSpec.value)
+        val populated = storage.populateDefaultsForHardware(preset.config.copy(gameHud = _config.value.gameHud).withThreadHistoryOf(_config.value), _hardwareSpec.value)
         val prevMode = _config.value.modeOverride
         _config.value = populated
         storage.saveConfig(populated)
@@ -5566,7 +5714,7 @@ class GovernorEngine(context: Context) {
     }
 
     fun applyImportedData(importedConfig: GovernorConfig, importedPresets: List<PresetItem>) {
-        val populated = storage.populateDefaultsForHardware(importedConfig, _hardwareSpec.value)
+        val populated = storage.populateDefaultsForHardware(importedConfig.withThreadHistoryOf(_config.value), _hardwareSpec.value)
         val prevMode = _config.value.modeOverride
         _config.value = populated
         storage.saveConfig(populated)
@@ -5580,6 +5728,7 @@ class GovernorEngine(context: Context) {
         if (prevMode != populated.modeOverride) {
             _telemetry.update { it.copy(modeOverride = populated.modeOverride) }
         }
+        storage.importedAppControl?.let { imported -> appControl.update { imported } }
         log(LogLevel.INFO, "Import", "Imported JSON configuration (${importedPresets.size} custom preset(s)).")
     }
 
@@ -5767,6 +5916,10 @@ class GovernorEngine(context: Context) {
         crashHookInstalled = true
         defaultCrashHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                framePacer.restoreBlockingOnCrash()
+            } catch (_: Throwable) {
+            }
             try {
                 val backup = storage.loadOriginalHardwareBackup()
                 if (backup != null) {
