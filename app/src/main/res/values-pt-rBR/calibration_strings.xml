@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Calibração</string>
+    <string name="cal_intro">Mede o consumo real por frequência: ocioso, cada cluster de CPU, a GPU e ambos. Leva cerca de 3–5 minutos. Um resultado válido vira a base do modelo de energia deste kernel. A chave térmica acima também vale.</string>
+    <string name="cal_none">Sem calibração para este kernel. O governador usa o modelo normal.</string>
+    <string name="cal_start">Calibrar</string>
+    <string name="cal_status">Calibrado %1$s · ocioso %2$d mW · %3$d pontos · %4$d limitados · desvio combinado %5$d%%</string>
+    <string name="cal_clamped_note">* O aparelho não atingiu a frequência pedida; a atingida foi salva.</string>
+    <string name="cal_phase_idle">ocioso</string>
+    <string name="cal_phase_both">CPU + GPU juntas</string>
+    <string name="cal_invalid">Resultado não salvo: %1$s</string>
+    <string name="cal_restore_failed">Os limites de frequência não foram totalmente restaurados. Reinicie o aparelho.</string>
+    <string name="cal_clear">Limpar amostras antigas do modelo</string>
+    <string name="cal_clear_confirm">Apaga todas as amostras aprendidas. Calibração e ajustes são mantidos.</string>
+    <string name="cal_offer_clear">Calibração salva. Limpar as amostras antigas para partir da medição? Os ajustes são mantidos.</string>
+    <string name="cal_remove">Remover calibração</string>
+    <string name="cal_remove_confirm">Remover a calibração deste kernel? O modelo volta a funcionar como antes.</string>
+    <string name="cal_limits">Amostras %1$d/%2$d · faixas %3$d/%4$d · cenários %5$d/%6$d · arquivo %7$d/%8$d KB · até %9$d calibrações, %10$d KB</string>
+    <string name="cal_bad_power">não é possível ler a potência da bateria.</string>
+    <string name="cal_bad_gpu">este kernel não permite fixar a frequência da GPU.</string>
+    <string name="cal_bad_write">não foi possível gravar um limite de frequência.</string>
+    <string name="cal_bad_idle">o consumo ocioso não estabilizou. Feche apps e tente de novo.</string>
+    <string name="cal_bad_points">poucas frequências diferentes foram atingidas.</string>
+    <string name="cal_bad_pin">a carga não ficou nos núcleos pedidos.</string>
+    <string name="cal_bad_noise">a carga era pequena demais diante do ruído.</string>
+    <string name="cal_bad_combined">a soma das partes não bate com a carga combinada.</string>
+    <string name="cal_point">%1$d MHz · pontuação %2$s · %3$d mW · %4$s por W acima do repouso</string>
+    <string name="cal_half">%1$s com 50%% de carga: %2$d%% da potência em carga total</string>
+    <string name="cal_combined_row">Juntas a %1$d%% do clock, %2$d%% de carga: medido %3$d mW, previsto %4$d mW</string>
+</resources>

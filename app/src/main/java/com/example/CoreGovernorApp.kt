@@ -22,6 +22,9 @@ import com.example.governor.GovernorEngine
 
 class CoreGovernorApp : Application() {
     val engine: GovernorEngine by lazy { GovernorEngine(this) }
+    val benchmark: com.example.benchmark.BenchmarkController by lazy {
+        com.example.benchmark.BenchmarkController(this, com.example.benchmark.EngineBenchmarkHost(this, engine))
+    }
 
     override fun onCreate() {
         super.onCreate()

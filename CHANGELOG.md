@@ -1,3 +1,32 @@
+## 11.0.0 (versionCode 187) — Benchmark and Calibration
+
+### Benchmark
+- **New: More > Benchmark.** Fixed loads for one core, each CPU cluster, all cores and the GPU (offscreen OpenGL ES 2.0). About 2 s warm-up and 10 s measured per test, with a 5-60 s cool-down between tests.
+- **CPU + GPU together at 50% load**, the sixth test.
+- **CPU + GPU together**, the last test: every CPU core and the GPU loaded at once at peak clocks, with separate CPU and GPU scores.
+- **The benchmark always runs at peak clocks:** governor paused, CPU and GPU set to maximum during each test, then restored. The "My settings" choice is gone.
+- **Total system score:** all scores of a finished run added together, shown under the results and in run comparison.
+- Shows score, mean clock as reported by the kernel, mean battery power, peak CPU/GPU temperature and score per watt. CPU score = work chunks per second; GPU score = frames per second x 10. Scores compare only within the same test.
+- Stops at your CPU/GPU safety cutoffs (read live), 45 C battery (38 C to start), lost sensor, charging, screen off, call, leaving the app or starting/stopping the governor. "Ignore thermal safety" skips the CPU/GPU and battery limits, needs confirmation, resets after the run and marks it. Kernel and hardware protection stay on.
+- Screen brightness, keep-screen-on and rotation lock are released when a run finishes, fails or is cancelled.
+- Keeps the newest 50 runs (at most 256 KB); tap two to compare.
+- **Limits of the numbers:** power is the whole phone including the screen, from the fuel gauge, which may update slowly. A missing reading shows as "—".
+
+### Calibration
+- Every clock now shows its score, power above idle and score per watt above idle, per CPU cluster and for the GPU. Recalibrate once to fill in the new numbers.
+- Load threads are placed in their own cpuset under `top-app`, limited to the cores under test (with `taskset` as before). Applies to the benchmark and calibration.
+- Benchmark results now list only the clocks of the clusters that were tested.
+- **New: Calibration** on More > Benchmark, about 3-5 minutes with progress and cancel: settled idle, each CPU cluster alone at up to 4 clocks, the GPU alone at up to 4, then both together, with cool-downs. Same start and stop rules as the benchmark. The governor is paused and restored afterwards.
+- Shows performance per GHz for each CPU cluster (per core) and the GPU.
+- Idle is subtracted, untested clocks are interpolated, and clocks the phone did not reach are recorded as the clock it did reach (marked *).
+- 50% load is measured for each CPU cluster, the GPU and both together; it shapes the part-load estimate.
+- The combined CPU + GPU check now includes peak clocks. Measured and predicted combined power are saved and shown, and the gap corrects estimates while CPU and GPU are both busy (30% load or more). Recalibrate to use this.
+- A valid result is the base of the existing power model (CPU and GPU), stored per kernel and device. Without one, the model behaves as before. Invalid results are not saved and the reason is shown.
+- **Clear old power model samples** (keeps calibration and settings), offered once after the first calibration. **Remove calibration** returns to the old behaviour.
+- Limits: 1,024 global and 384 per-scenario buckets, 24 scenarios, counters capped at 1,000,000,000, model file 1.5 MB, 4 calibrations in 32 KB.
+- Clock restore: on finish, cancel and crash, on next app start, and by a small root watchdog if the app is killed. A reboot resets these kernel limits itself.
+- **Assumptions:** load below 100% keeps the model's old load shape; above the highest reached clock the last measured slope is continued with low confidence. Power is whole-phone battery power and the fuel gauge may update slowly.
+
 ## 10.0.0 — CoreGovernor: Phoenix (versionCode 185)
 - **Material 3 Expressive + HyperOS 4 polish:** migrated to `MaterialExpressiveTheme` with `MotionScheme.expressive()` spring physics, calm neutral graphite surfaces (`#101114` canvas, `#191B1F` cards, `#22252A` elevated surfaces), and no wallpaper dynamic color by default. Single Ember accent (`#E8602C`) applies only when the user has not chosen a custom accent.
 - **Build upgrade:** upgraded Compose BOM to `2026.11.01` (stable `material3 1.5.0`, no alpha libraries) and `compileSdk` to `37.1` (`release(37) { minorApiLevel = 1 }`). Kept `targetSdk 36`, `minSdk 24`, `applicationId`, `namespace`, signing setup, preference keys, and config format unchanged.

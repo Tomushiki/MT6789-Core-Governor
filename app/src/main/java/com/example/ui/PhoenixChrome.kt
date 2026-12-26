@@ -95,7 +95,7 @@ enum class PhoenixDestination(
             NavTab.TUNING -> TUNE
             NavTab.ENERGY -> ENERGY
             NavTab.APPS -> APPS
-            NavTab.MEMORY, NavTab.SYSTEM, NavTab.LOG -> MORE
+            NavTab.MEMORY, NavTab.SYSTEM, NavTab.LOG, NavTab.BENCHMARK -> MORE
         }
     }
 }

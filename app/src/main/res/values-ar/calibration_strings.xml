@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">المعايرة</string>
+    <string name="cal_intro">تقيس الاستهلاك الفعلي لكل تردد: الخمول، ثم كل مجموعة أنوية، ثم المعالج الرسومي، ثم الاثنين معًا. تستغرق 3–5 دقائق تقريبًا. تصبح النتيجة الصالحة أساس نموذج الطاقة لهذه النواة. مفتاح الحرارة أعلاه يسري هنا أيضًا.</string>
+    <string name="cal_none">لا توجد معايرة لهذه النواة. يستخدم المنظّم نموذج الطاقة المعتاد.</string>
+    <string name="cal_start">عايِر</string>
+    <string name="cal_status">المعايرة %1$s · الخمول %2$d mW · النقاط %3$d · المقيّدة %4$d · فرق الفحص المشترك %5$d%%</string>
+    <string name="cal_clamped_note">* لم يبلغ الهاتف التردد المطلوب؛ حُفظ التردد الذي بلغه.</string>
+    <string name="cal_phase_idle">الخمول</string>
+    <string name="cal_phase_both">CPU و GPU معًا</string>
+    <string name="cal_invalid">لم تُحفظ النتيجة: %1$s</string>
+    <string name="cal_restore_failed">تعذّرت استعادة حدود التردد بالكامل. أعد تشغيل الهاتف.</string>
+    <string name="cal_clear">مسح عينات نموذج الطاقة القديمة</string>
+    <string name="cal_clear_confirm">تُحذف كل العينات المتعلَّمة. تبقى المعايرة والإعدادات.</string>
+    <string name="cal_offer_clear">حُفظت المعايرة. هل تمسح العينات القديمة ليبدأ النموذج من القياس؟ تبقى الإعدادات.</string>
+    <string name="cal_remove">إزالة المعايرة</string>
+    <string name="cal_remove_confirm">هل تزيل معايرة هذه النواة؟ سيعمل النموذج كما كان.</string>
+    <string name="cal_limits">العينات %1$d/%2$d · الخانات %3$d/%4$d · السيناريوهات %5$d/%6$d · ملف النموذج %7$d/%8$d KB · المعايرات حتى %9$d، ‏%10$d KB</string>
+    <string name="cal_bad_power">تعذّرت قراءة طاقة البطارية.</string>
+    <string name="cal_bad_gpu">لا يمكن ضبط تردد GPU على هذه النواة.</string>
+    <string name="cal_bad_write">تعذّرت كتابة حد التردد.</string>
+    <string name="cal_bad_idle">لم يستقر استهلاك الخمول. أغلق التطبيقات وأعد المحاولة.</string>
+    <string name="cal_bad_points">لم تُبلغ ترددات مختلفة كافية.</string>
+    <string name="cal_bad_pin">تعذّر إبقاء الحمل على الأنوية المطلوبة.</string>
+    <string name="cal_bad_noise">الحمل أصغر من أن يُميَّز عن التشويش.</string>
+    <string name="cal_bad_combined">مجموع الأجزاء لا يطابق الحمل المشترك.</string>
+    <string name="cal_point">%1$d MHz · النتيجة %2$s · %3$d mW · %4$s لكل واط فوق الخمول</string>
+    <string name="cal_half">%1$s عند حمل 50%%: ‏%2$d%% من طاقة الحمل الكامل</string>
+    <string name="cal_combined_row">معًا عند تردد %1$d%% وحمل %2$d%%: المقاس %3$d mW، المتوقع %4$d mW</string>
+</resources>

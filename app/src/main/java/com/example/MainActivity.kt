@@ -137,7 +137,8 @@ enum class NavTab(
     MEMORY(R.string.nav_memory, Icons.Filled.Storage, Icons.Outlined.Storage),
     SYSTEM(R.string.nav_system, Icons.Filled.Memory, Icons.Outlined.Memory),
     APPS(R.string.nav_apps, Icons.Filled.Apps, Icons.Outlined.Apps),
-    LOG(R.string.nav_log, Icons.Filled.ListAlt, Icons.Outlined.ListAlt)
+    LOG(R.string.nav_log, Icons.Filled.ListAlt, Icons.Outlined.ListAlt),
+    BENCHMARK(R.string.nav_benchmark, Icons.Filled.Speed, Icons.Outlined.Speed)
 }
 
 data class HudDeepLinkRequest(
@@ -206,6 +207,8 @@ fun CoreGovernorRootScreen(
 ) {
     val context = LocalContext.current
     val ext = LocalExtendedColors.current
+    val benchmark = (context.applicationContext as CoreGovernorApp).benchmark
+    com.example.ui.BenchmarkHostEffects(benchmark)
 
     val hardwareSpec by vm.hardwareSpec.collectAsStateWithLifecycle()
     val config by vm.config.collectAsStateWithLifecycle()
@@ -259,7 +262,9 @@ fun CoreGovernorRootScreen(
         detailSessionFileName = null
         compareSessionFiles = emptyList()
         currentTab = targetTab
-        if (targetTab == NavTab.MEMORY || targetTab == NavTab.SYSTEM || targetTab == NavTab.LOG) {
+        if (targetTab == NavTab.MEMORY || targetTab == NavTab.SYSTEM || targetTab == NavTab.LOG ||
+            targetTab == NavTab.BENCHMARK
+        ) {
             lastMoreTab = targetTab
         }
         val page = when {
@@ -1042,6 +1047,21 @@ fun CoreGovernorRootScreen(
                 )
                 }
             }
+            NavTab.BENCHMARK -> {
+                PhoenixSegmentedBarHost(
+                    activeTab = currentTab,
+                    onSelect = { sub ->
+                        lastMoreTab = sub
+                        currentTab = sub
+                    }
+                ) {
+                    com.example.ui.BenchmarkScreen(
+                        controller = benchmark,
+                        cpuMaxC = config.tempThrottle.cpuCutoffC,
+                        gpuMaxC = config.tempThrottle.gpuCutoffC
+                    )
+                }
+            }
             NavTab.LOG -> {
                 PhoenixSegmentedBarHost(
                     activeTab = currentTab,
@@ -1085,6 +1105,7 @@ private fun PhoenixSegmentedBarHost(
     val selectedIndex = when (activeTab) {
         NavTab.SYSTEM -> 1
         NavTab.LOG -> 2
+        NavTab.BENCHMARK -> 3
         else -> 0
     }
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1092,7 +1113,8 @@ private fun PhoenixSegmentedBarHost(
             labels = listOf(
                 stringResource(R.string.nav_memory),
                 stringResource(R.string.nav_system),
-                stringResource(R.string.nav_log)
+                stringResource(R.string.nav_log),
+                stringResource(R.string.nav_benchmark)
             ),
             selectedIndex = selectedIndex,
             onSelect = { idx ->
@@ -1100,11 +1122,12 @@ private fun PhoenixSegmentedBarHost(
                     when (idx) {
                         1 -> NavTab.SYSTEM
                         2 -> NavTab.LOG
+                        3 -> NavTab.BENCHMARK
                         else -> NavTab.MEMORY
                     }
                 )
             },
-            testTags = listOf("nav_memory", "nav_system", "nav_log"),
+            testTags = listOf("nav_memory", "nav_system", "nav_log", "nav_benchmark"),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
         )
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {

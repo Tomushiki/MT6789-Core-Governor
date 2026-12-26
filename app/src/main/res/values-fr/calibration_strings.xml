@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Étalonnage</string>
+    <string name="cal_intro">Mesure la consommation réelle par fréquence : repos, chaque cluster CPU, le GPU puis les deux. Environ 3–5 minutes. Un résultat valide devient la base du modèle d’énergie de ce noyau. L’option thermique ci-dessus s’applique aussi.</string>
+    <string name="cal_none">Non étalonné pour ce noyau. Le régulateur utilise son modèle habituel.</string>
+    <string name="cal_start">Étalonner</string>
+    <string name="cal_status">Étalonné %1$s · repos %2$d mW · %3$d points · %4$d bridés · écart combiné %5$d%%</string>
+    <string name="cal_clamped_note">* La fréquence demandée n’a pas été atteinte ; la fréquence obtenue est enregistrée.</string>
+    <string name="cal_phase_idle">repos</string>
+    <string name="cal_phase_both">CPU + GPU ensemble</string>
+    <string name="cal_invalid">Résultat non enregistré : %1$s</string>
+    <string name="cal_restore_failed">Les limites de fréquence n’ont pas toutes été rétablies. Redémarrez.</string>
+    <string name="cal_clear">Effacer les anciens échantillons</string>
+    <string name="cal_clear_confirm">Supprime tous les échantillons appris. L’étalonnage et les réglages sont conservés.</string>
+    <string name="cal_offer_clear">Étalonnage enregistré. Effacer les anciens échantillons pour repartir de la mesure ? Les réglages sont conservés.</string>
+    <string name="cal_remove">Supprimer l’étalonnage</string>
+    <string name="cal_remove_confirm">Supprimer l’étalonnage de ce noyau ? Le modèle fonctionnera comme avant.</string>
+    <string name="cal_limits">Échantillons %1$d/%2$d · cases %3$d/%4$d · scénarios %5$d/%6$d · fichier %7$d/%8$d Ko · %9$d étalonnages max, %10$d Ko</string>
+    <string name="cal_bad_power">la puissance de la batterie est illisible.</string>
+    <string name="cal_bad_gpu">ce noyau ne permet pas de fixer la fréquence du GPU.</string>
+    <string name="cal_bad_write">une limite de fréquence n’a pas pu être écrite.</string>
+    <string name="cal_bad_idle">la consommation au repos ne s’est pas stabilisée. Fermez les applis et réessayez.</string>
+    <string name="cal_bad_points">trop peu de fréquences différentes atteintes.</string>
+    <string name="cal_bad_pin">la charge n’est pas restée sur les cœurs demandés.</string>
+    <string name="cal_bad_noise">charge trop faible par rapport au bruit.</string>
+    <string name="cal_bad_combined">la somme des parties ne correspond pas à la charge combinée.</string>
+    <string name="cal_point">%1$d MHz · score %2$s · %3$d mW · %4$s par W au-dessus du repos</string>
+    <string name="cal_half">%1$s à 50%% de charge : %2$d%% de la puissance à pleine charge</string>
+    <string name="cal_combined_row">Ensemble à %1$d%% de fréquence, %2$d%% de charge : mesuré %3$d mW, prévu %4$d mW</string>
+</resources>

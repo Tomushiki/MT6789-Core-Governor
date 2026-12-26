@@ -1739,6 +1739,86 @@ class GovernorEngine(context: Context) {
         (appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
             ?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate?.takeIf { it >= 30f } ?: 60f
 
+    // Calibration (More > Benchmark)
+    val calibrationStore = com.example.benchmark.CalibrationStore(java.io.File(appContext.filesDir, "calibration.json"))
+    val calibrationKernel: String get() = System.getProperty("os.version").orEmpty()
+    val calibrationDevice: String get() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} ${android.os.Build.DEVICE}"
+
+    @Volatile
+    private var calibrationStartRequest: (() -> Unit)? = null
+    private val calibrationFlag = java.io.File(appContext.filesDir, "calibration_hold")
+
+    /**
+     * Saves the live CPU limits as the hardware backup, so a finish, a crash, the next app start and a detached
+     * root watchdog can all put them back. A reboot resets these kernel files by itself.
+     */
+    internal suspend fun beginCalibrationHold(hw: HardwareSpec, onStartRequest: () -> Unit): Boolean {
+        if (_telemetry.value.isRunning || controlJob?.isActive == true) return false
+        storage.loadOriginalHardwareBackup()?.let { restoreFromBackup(it) }
+        val cpus = ArrayList<OriginalCpuBackup>()
+        for (p in hw.cpuPolicies) {
+            val governor = rootShell.readFile("${p.path}/scaling_governor")?.trim().orEmpty()
+            val minKhz = rootShell.readFile("${p.path}/scaling_min_freq")?.trim()?.toLongOrNull()
+            val maxKhz = rootShell.readFile("${p.path}/scaling_max_freq")?.trim()?.toLongOrNull()
+            if (governor.isEmpty() || minKhz == null || maxKhz == null) return false
+            cpus.add(OriginalCpuBackup(policyPath = p.path, governor = governor, minFreqKhz = minKhz, maxFreqKhz = maxKhz))
+        }
+        val backup = OriginalHardwareBackup(
+            cpus = cpus, fixOppPath = hw.gpu.gpufreqFixOppPath, gpuGovernorPath = null, gpuOriginalGovernor = null
+        )
+        storage.saveOriginalHardwareBackup(backup)
+        if (storage.loadOriginalHardwareBackup() == null) return false
+        installCrashRestoreHook()
+        calibrationStartRequest = onStartRequest
+        startCalibrationWatchdog(backup)
+        return true
+    }
+
+    internal fun calibrationHeartbeat() {
+        calibrationFlag.setLastModified(System.currentTimeMillis())
+    }
+
+    /** Restores even if the app is killed: runs until the flag is removed, the process is gone or it goes quiet. */
+    private suspend fun startCalibrationWatchdog(backup: OriginalHardwareBackup) {
+        val flag = calibrationFlag.absolutePath
+        calibrationFlag.writeText("1")
+        val script = java.io.File(appContext.filesDir, "calibration_watchdog.sh")
+        val restore = StringBuilder()
+        for (c in backup.cpus) {
+            restore.append("echo ${c.maxFreqKhz} > '${c.policyPath}/scaling_max_freq'\n")
+            restore.append("echo ${c.minFreqKhz} > '${c.policyPath}/scaling_min_freq'\n")
+            restore.append("echo ${c.maxFreqKhz} > '${c.policyPath}/scaling_max_freq'\n")
+        }
+        backup.fixOppPath?.let { restore.append("echo -1 > '$it'\n") }
+        script.writeText(
+            "while [ -f '$flag' ] && [ -d /proc/${android.os.Process.myPid()} ] && " +
+                "[ $(( $(date +%s) - $(stat -c %Y '$flag') )) -lt 30 ]; do sleep 2; done\n" +
+                "if [ -f '$flag' ]; then\n${restore}rm -f '$flag'\nfi\n"
+        )
+        rootShell.exec("setsid sh '${script.absolutePath}' >/dev/null 2>&1 </dev/null &")
+    }
+
+    internal suspend fun endCalibrationHold(): Boolean {
+        val backup = storage.loadOriginalHardwareBackup()
+        var ok = true
+        if (backup != null) {
+            failedWriteCooldownUntil.clear()
+            restoreFromBackup(backup)
+            for (c in backup.cpus) {
+                val max = rootShell.readFile("${c.policyPath}/scaling_max_freq")?.trim()?.toLongOrNull()
+                if (max != c.maxFreqKhz) ok = false
+            }
+            // Keep the record when the kernel refused it, so the next start tries again.
+            if (!ok) {
+                storage.saveOriginalHardwareBackup(backup)
+                log(LogLevel.ERROR, "Calibration", "Clock limits were not fully restored; a reboot resets them.")
+            }
+        }
+        calibrationFlag.delete()
+        calibrationStartRequest = null
+        return ok
+    }
+
     // Crash handler
     private var defaultCrashHandler: Thread.UncaughtExceptionHandler? = null
     private var crashHookInstalled = false
@@ -1749,6 +1829,9 @@ class GovernorEngine(context: Context) {
         batteryEstimator.updateConfig(initialCfg.batteryEstimationEnabled, initialCfg.batteryDesignCapacityOverrideMah)
         engineScope.launch(Dispatchers.IO) {
             powerModel.load()
+            calibrationStore.find(calibrationKernel, calibrationDevice)?.let {
+                powerModel.setCalibration(it.toBase(), fresh = false)
+            }
             batteryEstimator.load()
             batteryHistory.load()
             batteryWear.load()
@@ -1780,7 +1863,7 @@ class GovernorEngine(context: Context) {
             log(if (hw.rootGranted) LogLevel.INFO else LogLevel.ERROR, "Discovery", note)
         }
 
-        if (hw.rootGranted && !_telemetry.value.isRunning) {
+        if (hw.rootGranted && !_telemetry.value.isRunning && calibrationStartRequest == null) {
             val staleBackup = storage.loadOriginalHardwareBackup()
             if (staleBackup != null) {
                 log(LogLevel.WARN, "Recovery", "Found un-restored hardware backup from previous session; restoring.")
@@ -1853,6 +1936,11 @@ class GovernorEngine(context: Context) {
     }
 
     fun startGovernor() {
+        calibrationStartRequest?.let {
+            log(LogLevel.WARN, "Start", "Calibration is running: it is being stopped first, then the governor starts.")
+            it()
+            return
+        }
         if (controlJob?.isActive == true) return
         controlJob = engineScope.launch {
             // Always re-read hardware & real OPP table on startup so custom/boot-image OPPs are fresh
@@ -3528,6 +3616,9 @@ class GovernorEngine(context: Context) {
                 tickFastWatts >= effPowerThrottle.limitWatts * SmartPowerPriority.NEAR_LIMIT_FRAC
             )
         // v7.0.0: smart priority needs the same model-scaled split for its estimates; keep the old proxy when the user's split switch is off.
+        powerModel.setJointLoad(
+            prevTelemetry.gpu.smoothedLoadPct >= 30f && prevTelemetry.clusters.any { it.smoothedLoadPct >= 30f }
+        )
         val splitWanted = (effPowerThrottle.powerAwareSplit || (smartPowerWanted && (powerThrottleActive || smartNearLimitNow))) &&
             effPowerThrottle.enabled && stableBatteryState == BatteryState.DISCHARGING
         val splitModelBacked = updatePowerSplit(

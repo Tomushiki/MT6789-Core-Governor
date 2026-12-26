@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Hiệu chuẩn</string>
+    <string name="cal_intro">Đo điện năng thật theo từng xung: nghỉ, từng cụm CPU, GPU rồi cả hai. Mất khoảng 3–5 phút. Kết quả hợp lệ trở thành nền của mô hình điện cho kernel này. Công tắc nhiệt ở trên cũng áp dụng.</string>
+    <string name="cal_none">Chưa hiệu chuẩn cho kernel này. Bộ điều tốc dùng mô hình thường.</string>
+    <string name="cal_start">Hiệu chuẩn</string>
+    <string name="cal_status">Đã hiệu chuẩn %1$s · nghỉ %2$d mW · %3$d điểm · %4$d bị giới hạn · lệch kết hợp %5$d%%</string>
+    <string name="cal_clamped_note">* Máy không đạt xung yêu cầu; đã lưu xung đạt được.</string>
+    <string name="cal_phase_idle">nghỉ</string>
+    <string name="cal_phase_both">CPU + GPU cùng lúc</string>
+    <string name="cal_invalid">Không lưu kết quả: %1$s</string>
+    <string name="cal_restore_failed">Chưa khôi phục đủ giới hạn xung. Hãy khởi động lại máy.</string>
+    <string name="cal_clear">Xóa mẫu cũ của mô hình điện</string>
+    <string name="cal_clear_confirm">Xóa mọi mẫu đã học. Giữ hiệu chuẩn và cài đặt.</string>
+    <string name="cal_offer_clear">Đã lưu hiệu chuẩn. Xóa mẫu cũ để mô hình bắt đầu từ số đo? Cài đặt được giữ.</string>
+    <string name="cal_remove">Gỡ hiệu chuẩn</string>
+    <string name="cal_remove_confirm">Gỡ hiệu chuẩn của kernel này? Mô hình sẽ chạy như trước.</string>
+    <string name="cal_limits">Mẫu %1$d/%2$d · ô %3$d/%4$d · kịch bản %5$d/%6$d · tệp mô hình %7$d/%8$d KB · tối đa %9$d hiệu chuẩn, %10$d KB</string>
+    <string name="cal_bad_power">không đọc được công suất pin.</string>
+    <string name="cal_bad_gpu">kernel này không đặt được xung GPU.</string>
+    <string name="cal_bad_write">không ghi được giới hạn xung.</string>
+    <string name="cal_bad_idle">điện khi nghỉ không ổn định. Đóng ứng dụng rồi thử lại.</string>
+    <string name="cal_bad_points">đạt được quá ít mức xung khác nhau.</string>
+    <string name="cal_bad_pin">không giữ được tải trên các nhân yêu cầu.</string>
+    <string name="cal_bad_noise">tải quá nhỏ so với nhiễu.</string>
+    <string name="cal_bad_combined">tổng các phần không khớp tải kết hợp.</string>
+    <string name="cal_point">%1$d MHz · điểm %2$s · %3$d mW · %4$s mỗi W trên mức nghỉ</string>
+    <string name="cal_half">%1$s ở tải 50%%: %2$d%% công suất toàn tải</string>
+    <string name="cal_combined_row">Cùng lúc ở xung %1$d%%, tải %2$d%%: đo được %3$d mW, dự đoán %4$d mW</string>
+</resources>

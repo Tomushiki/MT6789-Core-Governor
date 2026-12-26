@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Kalibrasi</string>
+    <string name="cal_intro">Mengukur daya nyata per frekuensi: diam, tiap klaster CPU, GPU, lalu keduanya. Sekitar 3–5 menit. Hasil valid menjadi dasar model daya untuk kernel ini. Sakelar termal di atas juga berlaku.</string>
+    <string name="cal_none">Belum dikalibrasi untuk kernel ini. Governor memakai model biasa.</string>
+    <string name="cal_start">Kalibrasi</string>
+    <string name="cal_status">Dikalibrasi %1$s · diam %2$d mW · %3$d titik · %4$d dibatasi · selisih gabungan %5$d%%</string>
+    <string name="cal_clamped_note">* Ponsel tidak mencapai frekuensi yang diminta; yang tercapai disimpan.</string>
+    <string name="cal_phase_idle">diam</string>
+    <string name="cal_phase_both">CPU + GPU bersamaan</string>
+    <string name="cal_invalid">Hasil tidak disimpan: %1$s</string>
+    <string name="cal_restore_failed">Batas frekuensi tidak pulih sepenuhnya. Mulai ulang ponsel.</string>
+    <string name="cal_clear">Hapus sampel lama model daya</string>
+    <string name="cal_clear_confirm">Menghapus semua sampel yang dipelajari. Kalibrasi dan setelan tetap.</string>
+    <string name="cal_offer_clear">Kalibrasi disimpan. Hapus sampel lama agar model mulai dari pengukuran? Setelan tetap.</string>
+    <string name="cal_remove">Hapus kalibrasi</string>
+    <string name="cal_remove_confirm">Hapus kalibrasi kernel ini? Model akan bekerja seperti sebelumnya.</string>
+    <string name="cal_limits">Sampel %1$d/%2$d · bucket %3$d/%4$d · skenario %5$d/%6$d · berkas model %7$d/%8$d KB · maks %9$d kalibrasi, %10$d KB</string>
+    <string name="cal_bad_power">daya baterai tidak bisa dibaca.</string>
+    <string name="cal_bad_gpu">frekuensi GPU tidak bisa diatur pada kernel ini.</string>
+    <string name="cal_bad_write">batas frekuensi gagal ditulis.</string>
+    <string name="cal_bad_idle">daya saat diam tidak stabil. Tutup aplikasi lalu ulangi.</string>
+    <string name="cal_bad_points">terlalu sedikit frekuensi berbeda yang tercapai.</string>
+    <string name="cal_bad_pin">beban tidak bisa ditahan di core yang diminta.</string>
+    <string name="cal_bad_noise">beban terlalu kecil dibanding derau.</string>
+    <string name="cal_bad_combined">jumlah bagian tidak cocok dengan beban gabungan.</string>
+    <string name="cal_point">%1$d MHz · skor %2$s · %3$d mW · %4$s per W di atas idle</string>
+    <string name="cal_half">%1$s pada beban 50%%: %2$d%% dari daya beban penuh</string>
+    <string name="cal_combined_row">Bersamaan pada clock %1$d%%, beban %2$d%%: terukur %3$d mW, perkiraan %4$d mW</string>
+</resources>

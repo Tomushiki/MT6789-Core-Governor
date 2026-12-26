@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">कैलिब्रेशन</string>
+    <string name="cal_intro">हर फ़्रीक्वेंसी की असली बिजली खपत मापता है: निष्क्रिय, हर CPU क्लस्टर, GPU, फिर दोनों। लगभग 3–5 मिनट। वैध नतीजा इस कर्नेल के पावर मॉडल का आधार बनता है। ऊपर का थर्मल स्विच यहाँ भी लागू है।</string>
+    <string name="cal_none">इस कर्नेल के लिए कैलिब्रेशन नहीं है। गवर्नर सामान्य मॉडल इस्तेमाल करता है।</string>
+    <string name="cal_start">कैलिब्रेट करें</string>
+    <string name="cal_status">कैलिब्रेट %1$s · निष्क्रिय %2$d mW · %3$d बिंदु · %4$d सीमित · संयुक्त जाँच का अंतर %5$d%%</string>
+    <string name="cal_clamped_note">* फ़ोन माँगी गई फ़्रीक्वेंसी तक नहीं पहुँचा; पहुँची हुई सहेजी गई।</string>
+    <string name="cal_phase_idle">निष्क्रिय</string>
+    <string name="cal_phase_both">CPU + GPU साथ</string>
+    <string name="cal_invalid">नतीजा नहीं सहेजा गया: %1$s</string>
+    <string name="cal_restore_failed">क्लॉक सीमाएँ पूरी तरह वापस नहीं हुईं। फ़ोन रीबूट करें।</string>
+    <string name="cal_clear">पावर मॉडल के पुराने नमूने मिटाएँ</string>
+    <string name="cal_clear_confirm">सीखे हुए सभी नमूने मिटते हैं। कैलिब्रेशन और सेटिंग्स रहती हैं।</string>
+    <string name="cal_offer_clear">कैलिब्रेशन सहेजा गया। पुराने नमूने मिटाएँ ताकि मॉडल माप से शुरू हो? सेटिंग्स रहेंगी।</string>
+    <string name="cal_remove">कैलिब्रेशन हटाएँ</string>
+    <string name="cal_remove_confirm">इस कर्नेल का कैलिब्रेशन हटाएँ? मॉडल पहले जैसा चलेगा।</string>
+    <string name="cal_limits">नमूने %1$d/%2$d · बकेट %3$d/%4$d · परिदृश्य %5$d/%6$d · मॉडल फ़ाइल %7$d/%8$d KB · अधिकतम %9$d कैलिब्रेशन, %10$d KB</string>
+    <string name="cal_bad_power">बैटरी पावर पढ़ी नहीं जा सकती।</string>
+    <string name="cal_bad_gpu">इस कर्नेल पर GPU क्लॉक तय नहीं हो सकता।</string>
+    <string name="cal_bad_write">क्लॉक सीमा लिखी नहीं जा सकी।</string>
+    <string name="cal_bad_idle">निष्क्रिय खपत स्थिर नहीं हुई। ऐप्स बंद कर दोबारा करें।</string>
+    <string name="cal_bad_points">पर्याप्त अलग क्लॉक नहीं मिले।</string>
+    <string name="cal_bad_pin">लोड माँगे गए कोर पर नहीं टिका।</string>
+    <string name="cal_bad_noise">लोड शोर से अलग करने के लिए बहुत छोटा था।</string>
+    <string name="cal_bad_combined">हिस्सों का जोड़ संयुक्त लोड से नहीं मिलता।</string>
+    <string name="cal_point">%1$d MHz · स्कोर %2$s · %3$d mW · %4$s प्रति W (निष्क्रिय से ऊपर)</string>
+    <string name="cal_half">%1$s 50%% लोड पर: पूरे लोड की %2$d%% पावर</string>
+    <string name="cal_combined_row">एक साथ %1$d%% क्लॉक, %2$d%% लोड: मापा %3$d mW, अनुमानित %4$d mW</string>
+</resources>

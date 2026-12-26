@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Калибровка</string>
+    <string name="cal_intro">Измеряет реальное потребление по частотам: простой, каждый кластер CPU, GPU и всё вместе. Около 3–5 минут. Верный результат становится основой модели питания для этого ядра. Переключатель температуры выше действует и здесь.</string>
+    <string name="cal_none">Для этого ядра калибровки нет. Регулятор использует обычную модель.</string>
+    <string name="cal_start">Калибровать</string>
+    <string name="cal_status">Калибровка %1$s · простой %2$d мВт · точек %3$d · урезано %4$d · расхождение суммы %5$d%%</string>
+    <string name="cal_clamped_note">* Телефон не достиг заданной частоты; сохранена достигнутая.</string>
+    <string name="cal_phase_idle">простой</string>
+    <string name="cal_phase_both">CPU + GPU вместе</string>
+    <string name="cal_invalid">Результат не сохранён: %1$s</string>
+    <string name="cal_restore_failed">Пределы частот восстановлены не полностью. Перезагрузите телефон.</string>
+    <string name="cal_clear">Очистить старые замеры модели</string>
+    <string name="cal_clear_confirm">Удаляет все накопленные замеры. Калибровка и настройки сохраняются.</string>
+    <string name="cal_offer_clear">Калибровка сохранена. Очистить старые замеры, чтобы модель начала с измерения? Настройки сохранятся.</string>
+    <string name="cal_remove">Удалить калибровку</string>
+    <string name="cal_remove_confirm">Удалить калибровку этого ядра? Модель будет работать как раньше.</string>
+    <string name="cal_limits">Замеры %1$d/%2$d · ячейки %3$d/%4$d · сценарии %5$d/%6$d · файл модели %7$d/%8$d КБ · калибровок до %9$d, %10$d КБ</string>
+    <string name="cal_bad_power">мощность батареи не читается.</string>
+    <string name="cal_bad_gpu">на этом ядре нельзя задать частоту GPU.</string>
+    <string name="cal_bad_write">не удалось записать предел частоты.</string>
+    <string name="cal_bad_idle">потребление в простое не устоялось. Закройте приложения и повторите.</string>
+    <string name="cal_bad_points">достигнуто слишком мало разных частот.</string>
+    <string name="cal_bad_pin">нагрузку не удалось удержать на нужных ядрах.</string>
+    <string name="cal_bad_noise">нагрузка слишком мала на фоне шума.</string>
+    <string name="cal_bad_combined">сумма частей не сходится с общей нагрузкой.</string>
+    <string name="cal_point">%1$d MHz · оценка %2$s · %3$d mW · %4$s на Вт сверх простоя</string>
+    <string name="cal_half">%1$s при нагрузке 50%%: %2$d%% мощности полной нагрузки</string>
+    <string name="cal_combined_row">Вместе на частоте %1$d%%, нагрузка %2$d%%: измерено %3$d мВт, прогноз %4$d мВт</string>
+</resources>

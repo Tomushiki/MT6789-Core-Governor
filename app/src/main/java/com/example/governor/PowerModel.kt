@@ -80,6 +80,8 @@ data class PowerModelUiSnapshot(
     val components: List<ComponentPowerSummary> = emptyList()
 )
 
+data class ModelStorageStats(val samples: Long, val buckets: Int, val scenarios: Int, val bytes: Long)
+
 /**
  * On-device learned power model and efficiency governor helper.
  *
@@ -106,6 +108,11 @@ class PowerModel(
         const val SCHEMA_VERSION = 1
         const val MAX_CLUSTERS = 8
         const val MAX_SCENARIOS = 24
+        const val MAX_GLOBAL_BUCKETS = 1024
+        const val MAX_SCENARIO_BUCKETS = 384
+        const val MAX_FILE_BYTES = 1536 * 1024
+        const val MAX_COUNT = 1_000_000_000L
+        private const val MAX_RAW_COUNT = 1_000_000
         const val AUTO_SAVE_INTERVAL_MS = 5 * 60 * 1000L
         private const val DECAY_FACTOR = 0.9995f
         /** v4.0.6 faster learning: confidence curve time constant in samples (was 16: ~60% at 14 samples, now ~60% at 8). */
@@ -244,6 +251,7 @@ class PowerModel(
     private val globalBuckets = HashMap<Long, BucketStats>()
     private val scenarios = LinkedHashMap<String, ScenarioData>()
 
+    private var calibrated: CalibratedBase? = null
     private var baselineMw: Float = 650f
     private var totalSamples: Long = 0L
     private var rollingMadMw: Float = 600f
@@ -308,6 +316,51 @@ class PowerModel(
                 processLatestSampleIfDue()
             }
         }
+    }
+
+    /**
+     * Makes a measured calibration the base of the model (null = none). [fresh] = just measured, so its idle
+     * average also replaces the learned baseline.
+     */
+    fun setCalibration(base: CalibratedBase?, fresh: Boolean) {
+        synchronized(modelLock) {
+            bumpPredGen()
+            calibrated = base
+            if (base != null && (fresh || totalSamples == 0L)) {
+                baselineMw = base.idleMw.coerceIn(150f, 3500f)
+                if (fresh) dirty = true
+            }
+        }
+        if (uiVisible) refreshUiSnapshotNow()
+    }
+
+    private var jointLoad = false
+
+    /** True while CPU and GPU are both busy, so the measured combined correction applies. */
+    fun setJointLoad(joint: Boolean) {
+        synchronized(modelLock) {
+            if (joint == jointLoad) return
+            jointLoad = joint
+            bumpPredGen()
+        }
+    }
+
+    fun storageStats(): ModelStorageStats = synchronized(modelLock) {
+        ModelStorageStats(
+            totalSamples, globalBuckets.size + scenarios.values.sumOf { it.buckets.size }, scenarios.size,
+            if (storageFile.isFile) storageFile.length() else 0L
+        )
+    }
+
+    private fun calibratedCurveLocked(component: String): CalibratedCurve? =
+        calibrated?.curves?.get(component)?.takeIf { it.isUsable }
+
+    /** Calibrated prior, moved towards learned samples only as far as those are trusted. */
+    private fun calibratedPredictLocked(
+        curve: CalibratedCurve, key: Long, freqMhz: Int, prior: Float, scenarioKey: String
+    ): Pair<Float, Float> {
+        val (learned, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
+        return (prior + (learned - prior) * conf01) to (max(conf01, curve.at(freqMhz).second) * 100f).coerceIn(0f, 100f)
     }
 
     fun updateHardwareSpec(hw: HardwareSpec) {
@@ -639,7 +692,7 @@ class PowerModel(
             val isDischargeState = !isCharging && batteryState == BatteryState.DISCHARGING
             val settledAfterFlip = (timestampMs - lastBatteryFlipMs) >= BATTERY_STATE_SETTLE_MS
             if (learningEnabled && isInteractive && !isSleepSaving && !isDischargeState) {
-                samplesSkippedCharging += 1L
+                samplesSkippedCharging = min(samplesSkippedCharging + 1L, MAX_COUNT)
             }
 
             val powerValid = watts.isFinite() && watts > 0.05f && watts <= 60f
@@ -650,7 +703,7 @@ class PowerModel(
                 val errPct = (abs(estSum - measuredMw) / max(measuredMw, 50f) * 100f).coerceIn(0f, 200f)
                 recentAbsErrorPctEma = if (recentErrorSamples == 0) errPct
                 else recentAbsErrorPctEma + (errPct - recentAbsErrorPctEma) * 0.18f
-                recentErrorSamples += 1
+                recentErrorSamples = min(recentErrorSamples + 1, MAX_RAW_COUNT)
             }
 
             val brightnessStable = when {
@@ -696,7 +749,7 @@ class PowerModel(
 
                 if (!isOutlier) {
                     val scenario = getOrCreateScenarioLocked(scenarioKey, timestampMs)
-                    scenario.sampleCount += 1L
+                    scenario.sampleCount = min(scenario.sampleCount + 1L, MAX_COUNT)
                     scenario.lastAccessMs = timestampMs
 
                     if (cleanChangedIndex >= 0) {
@@ -707,7 +760,7 @@ class PowerModel(
                         val cleanDelta = error * CLEAN_WINDOW_LEARNING_RATE
                         updateBucketLocked(globalBuckets, key, prior, cleanDelta, timestampMs)
                         updateBucketLocked(scenario.buckets, key, prior, cleanDelta * 1.15f, timestampMs)
-                        cleanWindowUpdates += 1L
+                        cleanWindowUpdates = min(cleanWindowUpdates + 1L, MAX_COUNT)
                     } else {
                         val k = activeKeys.size
                         // Projected regularized LMS update
@@ -739,7 +792,7 @@ class PowerModel(
                     }
                     liveEstimatedMw = postEst
 
-                    totalSamples += 1L
+                    totalSamples = min(totalSamples + 1L, MAX_COUNT)
                     dirty = true
 
                     if (lastSavedMs == 0L) lastSavedMs = timestampMs
@@ -784,6 +837,10 @@ class PowerModel(
         delta: Float,
         nowMs: Long
     ) {
+        val limit = if (map === globalBuckets) MAX_GLOBAL_BUCKETS else MAX_SCENARIO_BUCKETS
+        if (key !in map && map.size >= limit) {
+            map.entries.minByOrNull { it.value.lastSeenMs }?.key?.let { map.remove(it) }
+        }
         val b = map.getOrPut(key) { BucketStats(powerMw = prior) }
         val regPull = if (b.effSamples < 15f) (prior - b.powerMw) * 0.02f else 0f
         val effectiveLr = when {
@@ -793,7 +850,7 @@ class PowerModel(
         }
         b.powerMw = (b.powerMw + delta * effectiveLr + regPull).coerceIn(5f, 15_000f)
         b.effSamples = b.effSamples * DECAY_FACTOR + 1f
-        b.rawCount += 1
+        b.rawCount = min(b.rawCount + 1, MAX_RAW_COUNT)
         if (b.penaltyFactor < 1f) {
             b.penaltyFactor = (b.penaltyFactor + 0.02f).coerceAtMost(1f)
         }
@@ -850,8 +907,9 @@ class PowerModel(
         val band = utilBand(utilPct.coerceIn(0f, 100f))
         val compIdx = componentIdToIndex[component]
         val prior = computePriorMwLocked(component, snappedFreq, utilPct)
-        if (compIdx == null) return prior to 0f
+        if (compIdx == null) return prior to ((calibratedCurveLocked(component)?.at(snappedFreq)?.second ?: 0f) * 100f)
         val key = packKey(compIdx, snappedFreq, band)
+        calibratedCurveLocked(component)?.let { return calibratedPredictLocked(it, key, snappedFreq, prior, scenarioKey) }
         val (pred, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
         if (conf01 > 0.01f) {
             return pred to (conf01 * 100f).coerceIn(0f, 100f)
@@ -1367,7 +1425,7 @@ class PowerModel(
     }
 
     fun load() {
-        if (!storageFile.exists()) return
+        if (!storageFile.exists() || storageFile.length() > 4L * MAX_FILE_BYTES) return
         try {
             val raw = storageFile.readText()
             if (raw.isBlank()) return
@@ -1393,7 +1451,7 @@ class PowerModel(
             globalBuckets.clear()
             scenarios.clear()
             selectorStates.clear()
-            baselineMw = 650f
+            baselineMw = calibrated?.idleMw?.coerceIn(150f, 3500f) ?: 650f
             totalSamples = 0L
             rollingMadMw = 600f
             dirty = false
@@ -1448,7 +1506,17 @@ class PowerModel(
         }
     }
 
+    /** Drops the least recently used scenarios until the file fits its limit. */
     private fun serializeToJsonStringLocked(): String {
+        var text = buildJsonLocked()
+        while (text.length > MAX_FILE_BYTES && scenarios.isNotEmpty()) {
+            scenarios.values.minByOrNull { it.lastAccessMs }?.let { scenarios.remove(it.key) }
+            text = buildJsonLocked()
+        }
+        return text
+    }
+
+    private fun buildJsonLocked(): String {
         val root = JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
             put("savedAtMs", System.currentTimeMillis())
@@ -1501,7 +1569,7 @@ class PowerModel(
         synchronized(modelLock) {
             bumpPredGen()
             baselineMw = root.optDouble("baselineMw", 650.0).toFloat().coerceIn(150f, 3500f)
-            totalSamples = root.optLong("totalSamples", 0L).coerceAtLeast(0L)
+            totalSamples = root.optLong("totalSamples", 0L).coerceIn(0L, MAX_COUNT)
             rollingMadMw = root.optDouble("rollingMadMw", 600.0).toFloat().coerceIn(120f, 3500f)
             lastSavedMs = root.optLong("savedAtMs", 0L)
 
@@ -1530,7 +1598,7 @@ class PowerModel(
             globalBuckets.clear()
             val gArr = root.optJSONArray("globalBuckets")
             if (gArr != null) {
-                for (i in 0 until gArr.length()) {
+                for (i in 0 until min(gArr.length(), MAX_GLOBAL_BUCKETS)) {
                     val o = gArr.getJSONObject(i)
                     val k = remapKey(o.getLong("k"))
                     globalBuckets[k] = BucketStats(
@@ -1556,7 +1624,7 @@ class PowerModel(
                     )
                     val bArr = so.optJSONArray("buckets")
                     if (bArr != null) {
-                        for (j in 0 until bArr.length()) {
+                        for (j in 0 until min(bArr.length(), MAX_SCENARIO_BUCKETS)) {
                             val o = bArr.getJSONObject(j)
                             val k = remapKey(o.getLong("k"))
                             sData.buckets[k] = BucketStats(
@@ -1595,6 +1663,7 @@ class PowerModel(
         val prior = computePriorMwLocked(component, snapped, utilPct)
         val idx = componentIdToIndex[component] ?: return prior to 0f
         val key = packKey(idx, snapped, utilBand(utilPct))
+        calibratedCurveLocked(component)?.let { return calibratedPredictLocked(it, key, snapped, prior, scenarioKey) }
         val (mw, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
         return mw to (conf01 * 100f)
     }
@@ -1741,6 +1810,11 @@ class PowerModel(
         val maxF = (meta?.maxFreqMhz ?: if (componentId == "gpu") 1000 else 2200).coerceAtLeast(1)
         val fRatio = (freqMhz.toFloat() / maxF.toFloat()).coerceIn(0.15f, 1.2f)
         val uRatio = (utilPct.coerceIn(0f, 100f) / 100f)
+        calibratedCurveLocked(componentId)?.let {
+            val base = calibrated ?: return@let
+            val together = if (jointLoad) base.combinedFactor else 1f
+            return (it.at(freqMhz).first * base.loadShare(componentId, uRatio) * together).coerceIn(5f, 15_000f)
+        }
         val baseMaxMw = if (meta?.isGpu == true || componentId == "gpu") {
             1600f
         } else {

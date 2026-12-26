@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Calibration</string>
+    <string name="cal_intro">Measures this phone’s real power per clock: idle, each CPU cluster, the GPU, then both. Takes about 3–5 minutes. A valid result becomes the base power model for this kernel. The thermal switch above also applies.</string>
+    <string name="cal_none">Not calibrated for this kernel. The governor uses its normal power model.</string>
+    <string name="cal_start">Calibrate</string>
+    <string name="cal_status">Calibrated %1$s · idle %2$d mW · %3$d points · %4$d clamped · combined check off by %5$d%%</string>
+    <string name="cal_clamped_note">* The phone did not reach the requested clock; the reached clock is stored.</string>
+    <string name="cal_phase_idle">idle</string>
+    <string name="cal_phase_both">CPU + GPU together</string>
+    <string name="cal_invalid">Result not saved: %1$s</string>
+    <string name="cal_restore_failed">Clock limits could not be fully restored. Reboot to reset them.</string>
+    <string name="cal_clear">Clear old power model samples</string>
+    <string name="cal_clear_confirm">Deletes all learned samples. Calibration and settings are kept.</string>
+    <string name="cal_offer_clear">Calibration saved. Clear the old learned samples so the model starts from the measurement? Settings are kept.</string>
+    <string name="cal_remove">Remove calibration</string>
+    <string name="cal_remove_confirm">Remove the calibration for this kernel? The model then works as it did before.</string>
+    <string name="cal_limits">Samples %1$d/%2$d · buckets %3$d/%4$d · scenarios %5$d/%6$d · model file %7$d/%8$d KB · calibrations up to %9$d, %10$d KB</string>
+    <string name="cal_bad_power">battery power cannot be read.</string>
+    <string name="cal_bad_gpu">the GPU clock cannot be set on this kernel.</string>
+    <string name="cal_bad_write">a clock limit could not be written.</string>
+    <string name="cal_bad_idle">idle power never settled. Close other apps and retry.</string>
+    <string name="cal_bad_points">too few different clocks were reached.</string>
+    <string name="cal_bad_pin">the load could not be kept on the requested cores.</string>
+    <string name="cal_bad_noise">the load was too small to tell from noise.</string>
+    <string name="cal_bad_combined">the parts do not add up to the combined load.</string>
+    <string name="cal_point">%1$d MHz · score %2$s · %3$d mW · %4$s per W above idle</string>
+    <string name="cal_half">%1$s at 50%% load: %2$d%% of full-load power</string>
+    <string name="cal_combined_row">Together at %1$d%% clocks, %2$d%% load: measured %3$d mW, predicted %4$d mW</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Kalibrasyon</string>
+    <string name="cal_intro">Her frekansın gerçek güç tüketimini ölçer: boşta, her CPU kümesi, GPU, sonra ikisi. Yaklaşık 3–5 dakika sürer. Geçerli sonuç bu çekirdeğin güç modelinin temeli olur. Yukarıdaki termal anahtar burada da geçerlidir.</string>
+    <string name="cal_none">Bu çekirdek için kalibrasyon yok. Yönetici normal modeli kullanır.</string>
+    <string name="cal_start">Kalibre et</string>
+    <string name="cal_status">Kalibre %1$s · boşta %2$d mW · %3$d nokta · %4$d kısıtlı · birleşik sapma %5$d%%</string>
+    <string name="cal_clamped_note">* Telefon istenen frekansa ulaşmadı; ulaşılan kaydedildi.</string>
+    <string name="cal_phase_idle">boşta</string>
+    <string name="cal_phase_both">CPU + GPU birlikte</string>
+    <string name="cal_invalid">Sonuç kaydedilmedi: %1$s</string>
+    <string name="cal_restore_failed">Frekans sınırları tam geri yüklenemedi. Telefonu yeniden başlatın.</string>
+    <string name="cal_clear">Eski güç modeli örneklerini sil</string>
+    <string name="cal_clear_confirm">Öğrenilen tüm örnekleri siler. Kalibrasyon ve ayarlar kalır.</string>
+    <string name="cal_offer_clear">Kalibrasyon kaydedildi. Model ölçümden başlasın diye eski örnekler silinsin mi? Ayarlar kalır.</string>
+    <string name="cal_remove">Kalibrasyonu kaldır</string>
+    <string name="cal_remove_confirm">Bu çekirdeğin kalibrasyonu kaldırılsın mı? Model eskisi gibi çalışır.</string>
+    <string name="cal_limits">Örnek %1$d/%2$d · kova %3$d/%4$d · senaryo %5$d/%6$d · model dosyası %7$d/%8$d KB · en çok %9$d kalibrasyon, %10$d KB</string>
+    <string name="cal_bad_power">pil gücü okunamıyor.</string>
+    <string name="cal_bad_gpu">bu çekirdekte GPU frekansı ayarlanamıyor.</string>
+    <string name="cal_bad_write">bir frekans sınırı yazılamadı.</string>
+    <string name="cal_bad_idle">boşta tüketim dengelenmedi. Uygulamaları kapatıp yeniden deneyin.</string>
+    <string name="cal_bad_points">yeterince farklı frekansa ulaşılamadı.</string>
+    <string name="cal_bad_pin">yük istenen çekirdeklerde tutulamadı.</string>
+    <string name="cal_bad_noise">yük gürültüden ayırt edilemeyecek kadar küçüktü.</string>
+    <string name="cal_bad_combined">parçaların toplamı birleşik yükle uyuşmuyor.</string>
+    <string name="cal_point">%1$d MHz · puan %2$s · %3$d mW · %4$s boşta değerin üstündeki W başına</string>
+    <string name="cal_half">%1$s %%50 yükte: tam yük gücünün %%%2$d kadarı</string>
+    <string name="cal_combined_row">Birlikte %%%1$d saat hızı, %%%2$d yük: ölçülen %3$d mW, tahmin %4$d mW</string>
+</resources>

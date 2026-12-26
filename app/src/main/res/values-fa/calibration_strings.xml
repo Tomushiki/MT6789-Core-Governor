@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">کالیبراسیون</string>
+    <string name="cal_intro">مصرف واقعی هر فرکانس را می‌سنجد: بیکاری، هر خوشهٔ CPU، GPU و سپس هر دو. حدود ۳ تا ۵ دقیقه طول می‌کشد. نتیجهٔ معتبر پایهٔ مدل توان این هسته می‌شود. کلید دمای بالا اینجا هم اعمال می‌شود.</string>
+    <string name="cal_none">برای این هسته کالیبره نشده است. کنترل‌کننده از مدل معمول استفاده می‌کند.</string>
+    <string name="cal_start">کالیبره کن</string>
+    <string name="cal_status">کالیبره‌شده %1$s · بیکاری %2$d mW · نقاط %3$d · محدودشده %4$d · خطای ترکیبی %5$d%%</string>
+    <string name="cal_clamped_note">* گوشی به فرکانس خواسته‌شده نرسید؛ فرکانس به‌دست‌آمده ذخیره شد.</string>
+    <string name="cal_phase_idle">بیکاری</string>
+    <string name="cal_phase_both">CPU و GPU با هم</string>
+    <string name="cal_invalid">نتیجه ذخیره نشد: %1$s</string>
+    <string name="cal_restore_failed">محدودهٔ فرکانس کامل بازیابی نشد. گوشی را راه‌اندازی مجدد کنید.</string>
+    <string name="cal_clear">پاک کردن نمونه‌های قدیمی مدل توان</string>
+    <string name="cal_clear_confirm">همهٔ نمونه‌های آموخته حذف می‌شوند. کالیبراسیون و تنظیمات می‌مانند.</string>
+    <string name="cal_offer_clear">کالیبراسیون ذخیره شد. نمونه‌های قدیمی پاک شوند تا مدل از اندازه‌گیری شروع کند؟ تنظیمات می‌مانند.</string>
+    <string name="cal_remove">حذف کالیبراسیون</string>
+    <string name="cal_remove_confirm">کالیبراسیون این هسته حذف شود؟ مدل مانند قبل کار می‌کند.</string>
+    <string name="cal_limits">نمونه‌ها %1$d/%2$d · خانه‌ها %3$d/%4$d · سناریوها %5$d/%6$d · فایل مدل %7$d/%8$d KB · حداکثر %9$d کالیبراسیون، %10$d KB</string>
+    <string name="cal_bad_power">توان باتری خوانده نمی‌شود.</string>
+    <string name="cal_bad_gpu">فرکانس GPU در این هسته قابل تنظیم نیست.</string>
+    <string name="cal_bad_write">نوشتن محدودهٔ فرکانس ناموفق بود.</string>
+    <string name="cal_bad_idle">مصرف بیکاری پایدار نشد. برنامه‌ها را ببندید و دوباره امتحان کنید.</string>
+    <string name="cal_bad_points">فرکانس‌های متفاوت کافی به دست نیامد.</string>
+    <string name="cal_bad_pin">بار روی هسته‌های خواسته‌شده نماند.</string>
+    <string name="cal_bad_noise">بار کوچک‌تر از آن بود که از نویز جدا شود.</string>
+    <string name="cal_bad_combined">جمع بخش‌ها با بار ترکیبی نمی‌خواند.</string>
+    <string name="cal_point">%1$d MHz · امتیاز %2$s · %3$d mW · %4$s به ازای هر وات بالاتر از حالت بیکار</string>
+    <string name="cal_half">%1$s در بار 50%%: ‏%2$d%% از توان بار کامل</string>
+    <string name="cal_combined_row">با هم در فرکانس %1$d%% و بار %2$d%%: اندازه‌گیری %3$d mW، پیش‌بینی %4$d mW</string>
+</resources>

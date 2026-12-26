@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_title">Calibración</string>
+    <string name="cal_intro">Mide el consumo real por frecuencia: reposo, cada clúster de CPU, la GPU y ambos. Tarda unos 3–5 minutos. Un resultado válido pasa a ser la base del modelo de energía de este kernel. El interruptor térmico de arriba también se aplica.</string>
+    <string name="cal_none">Sin calibrar para este kernel. El gobernador usa su modelo normal.</string>
+    <string name="cal_start">Calibrar</string>
+    <string name="cal_status">Calibrado %1$s · reposo %2$d mW · %3$d puntos · %4$d limitados · desvío combinado %5$d%%</string>
+    <string name="cal_clamped_note">* El teléfono no alcanzó la frecuencia pedida; se guarda la alcanzada.</string>
+    <string name="cal_phase_idle">reposo</string>
+    <string name="cal_phase_both">CPU + GPU juntas</string>
+    <string name="cal_invalid">Resultado no guardado: %1$s</string>
+    <string name="cal_restore_failed">No se pudieron restaurar todos los límites. Reinicia el teléfono.</string>
+    <string name="cal_clear">Borrar muestras antiguas del modelo</string>
+    <string name="cal_clear_confirm">Borra todas las muestras aprendidas. Se conservan la calibración y los ajustes.</string>
+    <string name="cal_offer_clear">Calibración guardada. ¿Borrar las muestras antiguas para partir de la medición? Los ajustes se conservan.</string>
+    <string name="cal_remove">Quitar calibración</string>
+    <string name="cal_remove_confirm">¿Quitar la calibración de este kernel? El modelo funcionará como antes.</string>
+    <string name="cal_limits">Muestras %1$d/%2$d · celdas %3$d/%4$d · escenarios %5$d/%6$d · archivo %7$d/%8$d KB · hasta %9$d calibraciones, %10$d KB</string>
+    <string name="cal_bad_power">no se puede leer la potencia de la batería.</string>
+    <string name="cal_bad_gpu">este kernel no permite fijar la frecuencia de la GPU.</string>
+    <string name="cal_bad_write">no se pudo escribir un límite de frecuencia.</string>
+    <string name="cal_bad_idle">el consumo en reposo no se estabilizó. Cierra apps y reintenta.</string>
+    <string name="cal_bad_points">se alcanzaron muy pocas frecuencias distintas.</string>
+    <string name="cal_bad_pin">no se pudo mantener la carga en los núcleos pedidos.</string>
+    <string name="cal_bad_noise">la carga era demasiado pequeña frente al ruido.</string>
+    <string name="cal_bad_combined">las partes no suman la carga combinada.</string>
+    <string name="cal_point">%1$d MHz · puntuación %2$s · %3$d mW · %4$s por W sobre reposo</string>
+    <string name="cal_half">%1$s al 50%% de carga: %2$d%% de la potencia a plena carga</string>
+    <string name="cal_combined_row">Juntas al %1$d%% de reloj, %2$d%% de carga: medido %3$d mW, previsto %4$d mW</string>
+</resources>
