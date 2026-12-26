@@ -352,6 +352,20 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { it.copy(cpuLoadUsesBusiestCore = enabled) }
     }
 
+    /** v9.3.1 (Section 7): CPU base governor choice ("auto" or a governor offered on every policy). */
+    fun updateCpuBaseGovernor(value: String) {
+        val clean = value.trim().lowercase().ifEmpty { "auto" }
+        engine.updateConfig { it.copy(cpuBaseGovernor = clean) }
+        engine.log(LogLevel.INFO, "CpuPin", "CPU base governor set to $clean")
+    }
+
+    /** v9.3.1 (Section 6/7): GPU base governor choice ("auto" or an offered devfreq governor). */
+    fun updateGpuBaseGovernor(value: String) {
+        val clean = value.trim().lowercase().ifEmpty { "auto" }
+        engine.updateConfig { it.copy(gpuBaseGovernor = clean) }
+        engine.log(LogLevel.INFO, "GpuGov", "GPU base governor set to $clean")
+    }
+
     fun updateScreenOffSaving(
         enabled: Boolean? = null,
         delaySec: Int? = null,
@@ -1105,7 +1119,16 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig {
             it.copy(
                 hwcPriorityEnabled = enabled,
-                hwcPriorityNice = nice.coerceIn(-15, -1)
+                hwcPriorityNice = nice.coerceIn(-20, -1)
+            )
+        }
+    }
+
+    fun updateSystemUiPriority(enabled: Boolean, nice: Int) {
+        engine.updateConfig {
+            it.copy(
+                systemUiPriorityEnabled = enabled,
+                systemUiPriorityNice = nice.coerceIn(-20, -1)
             )
         }
     }

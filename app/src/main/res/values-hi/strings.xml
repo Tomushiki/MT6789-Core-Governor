@@ -1288,4 +1288,25 @@
     <string name="energy_bgdemote_desc">प्रयोगात्मक और डिफ़ॉल्ट रूप से बंद। oom_score_adj 200 से अधिक वाले सामान्य यूज़र-इंस्टॉल्ड बैकग्राउंड ऐप्स को अधिक nice मान पर ले जाता है। सिस्टम ऐप्स, किसी सिस्टम ऐप के साथ UID साझा करने वाले ऐप्स, आइसोलेटेड ऐप्स, फ़ोरग्राउंड ऐप, लॉन्चर, कीबोर्ड, एक्सेसिबिलिटी सेवाएँ, CoreGovernor, गेम और App Control प्राथमिकता वाले ऐप्स को कभी नहीं छूता। फ़ोरग्राउंड ऐप बदलने, पात्रता खत्म होने, बंद करने, स्क्रीन बंद होने या सेवा रुकने पर बहाल होता है।</string>
     <string name="energy_bgdemote_nice">बैकग्राउंड यूज़र ऐप nice</string>
     <string name="energy_bgdemote_nice_desc">पात्र बैकग्राउंड यूज़र ऐप्स के लिए nice मान (+1 से +19, डिफ़ॉल्ट +10)। नकारात्मक nice वाले थ्रेड को कभी नहीं छूता। हर 6 सेकंड में और फ़ोरग्राउंड ऐप बदलने पर तुरंत दोबारा स्कैन होता है।</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">आधार गवर्नर</string>
+    <string name="tuning_cpu_base_gov">CPU आधार गवर्नर</string>
+    <string name="tuning_cpu_base_gov_desc">ऑटो सामान्य performance/powersave व्यवहार रखता है। विशिष्ट चुनाव सख्ती से लिखा और फिर लागू होता है; आवृत्ति सीमाएँ ऊपर से लागू रहती हैं।</string>
+    <string name="tuning_gpu_base_gov">GPU आधार गवर्नर</string>
+    <string name="tuning_gpu_base_gov_desc">ऑटो उपलब्ध होने पर performance उपयोग करता है और बार-बार ओवरराइड के बाद एक बार स्थिरता परीक्षण चला सकता है। विशिष्ट चुनाव सख्ती से रखा जाता है।</string>
+    <string name="tuning_base_gov_no_options">हर पॉलिसी पर कोई CPU गवर्नर विकल्प नहीं मिला।</string>
+    <string name="tuning_gpu_base_gov_unavailable">GPU devfreq गवर्नर नोड नहीं मिला; केवल fix-OPP नियंत्रण।</string>
+    <string name="tuning_gpu_devfreq_node">devfreq नोड: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">वर्तमान गवर्नर: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">उपलब्ध: %1$s</string>
+    <string name="tuning_gov_status">स्थिति: %1$s</string>
+    <string name="tuning_gpu_stability_result">ऑटो GPU स्थिरता परीक्षण: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">कर्नेल इस गवर्नर के तहत scaling_min_freq को अनदेखा करता है; केवल अधिकतम आवृत्ति लिखी जाएगी।</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave CPU को धीमा रखता है; इस गवर्नर के तहत आवृत्ति नियंत्रण उसे बढ़ा नहीं सकता।</string>
+    <string name="gov_warn_cpu_write_failed">CPU गवर्नर लेखन विफल। चुनाव रखा जाएगा और 750 ms बाद पुनः प्रयास होगा।</string>
+    <string name="gov_warn_gpu_write_failed">GPU गवर्नर लेखन विफल। चुनाव रखा जाएगा और 750 ms बाद पुनः प्रयास होगा।</string>
+    <string name="gov_warn_gpu_fallback">GPU गवर्नर अनुरोधित OPP का पालन नहीं किया; ऑटो पिछले गवर्नर पर लौटा।</string>
+    <string name="gov_warn_gpu_clock_mismatch">इस गवर्नर के तहत GPU क्लॉक अनुरोधित OPP का पालन नहीं किया।</string>
+    <string name="gov_warn_gpu_test_none">GPU को बार-बार ओवरराइड किया गया, पर कोई परीक्षण-योग्य गवर्नर उपलब्ध नहीं था।</string>
+    <string name="gov_warn_gpu_test_done">ऑटो GPU गवर्नर स्थिरता परीक्षण समाप्त हुआ।</string>
 </resources>

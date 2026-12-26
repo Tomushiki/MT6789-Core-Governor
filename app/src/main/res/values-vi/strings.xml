@@ -1280,4 +1280,25 @@
     <string name="energy_bgdemote_desc">Thử nghiệm và tắt theo mặc định. Hạ ưu tiên các ứng dụng người dùng cài đặt thông thường đang chạy nền có oom_score_adj trên 200 xuống giá trị nice cao hơn. Không bao giờ chạm vào ứng dụng hệ thống, ứng dụng dùng chung UID với ứng dụng hệ thống, ứng dụng cô lập, ứng dụng tiền cảnh, trình khởi chạy, bàn phím, dịch vụ trợ năng, CoreGovernor, trò chơi hoặc ứng dụng ưu tiên của App Control. Được khôi phục khi ứng dụng tiền cảnh thay đổi, khi không còn đủ điều kiện, khi tắt, khi tắt màn hình hoặc khi dịch vụ dừng.</string>
     <string name="energy_bgdemote_nice">nice ứng dụng người dùng chạy nền</string>
     <string name="energy_bgdemote_nice_desc">giá trị nice cho ứng dụng người dùng chạy nền đủ điều kiện (+1 đến +19, mặc định +10). Không bao giờ chạm vào luồng có nice âm. Quét lại mỗi 6 giây và ngay khi ứng dụng tiền cảnh thay đổi.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">Bộ điều tiết cơ sở</string>
+    <string name="tuning_cpu_base_gov">Bộ điều tiết CPU cơ sở</string>
+    <string name="tuning_cpu_base_gov_desc">Auto giữ hành vi performance/powersave bình thường. Lựa chọn cụ thể được ghi và tái khẳng định chặt chẽ; giới hạn tần số vẫn áp dụng bên trên.</string>
+    <string name="tuning_gpu_base_gov">Bộ điều tiết GPU cơ sở</string>
+    <string name="tuning_gpu_base_gov_desc">Auto dùng performance khi có sẵn và có thể chạy một lần kiểm tra ổn định sau khi bị ghi đè nhiều lần. Lựa chọn cụ thể được giữ chặt chẽ.</string>
+    <string name="tuning_base_gov_no_options">Không tìm thấy tùy chọn bộ điều tiết CPU trên mọi chính sách.</string>
+    <string name="tuning_gpu_base_gov_unavailable">Không tìm thấy nút devfreq bộ điều tiết GPU; chỉ điều khiển fix-OPP.</string>
+    <string name="tuning_gpu_devfreq_node">Nút devfreq: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">Bộ điều tiết hiện tại: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">Khả dụng: %1$s</string>
+    <string name="tuning_gov_status">Trạng thái: %1$s</string>
+    <string name="tuning_gpu_stability_result">Kiểm tra ổn định GPU Auto: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">Nhân bỏ qua scaling_min_freq dưới bộ điều tiết này; chỉ ghi tần số tối đa.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave giữ CPU chậm; điều khiển tần số không thể tăng nó dưới bộ điều tiết này.</string>
+    <string name="gov_warn_cpu_write_failed">Ghi bộ điều tiết CPU thất bại. Giữ lựa chọn và thử lại sau 750 ms.</string>
+    <string name="gov_warn_gpu_write_failed">Ghi bộ điều tiết GPU thất bại. Giữ lựa chọn và thử lại sau 750 ms.</string>
+    <string name="gov_warn_gpu_fallback">Bộ điều tiết GPU không theo OPP yêu cầu; Auto quay lại bộ điều tiết trước đó.</string>
+    <string name="gov_warn_gpu_clock_mismatch">Xung GPU không theo OPP yêu cầu dưới bộ điều tiết này.</string>
+    <string name="gov_warn_gpu_test_none">GPU bị ghi đè liên tục nhưng không có bộ điều tiết nào có thể kiểm tra được.</string>
+    <string name="gov_warn_gpu_test_done">Kiểm tra ổn định bộ điều tiết GPU Auto đã xong.</string>
 </resources>

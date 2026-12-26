@@ -77,6 +77,11 @@ object SysfsParsers {
         Regex("""(?:cur_opp|current\s+opp|working\s+opp|opp(?:_idx|_index)?)\s*[:=]\s*\[?\s*(-?\d+)\s*\]?""", RegexOption.IGNORE_CASE),
         Regex("""OPP\s*\[?\s*(-?\d+)\s*\]?""", RegexOption.IGNORE_CASE)
     )
+    /** v9.3.1: exact MTK gpufreq_debug.c line: "[GPU-OPP]      Index: %d, Freq: %d, Volt: %d, Vsram: %d". */
+    private val MTK_GPU_OPP_LINE = Regex(
+        """\[GPU-OPP\]\s+Index:\s*(-?\d+)\b(?:[^\r\n]*?\bFreq:\s*(\d+))?""",
+        RegexOption.IGNORE_CASE
+    )
     private val STATUS_FREQ_REGEX = Regex("""(?:cur_freq|current\s+freq|gpu_freq|freq)\s*[:=]\s*(\d+)\s*(khz|mhz)?""", RegexOption.IGNORE_CASE)
     private val STATUS_UTIL_REGEX = Regex("""(?:loading|util(?:ization)?|busy)\s*[:=]\s*(\d+(?:\.\d+)?)\s*%?""", RegexOption.IGNORE_CASE)
     private val GPU_UTIL_NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)""")
@@ -290,16 +295,27 @@ object SysfsParsers {
         var oppIdx: Int? = null
         var utilPct: Float? = null
 
-        for (pat in STATUS_OPP_PATTERNS) {
-            val match = pat.find(raw)
-            val parsed = match?.groupValues?.getOrNull(1)?.toIntOrNull()
-            if (parsed != null && parsed >= 0) {
-                oppIdx = parsed
-                break
+        val mtk = MTK_GPU_OPP_LINE.find(raw)
+        if (mtk != null) {
+            // v9.3.1: only a real, non-negative OPP index is trusted; never invent one from frequency.
+            val idx = mtk.groupValues.getOrNull(1)?.toIntOrNull()
+            if (idx != null && idx >= 0) oppIdx = idx
+            val f = mtk.groupValues.getOrNull(2)?.toLongOrNull()
+            if (f != null && f > 0L) {
+                freqKhz = if (f < 5_000L) f * 1000L else f
+            }
+        } else {
+            for (pat in STATUS_OPP_PATTERNS) {
+                val match = pat.find(raw)
+                val parsed = match?.groupValues?.getOrNull(1)?.toIntOrNull()
+                if (parsed != null && parsed >= 0) {
+                    oppIdx = parsed
+                    break
+                }
             }
         }
 
-        STATUS_FREQ_REGEX.find(raw)?.let { m ->
+        if (freqKhz == null) STATUS_FREQ_REGEX.find(raw)?.let { m ->
             val value = m.groupValues[1].toLongOrNull()
             val unit = m.groupValues.getOrNull(2)?.lowercase().orEmpty()
             if (value != null && value > 0L) {
@@ -322,12 +338,10 @@ object SysfsParsers {
             }
         }
 
-        // Cross-resolve missing field using the discovered OPP table
+        // Cross-resolve a missing frequency from a real OPP index, but never fabricate an index from
+        // frequency: status text without a real OPP index is ignored by the override verifier.
         if (freqKhz == null && oppIdx != null) {
             freqKhz = oppTable.firstOrNull { it.oppIndex == oppIdx }?.freqKhz
-        }
-        if (oppIdx == null && freqKhz != null && oppTable.isNotEmpty()) {
-            oppIdx = oppTable.minByOrNull { abs(it.freqKhz - freqKhz!!) }?.oppIndex
         }
 
         STATUS_UTIL_REGEX.find(raw)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.let { u ->

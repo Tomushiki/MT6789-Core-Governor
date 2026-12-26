@@ -196,6 +196,15 @@ class HardwareDiscovery(private val rootShell: RootShell) {
 
         val sortedFreqs = parsedTable.sortedOpps.map { it.freqKhz }
         val discovered = parsedTable.sortedOpps.isNotEmpty() || fixOppPath != null || statusPath != null
+        val devfreq = discoverGpuDevfreq(notes)
+        if (devfreq != null) {
+            notes.add(
+                "GPU devfreq node: ${devfreq.nodePath} (governor=${devfreq.governor.ifBlank { "unknown" }}, " +
+                    "available=${devfreq.availableGovernors.joinToString().ifBlank { "none" }})."
+            )
+        } else {
+            notes.add("GPU devfreq governor node not found; fix-OPP control only.")
+        }
 
         notes.add(
             if (parsedTable.sortedOpps.isNotEmpty()) {
@@ -233,7 +242,11 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                     detectedOrderNote = "KGSL devfreq table",
                     gedLoadCandidatePaths = loadCandidates.filter { it in kgslExisting },
                     oppTable = opps,
-                    availableFreqsKhz = freqs
+                    availableFreqsKhz = freqs,
+                    devfreqNodePath = devfreq?.nodePath,
+                    devfreqGovernorPath = devfreq?.governorPath,
+                    devfreqGovernor = devfreq?.governor?.ifBlank { null },
+                    availableGovernors = devfreq?.availableGovernors.orEmpty()
                 )
             }
             notes.add("KGSL present but no readable GPU frequency table.")
@@ -247,8 +260,54 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             gpufreqFixOppPath = fixOppPath,
             gedLoadCandidatePaths = availableGedLoadPaths,
             oppTable = parsedTable.sortedOpps,
-            availableFreqsKhz = sortedFreqs
+            availableFreqsKhz = sortedFreqs,
+            devfreqNodePath = devfreq?.nodePath,
+            devfreqGovernorPath = devfreq?.governorPath,
+            devfreqGovernor = devfreq?.governor?.ifBlank { null },
+            availableGovernors = devfreq?.availableGovernors.orEmpty()
         )
+    }
+
+    private class GpuDevfreqInfo(
+        val nodePath: String,
+        val governorPath: String,
+        val governor: String,
+        val availableGovernors: List<String>
+    )
+
+    /**
+     * v9.3.1 (Section 6): discover the GPU devfreq node under /sys/class/devfreq matching mali/gpu, or the
+     * KGSL kgsl-3d0/devfreq node. DDR/dvfsrc/dmc/mif nodes are never chosen.
+     */
+    private suspend fun discoverGpuDevfreq(notes: MutableList<String>): GpuDevfreqInfo? {
+        val ls = rootShell.exec(
+            "ls -d /sys/class/devfreq/* 2>/dev/null; " +
+                "[ -d /sys/class/kgsl/kgsl-3d0/devfreq ] && echo /sys/class/kgsl/kgsl-3d0/devfreq"
+        )
+        val candidates = ls.stdout.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        fun eligible(path: String): Boolean {
+            val lower = path.lowercase()
+            if (lower.contains("dvfsrc") || lower.contains("ddr") || lower.contains("dmc") ||
+                lower.contains("dram") || lower.contains("/mif") || lower.contains("bus")
+            ) return false
+            val base = lower.substringAfterLast('/')
+            return base.contains("mali") || base.contains("gpu") || lower.contains("/kgsl-3d0/devfreq")
+        }
+        val eligiblePaths = candidates.filter { eligible(it) }
+        val chosen = eligiblePaths.firstOrNull { it.lowercase().substringAfterLast('/').let { b -> b.contains("mali") || b.contains("gpu") } }
+            ?: eligiblePaths.firstOrNull()
+            ?: return null
+        val govPath = "$chosen/governor"
+        val availPath = "$chosen/available_governors"
+        val batch = rootShell.readFilesBatch(listOf(govPath, availPath))
+        val gov = batch[govPath]?.trim().orEmpty()
+        val avail = (batch[availPath] ?: "")
+            .trim()
+            .split(HW_WHITESPACE_REGEX)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        return GpuDevfreqInfo(chosen, govPath, gov, avail)
     }
 
     private suspend fun discoverCpuPolicies(notes: MutableList<String>): List<CpuPolicySpec> {
@@ -274,7 +333,8 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                 "$dir/scaling_max_freq",
                 "$dir/scaling_boost_frequencies",
                 "$dir/cpuinfo_min_freq",
-                "$dir/cpuinfo_max_freq"
+                "$dir/cpuinfo_max_freq",
+                "$dir/scaling_available_governors"
             )
         }
         val batch = rootShell.readFilesBatch(readPaths)
@@ -308,6 +368,12 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             val resolvedFreqs = freqs.ifEmpty {
                 listOfNotNull(origMin.takeIf { it > 0 }, origMax.takeIf { it > 0 }).distinct().sorted()
             }
+            val availGovs = (batch["$dir/scaling_available_governors"] ?: "")
+                .trim()
+                .split(HW_WHITESPACE_REGEX)
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .distinct()
             policies.add(
                 CpuPolicySpec(
                     policyId = id,
@@ -317,7 +383,8 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                     availableFreqsKhz = resolvedFreqs,
                     origGovernor = gov,
                     origMinFreqKhz = origMin,
-                    origMaxFreqKhz = origMax
+                    origMaxFreqKhz = origMax,
+                    availableGovernors = availGovs
                 )
             )
         }

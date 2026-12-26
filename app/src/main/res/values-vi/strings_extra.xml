@@ -261,6 +261,10 @@
     <string name="scores_note">\"Gửi qua Telegram\" sao chép bài đăng điểm của bạn và mở kênh điểm. Dán nó vào cuộc trò chuyện ở đó để nó được liệt kê.</string>
     <string name="energy_hwcprio_title">Ưu tiên của Trình soạn thảo phần cứng</string>
     <string name="energy_hwcprio_desc">Cung cấp cho Trình soạn thảo phần cứng Android (thành phần hiển thị HAL) mức độ ưu tiên cao, độc lập với ứng dụng trên nền trước. Nó vượt trội hơn so với các cấp độ nền trước và nền sau, không bao giờ chạm vào SurfaceFlinger, các quy trình hệ thống cốt lõi, ứng dụng ưu tiên hoặc trò chơi được định cấu hình và khôi phục mọi giá trị ban đầu khi tắt, tắt trên màn hình hoặc khi dịch vụ dừng.</string>
-    <string name="energy_hwcprio_nice">Nice Hardware Composernice Hardware Composer</string>
-    <string name="energy_hwcprio_nice_desc">giá trị tốt cho các luồng của Trình soạn thảo phần cứng (-15 đến -1, mặc định -10; không bao giờ -20). Chỉ áp dụng lại khi Android đặt lại hoặc quá trình khởi động lại.</string>
+    <string name="energy_hwcprio_nice">Nice Hardware Composer</string>
+    <string name="energy_hwcprio_nice_desc">giá trị tốt cho các luồng của Trình soạn thảo phần cứng (-20 đến -1, mặc định -10). Chỉ áp dụng lại khi Android đặt lại hoặc quá trình khởi động lại.</string>
+    <string name="energy_sysuiprio_title">Ưu tiên System UI</string>
+    <string name="energy_sysuiprio_desc">Tăng độ ưu tiên nice cho tiến trình System UI (thanh trạng thái, thông báo, đa nhiệm và hiệu ứng). Không đụng đến luồng nền và luồng thời gian thực. Giá trị gốc được khôi phục khi tắt, tắt màn hình hoặc dừng dịch vụ.</string>
+    <string name="energy_sysuiprio_nice">Nice của System UI</string>
+    <string name="energy_sysuiprio_nice_desc">Giá trị nice cho luồng System UI (-20 đến -1, mặc định -10). -20 mạnh nhất và có thể gây rè âm thanh hoặc trễ cảm ứng.</string>
 </resources>

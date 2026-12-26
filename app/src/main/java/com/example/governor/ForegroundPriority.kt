@@ -49,10 +49,15 @@ object ForegroundPriorityLogic {
     const val MAX_BG_DEMOTE_NICE = 19
     const val BG_DEMOTE_MIN_OOM_ADJ = 200
     const val BG_RESCAN_MS = 6_000L
-    /** v6.1.2: Hardware Composer priority, never -20. */
+    /** Hardware Composer priority. v9.3.0: range widened to -20. */
     const val DEFAULT_HWC_NICE = -10
-    const val MIN_HWC_NICE = -15
+    const val MIN_HWC_NICE = -20
     const val MAX_HWC_NICE = -1
+    /** v9.3.0: System UI priority (off by default). */
+    const val DEFAULT_SYSUI_NICE = -10
+    const val MIN_SYSUI_NICE = -20
+    const val MAX_SYSUI_NICE = -1
+    const val SYSUI_PROCESS = "com.android.systemui"
     /** Cap for the Hardware Composer lookup retry backoff (2 s doubling up to 3 min). */
     const val HWC_RETRY_MAX_MS = 180_000L
 
@@ -74,7 +79,7 @@ object ForegroundPriorityLogic {
 
     private val TOKEN_RE = Regex("^[A-Za-z0-9_][A-Za-z0-9_.:]*$")
 
-    enum class Role { HWC, BG_USER }
+    enum class Role { HWC, BG_USER, SYSUI }
 
     data class LauncherTarget(val packageName: String, val processName: String)
 
@@ -145,6 +150,15 @@ object ForegroundPriorityLogic {
 
     fun clampHwcNice(value: Int): Int = value.coerceIn(MIN_HWC_NICE, MAX_HWC_NICE)
 
+    fun clampSysUiNice(value: Int): Int = value.coerceIn(MIN_SYSUI_NICE, MAX_SYSUI_NICE)
+
+    /**
+     * v9.3.0: System UI target for one thread. Null for a thread Android deliberately runs in the
+     * background (positive baseline nice). A thread already stronger than the setting keeps its baseline.
+     */
+    fun sysUiTargetNice(baselineNice: Int, sysUiNice: Int): Int? =
+        if (baselineNice > 0) null else minOf(clampSysUiNice(sysUiNice), baselineNice)
+
     /** v9.1.0: SCHED_FIFO / SCHED_RR threads are never reniced. */
     fun isSchedRealtime(policy: Int): Boolean = policy == 1 || policy == 2
 
@@ -154,10 +168,12 @@ object ForegroundPriorityLogic {
     fun targetNiceForThread(
         role: Role,
         bgNice: Int = DEFAULT_BG_DEMOTE_NICE,
-        hwcNice: Int = DEFAULT_HWC_NICE
+        hwcNice: Int = DEFAULT_HWC_NICE,
+        sysUiNice: Int = DEFAULT_SYSUI_NICE
     ): Int = when (role) {
         Role.BG_USER -> clampBgDemoteNice(bgNice)
         Role.HWC -> clampHwcNice(hwcNice)
+        Role.SYSUI -> clampSysUiNice(sysUiNice)
     }
 
     /**
@@ -167,7 +183,7 @@ object ForegroundPriorityLogic {
      */
     fun shouldApplyNiceChange(role: Role, currentNice: Int, targetNice: Int): Boolean = when (role) {
         Role.BG_USER -> currentNice >= 0 && currentNice < targetNice
-        Role.HWC -> currentNice != targetNice
+        Role.HWC, Role.SYSUI -> currentNice != targetNice
     }
 
     /** v9.1.0: baseline is original only when a new thread inherited the nice we applied to its process. */
@@ -412,12 +428,16 @@ object ForegroundPriorityLogic {
         hwcPids: Set<Int> = emptySet(),
         hwcNice: Int = DEFAULT_HWC_NICE,
         bgPids: Set<Int> = emptySet(),
-        bgNice: Int = DEFAULT_BG_DEMOTE_NICE
+        bgNice: Int = DEFAULT_BG_DEMOTE_NICE,
+        sysUiPids: Set<Int> = emptySet(),
+        sysUiNice: Int = DEFAULT_SYSUI_NICE
     ): Map<Int, DesiredTarget> {
         val x = clampHwcNice(hwcNice)
         val b = clampBgDemoteNice(bgNice)
         val out = LinkedHashMap<Int, DesiredTarget>()
         for (pid in bgPids) if (pid > 0) out[pid] = DesiredTarget(pid, Role.BG_USER, b)
+        val u = clampSysUiNice(sysUiNice)
+        for (pid in sysUiPids) if (pid > 0) out[pid] = DesiredTarget(pid, Role.SYSUI, u)
         // Hardware Composer is applied last so it wins over the background demote tier.
         for (pid in hwcPids) if (pid > 0) out[pid] = DesiredTarget(pid, Role.HWC, x)
         return out
@@ -609,12 +629,13 @@ object ForegroundPriorityLogic {
         fgPkg: String?,
         launcherProcess: String?,
         includeHwc: Boolean = false,
-        launcherPackage: String? = null
+        launcherPackage: String? = null,
+        includeSysUi: Boolean = false
     ): String? {
         val fg = fgPkg?.trim().orEmpty().takeIf { isValidToken(it) }
         val lp = launcherProcess?.trim().orEmpty().takeIf { isValidToken(it) }
         val lpkg = launcherPackage?.trim().orEmpty().takeIf { isValidToken(it) }
-        if (fg == null && lp == null && lpkg == null && !includeHwc) return null
+        if (fg == null && lp == null && lpkg == null && !includeHwc && !includeSysUi) return null
         val sb = StringBuilder(512)
         if (fg != null || lp != null || lpkg != null) {
             val patterns = LinkedHashSet<String>()
@@ -659,6 +680,10 @@ object ForegroundPriorityLogic {
                 .append("printf 'C|%s|%s\\n' \"${'$'}pid\" \"${'$'}name\";; esac; ")
                 .append("done")
         }
+        if (includeSysUi) {
+            if (sb.isNotEmpty()) sb.append("; ")
+            sb.append("for p in ${'$'}(pidof $SYSUI_PROCESS 2>/dev/null); do printf 'U|%s\\n' \"${'$'}p\"; done")
+        }
         return sb.toString()
     }
 
@@ -675,6 +700,10 @@ object ForegroundPriorityLogic {
         }
         return fg to launcher
     }
+
+    fun parseSysUiLookup(stdout: String): Set<Int> =
+        stdout.lineSequence().map { it.trim() }.filter { it.startsWith("U|") }
+            .mapNotNull { it.substring(2).toIntOrNull() }.filter { it > 0 }.toSet()
 
     /** Reads the `C|pid|cmdline` lines and keeps only strict Hardware Composer matches. */
     fun parseHwcLookup(stdout: String): Set<Int> {
@@ -846,6 +875,9 @@ class ForegroundPriorityController(
     private var forceHwcLookup = true
     private var lastHwcLookupMs = 0L
     private var hwcLookupFailures = 0
+    private var sysUiPids: Set<Int> = emptySet()
+    private var forceSysUiLookup = true
+    private var lastSysUiLookupMs = 0L
     @Volatile
     private var launcherTarget: ForegroundPriorityLogic.LauncherTarget? = null
     private var lastLauncherResolveMs = 0L
@@ -908,6 +940,8 @@ class ForegroundPriorityController(
         forceHwcLookup = true
         lastHwcLookupMs = 0L
         hwcLookupFailures = 0
+        forceSysUiLookup = true
+        lastSysUiLookupMs = 0L
         lastBgFgPkg = ""
         inactiveRestored = false
     }
@@ -1069,24 +1103,28 @@ class ForegroundPriorityController(
         val demoteProcs = HashSet<Int>()
         val hwcProcs = HashSet<Int>()
         var demoteThreads = 0
+        var sysUiThreads = 0
         var hwcThreads = 0
         for (c in changes) {
             val role = c.role
             if (role != null && ForegroundPriorityLogic.isDemoteRole(role)) {
                 demoteThreads++
                 demoteProcs.add(c.pid)
+            } else if (role == ForegroundPriorityLogic.Role.SYSUI) {
+                sysUiThreads++
             } else {
                 hwcThreads++
                 hwcProcs.add(c.pid)
             }
         }
-        val parts = ArrayList<String>(2)
+        val parts = ArrayList<String>(3)
         if (demoteThreads > 0) {
             parts.add("demoted ${demoteProcs.size} process(es), $demoteThreads thread(s)")
         }
         if (hwcThreads > 0) {
             parts.add("Hardware Composer ${hwcProcs.size} process(es), $hwcThreads thread(s)")
         }
+        if (sysUiThreads > 0) parts.add("System UI $sysUiThreads thread(s)")
         if (parts.isNotEmpty()) log("Priority update: " + parts.joinToString("; "))
     }
 
@@ -1249,6 +1287,9 @@ class ForegroundPriorityController(
         }
         fgPids = emptySet()
         hwcPids = emptySet()
+        sysUiPids = emptySet()
+        forceSysUiLookup = true
+        lastSysUiLookupMs = 0L
         bgPids = emptySet()
         lastFgPkg = ""
         lastBgFgPkg = ""
@@ -1501,11 +1542,13 @@ class ForegroundPriorityController(
         bgNice: Int = ForegroundPriorityLogic.DEFAULT_BG_DEMOTE_NICE,
         ownPid: Int,
         priorityPackages: Set<String>,
-        gamePackages: Set<String>
+        gamePackages: Set<String>,
+        sysUiEnabled: Boolean = false,
+        sysUiNice: Int = ForegroundPriorityLogic.DEFAULT_SYSUI_NICE
     ) = mutex.withLock {
         loadLocked()
         currentCoroutineContext().ensureActive()
-        if ((!hwcEnabled && !bgEnabled) || !screenInteractive || sleepSaving) {
+        if ((!hwcEnabled && !bgEnabled && !sysUiEnabled) || !screenInteractive || sleepSaving) {
             if (!inactiveRestored) restoreAllLocked()
             return@withLock
         }
@@ -1513,6 +1556,7 @@ class ForegroundPriorityController(
 
         val hwcTarget = ForegroundPriorityLogic.clampHwcNice(hwcNice)
         val bgTarget = ForegroundPriorityLogic.clampBgDemoteNice(bgNice)
+        val sysUiTarget = ForegroundPriorityLogic.clampSysUiNice(sysUiNice)
 
         val fgChanged = fgPkg != lastFgPkg
         if (fgChanged) {
@@ -1532,6 +1576,9 @@ class ForegroundPriorityController(
             hwcLookupFailures = 0
         }
         if (!bgEnabled) fgPids = emptySet()
+        if (!sysUiEnabled) sysUiPids = emptySet()
+        val sysUiDue = sysUiEnabled && (forceSysUiLookup ||
+            (sysUiPids.isEmpty() && nowMs - lastSysUiLookupMs >= ForegroundPriorityLogic.LOOKUP_RETRY_MS))
 
         val needFgLookup = bgEnabled
         val missingFg = needFgLookup && fgPkg.isNotBlank() && fgPids.isEmpty()
@@ -1543,11 +1590,12 @@ class ForegroundPriorityController(
         val hwcDue = hwcEnabled &&
             (forceHwcLookup || (hwcPids.isEmpty() && nowMs - lastHwcLookupMs >= hwcRetryDelayMs))
         val fgLookupDue = needFgLookup && (forceLookup || (missingFg && retryDue))
-        if (fgLookupDue || hwcDue) {
+        if (fgLookupDue || hwcDue || sysUiDue) {
             val script = ForegroundPriorityLogic.buildPidLookupScript(
                 fgPkg.takeIf { needFgLookup && it.isNotBlank() },
                 launcherProcess = null,
-                includeHwc = hwcDue
+                includeHwc = hwcDue,
+                includeSysUi = sysUiDue
             )
             if (script == null) {
                 forceLookup = false
@@ -1567,6 +1615,16 @@ class ForegroundPriorityController(
                         val (fgFound, _) = ForegroundPriorityLogic.parsePidLookup(res.stdout)
                         fgPids = fgFound
                         lastScanMs = 0L
+                    }
+                    if (sysUiDue) {
+                        lastSysUiLookupMs = nowMs
+                        forceSysUiLookup = false
+                        val found = ForegroundPriorityLogic.parseSysUiLookup(res.stdout)
+                        if (found != sysUiPids) {
+                            sysUiPids = found
+                            lastScanMs = 0L
+                            lastFullScanMs = 0L
+                        }
                     }
                     if (hwcDue) {
                         lastHwcLookupMs = nowMs
@@ -1602,11 +1660,14 @@ class ForegroundPriorityController(
             append(hwcTarget).append('|').append(bgTarget).append('|')
             append(fgPids.sorted().joinToString(",")).append('|')
             append(hwcPids.sorted().joinToString(",")).append('|')
-            append(bgPids.sorted().joinToString(","))
+            append(bgPids.sorted().joinToString(",")).append('|')
+            append(sysUiEnabled).append('|').append(sysUiTarget).append('|')
+            append(sysUiPids.sorted().joinToString(","))
         }
         val trackedPids = trackedPidsLocked()
         val seedDesiredPids = buildSet {
             if (hwcEnabled) addAll(hwcPids)
+            if (sysUiEnabled) addAll(sysUiPids)
         }
         val includeFgPids = if (needFgLookup) fgPids else emptySet()
 
@@ -1676,6 +1737,10 @@ class ForegroundPriorityController(
                 lastHwcLookupMs = 0L
                 hwcLookupFailures = 0
             }
+            if (sysUiPids.any { it in gonePids }) {
+                sysUiPids = sysUiPids - gonePids
+                forceSysUiLookup = true
+            }
             if (bgPids.any { it in gonePids }) bgPids = bgPids - gonePids
         }
 
@@ -1683,7 +1748,9 @@ class ForegroundPriorityController(
             hwcPids = if (hwcEnabled) hwcPids else emptySet(),
             hwcNice = hwcTarget,
             bgPids = if (bgEnabled) bgPids else emptySet(),
-            bgNice = bgTarget
+            bgNice = bgTarget,
+            sysUiPids = if (sysUiEnabled) sysUiPids else emptySet(),
+            sysUiNice = sysUiTarget
         )
         val validDesired = HashMap<Int, ForegroundPriorityLogic.DesiredTarget>()
         val currentLauncher = launcherTarget
@@ -1901,11 +1968,20 @@ class ForegroundPriorityController(
                 val k = keyOf(pid, t.tid)
                 if (k in blockedTransitionKeys) continue
                 val current = restoredCurrent[k] ?: t.nice
-                val targetNice = ForegroundPriorityLogic.targetNiceForThread(
-                    role = target.role,
-                    bgNice = bgTarget,
-                    hwcNice = hwcTarget
-                )
+                val targetNice = if (target.role == ForegroundPriorityLogic.Role.SYSUI) {
+                    val baseline = originals[k]?.takeIf { it.applied == current }?.original
+                        ?: ForegroundPriorityLogic.newThreadBaseline(
+                            pid, t.tid, t.starttime, current, processBaseline, processApplied,
+                            target.role, wm
+                        )
+                    ForegroundPriorityLogic.sysUiTargetNice(baseline, sysUiTarget) ?: continue
+                } else {
+                    ForegroundPriorityLogic.targetNiceForThread(
+                        role = target.role,
+                        bgNice = bgTarget,
+                        hwcNice = hwcTarget
+                    )
+                }
                 var saved = originals[k]
                 if (saved != null) {
                     if (saved.starttime > 0L && t.starttime > 0L && saved.starttime != t.starttime) {

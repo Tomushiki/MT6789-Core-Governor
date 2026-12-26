@@ -1288,4 +1288,25 @@
     <string name="energy_bgdemote_desc">Deneysel ve varsayılan olarak kapalı. oom_score_adj değeri 200\'ün üzerinde olan sıradan kullanıcı yüklü arka plan uygulamalarının önceliğini daha yüksek bir nice değerine düşürür. Sistem uygulamalarına, bir sistem uygulamasıyla UID paylaşan uygulamalara, yalıtılmış uygulamalara, ön plandaki uygulamaya, başlatıcıya, klavyeye, erişilebilirlik hizmetlerine, CoreGovernor\'a, oyunlara ve App Control öncelikli uygulamalarına asla dokunmaz. Ön plandaki uygulama değiştiğinde, uygunluk bittiğinde, devre dışı bırakıldığında, ekran kapandığında veya hizmet durduğunda geri yüklenir.</string>
     <string name="energy_bgdemote_nice">Arka plan kullanıcı uygulaması nice</string>
     <string name="energy_bgdemote_nice_desc">Uygun arka plan kullanıcı uygulamaları için nice değeri (+1 ile +19, varsayılan +10). Negatif nice değerli iş parçacıklarına asla dokunmaz. Her 6 saniyede bir ve ön plandaki uygulama değiştiğinde hemen yeniden taranır.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">Temel yöneticiler</string>
+    <string name="tuning_cpu_base_gov">CPU temel yöneticisi</string>
+    <string name="tuning_cpu_base_gov_desc">Auto normal performance/powersave davranışını korur. Belirli bir seçim kesin olarak yazılır ve yeniden uygulanır; frekans sınırları yine de geçerli kalır.</string>
+    <string name="tuning_gpu_base_gov">GPU temel yöneticisi</string>
+    <string name="tuning_gpu_base_gov_desc">Auto mevcutsa performance kullanır ve tekrarlanan geçersiz kılmalardan sonra tek seferlik bir kararlılık testi çalıştırabilir. Belirli seçim kesin olarak korunur.</string>
+    <string name="tuning_base_gov_no_options">Tüm politikalarda ortak CPU yöneticisi seçeneği bulunamadı.</string>
+    <string name="tuning_gpu_base_gov_unavailable">GPU devfreq yöneticisi düğümü bulunamadı; yalnızca fix-OPP denetimi.</string>
+    <string name="tuning_gpu_devfreq_node">Devfreq düğümü: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">Geçerli yönetici: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">Mevcut: %1$s</string>
+    <string name="tuning_gov_status">Durum: %1$s</string>
+    <string name="tuning_gpu_stability_result">Otomatik GPU kararlılık testi: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">Çekirdek bu yönetici altında scaling_min_freq değerini yok sayar; yalnızca maksimum frekans yazılır.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave CPU değerini yavaş tutar; bu yönetici altında frekans denetimi onu yükseltemez.</string>
+    <string name="gov_warn_cpu_write_failed">CPU yöneticisi yazılamadı. Seçim korunacak ve 750 ms sonra yeniden denenecek.</string>
+    <string name="gov_warn_gpu_write_failed">GPU yöneticisi yazılamadı. Seçim korunacak ve 750 ms sonra yeniden denenecek.</string>
+    <string name="gov_warn_gpu_fallback">GPU yöneticisi istenen OPP değerini izlemedi; Auto önceki yöneticiye döndü.</string>
+    <string name="gov_warn_gpu_clock_mismatch">Bu yönetici altında GPU saati istenen OPP değerini izlemedi.</string>
+    <string name="gov_warn_gpu_test_none">GPU sürekli geçersiz kılındı ancak test edilebilir bir yönetici sunulmadı.</string>
+    <string name="gov_warn_gpu_test_done">Otomatik GPU yöneticisi kararlılık testi tamamlandı.</string>
 </resources>

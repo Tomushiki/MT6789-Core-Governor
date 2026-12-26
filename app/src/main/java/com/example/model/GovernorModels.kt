@@ -92,7 +92,8 @@ data class CpuPolicySpec(
     val availableFreqsKhz: List<Long>,
     val origGovernor: String,
     val origMinFreqKhz: Long,
-    val origMaxFreqKhz: Long
+    val origMaxFreqKhz: Long,
+    val availableGovernors: List<String> = emptyList()
 )
 
 data class GpuOpp(
@@ -113,7 +114,12 @@ data class GpuSpec(
      * converting to oppTable[pos].oppIndex only when writing to fix_target_opp_index.
      */
     val oppTable: List<GpuOpp> = emptyList(),
-    val availableFreqsKhz: List<Long> = emptyList()
+    val availableFreqsKhz: List<Long> = emptyList(),
+    /** v9.3.1: discovered GPU devfreq node (mali/gpu or kgsl-3d0/devfreq, never DDR/dvfsrc). */
+    val devfreqNodePath: String? = null,
+    val devfreqGovernorPath: String? = null,
+    val devfreqGovernor: String? = null,
+    val availableGovernors: List<String> = emptyList()
 )
 
 data class ThermalSensorSpec(
@@ -471,6 +477,9 @@ data class EffectiveGameConfig(
 data class GovernorConfig(
     val pollIntervalMs: Long = 150L,
     val adaptivePollingEnabled: Boolean = true,
+    /** v9.3.1: base governor selection ("auto" or a governor offered by the hardware). */
+    val cpuBaseGovernor: String = "auto",
+    val gpuBaseGovernor: String = "auto",
     /** v6.0.0: how far the calm sleep may stretch (ms), user adjustable. */
     val adaptivePollMaxMs: Long = 800L,
     /** v6.0.0: how often the open app receives fresh telemetry (ms). ~2 Hz by default. */
@@ -588,8 +597,12 @@ data class GovernorConfig(
     val bgUserDemoteNice: Int = 10,
     /** v6.1.2: independent Hardware Composer dedicated priority (off by default). */
     val hwcPriorityEnabled: Boolean = false,
-    /** nice value for Hardware Composer threads; -10 by default, -15..-1, never -20. */
+    /** nice value for Hardware Composer threads; -10 by default, -20..-1. */
     val hwcPriorityNice: Int = -10,
+    /** v9.3.0: System UI process priority (off by default). */
+    val systemUiPriorityEnabled: Boolean = false,
+    /** nice value for System UI threads; -10 by default, -20..-1. */
+    val systemUiPriorityNice: Int = -10,
     /** v9.0.0 FramePacer: experimental, off-by-default event-driven frame pacing priority. */
     val framePacerEnabled: Boolean = false,
     val framePacerNice: Int = -8,
@@ -783,7 +796,12 @@ data class GpuLiveState(
     val allowedMaxKhz: Long = 0L,
     val cappedMaxKhz: Long = 0L,
     val minAvailableKhz: Long = 0L,
-    val maxAvailableKhz: Long = 0L
+    val maxAvailableKhz: Long = 0L,
+    val devfreqNodePath: String = "",
+    val devfreqGovernor: String = "",
+    val availableGovernors: List<String> = emptyList(),
+    val overridesTotal: Long = 0L,
+    val lastWrittenOppIndex: Int = -1
 )
 
 data class TelemetrySample(
@@ -805,6 +823,12 @@ data class TelemetryState(
     val foregroundPackage: String = "",
     val burstActive: Boolean = false,
     val burstRemainingMs: Long = 0L,
+    val gpuBurstActive: Boolean = false,
+    val cpuGovernorWarning: String = "",
+    val gpuGovernorWarning: String = "",
+    val gpuGovernorResolved: String = "",
+    val cpuGovernorResolved: String = "",
+    val gpuStabilityResult: String = "",
     val clusters: List<ClusterLiveState> = emptyList(),
     val gpu: GpuLiveState = GpuLiveState(),
     val totalCpuLoadPct: Float = 0f,

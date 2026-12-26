@@ -1162,7 +1162,11 @@
     <string name="energy_hwcprio_title">اولویت Hardware Composer</string>
     <string name="energy_hwcprio_desc">به Hardware Composer اندروید (هال ترکیب تصویر نمایشگر) اولویت nice اختصاصی و بالاتر می‌دهد، مستقل از برنامه پیش‌زمینه. این اولویت از رده پیش‌زمینه و پردازش‌های سنگین پس‌زمینه بالاتر است، هرگز به SurfaceFlinger، سرویس‌های اصلی سیستم، برنامه‌های اولویت‌دار یا بازی‌های تنظیم‌شده دست نمی‌زند و با خاموش کردن، خاموشی صفحه یا توقف سرویس همه مقادیر اصلی را برمی‌گرداند.</string>
     <string name="energy_hwcprio_nice">مقدار nice برای Hardware Composer</string>
-    <string name="energy_hwcprio_nice_desc">مقدار nice رشته‌های Hardware Composer (از -15 تا -1، پیش‌فرض -10؛ هرگز -20). فقط وقتی اندروید آن را بازنشانی کند یا فرایند دوباره راه‌اندازی شود اعمال می‌شود.</string>
+    <string name="energy_hwcprio_nice_desc">مقدار nice رشته‌های Hardware Composer (از -20 تا -1، پیش‌فرض -10). فقط وقتی اندروید آن را بازنشانی کند یا فرایند دوباره راه‌اندازی شود اعمال می‌شود.</string>
+    <string name="energy_sysuiprio_title">اولویت System UI</string>
+    <string name="energy_sysuiprio_desc">به پردازش System UI (نوار وضعیت، اعلان‌ها، برنامه‌های اخیر و پویانمایی‌ها) اولویت nice بالاتر می‌دهد. رشته‌های پس‌زمینه و بلادرنگ تغییر نمی‌کنند. با خاموش کردن، خاموشی صفحه یا توقف سرویس مقادیر اصلی برمی‌گردند.</string>
+    <string name="energy_sysuiprio_nice">مقدار nice برای System UI</string>
+    <string name="energy_sysuiprio_nice_desc">مقدار nice رشته‌های System UI (از -20 تا -1، پیش‌فرض -10). مقدار -20 قوی‌ترین است و ممکن است باعث خش صدا یا تأخیر لمس شود.</string>
     <string name="launcher_pin_title">سنجاق کردن لانچر به هسته‌ها</string>
     <string name="launcher_pin_desc">همه نخ‌های لانچر پیش‌فرض را به هسته‌های انتخاب‌شده (CPU0-CPU7) سنجاق می‌کند. با بازگشت به صفحه اصلی و حدود ۱ ثانیه بعد، یا پس از بیدار شدن دوباره اعمال می‌شود؛ در صفحه اصلی هر چند ثانیه وابستگی را بررسی می‌کند و فقط در صورت تفاوت taskset را اجرا می‌کند. هرگز لانچر را بین cpusets یا هسته‌های آنلاین/آفلاین جابه‌جا نمی‌کند. با خاموش کردن یا توقف فرمانروا به همه هسته‌ها آزاد می‌شود.</string>
     <string name="launcher_pin_chip_cpu">CPU%1$d</string>
@@ -1236,4 +1240,25 @@
     <string name="frame_pacer_cooldown_desc">مدتی که نخ بازگردانده‌شده یا ناموفق نادیده گرفته می‌شود تا دوباره بتواند تقویت شود.</string>
     <string name="frame_pacer_duty_title">بودجه کارکرد</string>
     <string name="frame_pacer_duty_desc">حداکثر سهم هر پنجره 10 ثانیه‌ای که صرف تقویت می‌شود. پس از مصرف، تقویت جدیدی شروع نمی‌شود و تقویت‌های نگه‌داشته منقضی می‌شوند.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">حاکمران‌های پایه</string>
+    <string name="tuning_cpu_base_gov">حاکمران پایه CPU</string>
+    <string name="tuning_cpu_base_gov_desc">خودکار رفتار عادی performance/powersave را حفظ می‌کند. انتخاب مشخص با قاطعیت نوشته و دوباره اعمال می‌شود؛ محدودیت‌های فرکانس همچنان اعمال می‌شوند.</string>
+    <string name="tuning_gpu_base_gov">حاکمران پایه GPU</string>
+    <string name="tuning_gpu_base_gov_desc">خودکار در صورت وجود performance را استفاده می‌کند و پس از بازنویسی‌های مکرر ممکن است یک آزمون پایداری اجرا کند. انتخاب مشخص با قاطعیت حفظ می‌شود.</string>
+    <string name="tuning_base_gov_no_options">هیچ گزینه حاکمران CPU در همه سیاست‌ها پیدا نشد.</string>
+    <string name="tuning_gpu_base_gov_unavailable">گره حاکمران devfreq برای GPU پیدا نشد؛ فقط کنترل fix-OPP.</string>
+    <string name="tuning_gpu_devfreq_node">گره devfreq: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">حاکمران فعلی: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">موجود: %1$s</string>
+    <string name="tuning_gov_status">وضعیت: %1$s</string>
+    <string name="tuning_gpu_stability_result">آزمون پایداری خودکار GPU: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">هسته scaling_min_freq را زیر این حاکمران نادیده می‌گیرد؛ فقط فرکانس بیشینه نوشته می‌شود.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave پردازنده را کند نگه می‌دارد؛ کنترل فرکانس زیر این حاکمران نمی‌تواند آن را بالا ببرد.</string>
+    <string name="gov_warn_cpu_write_failed">نوشتن حاکمران CPU ناموفق بود. انتخاب حفظ و پس از 750 میلی‌ثانیه دوباره تلاش می‌شود.</string>
+    <string name="gov_warn_gpu_write_failed">نوشتن حاکمران GPU ناموفق بود. انتخاب حفظ و پس از 750 میلی‌ثانیه دوباره تلاش می‌شود.</string>
+    <string name="gov_warn_gpu_fallback">حاکمران GPU از OPP درخواستی پیروی نکرد؛ حالت خودکار به حاکمران قبلی برگشت.</string>
+    <string name="gov_warn_gpu_clock_mismatch">فرکانس GPU زیر این حاکمران از OPP درخواستی پیروی نکرد.</string>
+    <string name="gov_warn_gpu_test_none">GPU مکرراً بازنویسی شد، اما هیچ حاکمران قابل آزمونی ارائه نشد.</string>
+    <string name="gov_warn_gpu_test_done">آزمون پایداری حاکمران خودکار GPU پایان یافت.</string>
 </resources>

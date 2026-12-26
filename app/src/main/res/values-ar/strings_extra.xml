@@ -261,6 +261,10 @@
     <string name="scores_note">\"إرسال في Telegram\" ينسخ منشور درجاتك ويفتح قناة النتائج. الصقها في الدردشة هناك لإدراجها.</string>
     <string name="energy_hwcprio_title">أولوية مؤلف الأجهزة</string>
     <string name="energy_hwcprio_desc">يمنح Android Hardware Composer (تكوين العرض HAL) أولويته الرائعة المرتفعة، بشكل مستقل عن التطبيق الأمامي. فهو يتفوق على الطبقات الأمامية والخلفية، ولا يمس SurfaceFlinger أبدًا أو عمليات النظام الأساسية أو التطبيقات ذات الأولوية أو الألعاب التي تم تكوينها، ويستعيد كل قيمة أصلية عند إيقاف تشغيله أو إيقاف تشغيله على الشاشة أو عند توقف الخدمة.</string>
-    <string name="energy_hwcprio_nice">nice لـ Hardware Composernice لـ Hardware Composer</string>
-    <string name="energy_hwcprio_nice_desc">قيمة رائعة لسلاسل أدوات Composer (-15 إلى -1، الافتراضي -10؛ أبدًا -20). لا يُعاد تطبيقه إلا عند إعادة ضبط Android أو إعادة تشغيل العملية.</string>
+    <string name="energy_hwcprio_nice">nice لـ Hardware Composer</string>
+    <string name="energy_hwcprio_nice_desc">قيمة رائعة لسلاسل أدوات Composer (-20 إلى -1، الافتراضي -10). لا يُعاد تطبيقه إلا عند إعادة ضبط Android أو إعادة تشغيل العملية.</string>
+    <string name="energy_sysuiprio_title">أولوية System UI</string>
+    <string name="energy_sysuiprio_desc">يمنح عملية System UI (شريط الحالة والإشعارات والتطبيقات الأخيرة وحركاتها) أولوية nice أعلى. لا تُمس خيوط الخلفية أو الوقت الحقيقي. تُستعاد القيم عند الإيقاف أو إطفاء الشاشة أو توقف الخدمة.</string>
+    <string name="energy_sysuiprio_nice">nice لـ System UI</string>
+    <string name="energy_sysuiprio_nice_desc">قيمة nice لخيوط System UI (من -20 إلى -1، الافتراضي -10). القيمة -20 هي الأقوى وقد تسبب طقطقة في الصوت أو تأخرًا في اللمس.</string>
 </resources>

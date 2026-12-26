@@ -78,6 +78,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -281,7 +282,7 @@ class GovernorEngine(context: Context) {
     /** v6.0.0: the CPU ids of the running tick, reused by the stretched-sleep spike probe (no per-slice allocation). */
     private var tickCpuIds: List<Int> = emptyList()
     private val discovery = HardwareDiscovery(rootShell)
-    private val foregroundDetector = ForegroundDetector(appContext, rootShell)
+    private val foregroundDetector = ForegroundDetector(appContext, rootShell) { interaction.lastTouchMs }
 
     /** Sensor pinning (Nifty features). Own settings; runs only while the governor is running. */
     val sensorPinner = SensorPinner(appContext) { level, tag, msg -> log(level, tag, msg) }
@@ -429,6 +430,11 @@ class GovernorEngine(context: Context) {
     /** v2.7.0 Shared touch interaction signal (smart profiles + adaptive refresh). */
     val interaction = InteractionSignal(rootShell, engineScope) { l, t, m -> log(l, t, m) }
 
+    init {
+        // v9.3.1 (Section 1): additive listener wakes a stretched sleep immediately without touching onTouch.
+        interaction.addOnTouchListener { touchWake.trySend(Unit) }
+    }
+
     /** v2.7.1 Screen-off power analysis. */
     val screenOff = ScreenOffAnalyzer(appContext, rootShell, engineScope, { _config.value.screenOffAnalysisEnabled }) { l, t, m -> log(l, t, m) }
 
@@ -570,6 +576,8 @@ class GovernorEngine(context: Context) {
             prev.efficiencyMode != next.efficiencyMode ||
             prev.hwcPriorityEnabled != next.hwcPriorityEnabled ||
             prev.hwcPriorityNice != next.hwcPriorityNice ||
+            prev.systemUiPriorityEnabled != next.systemUiPriorityEnabled ||
+            prev.systemUiPriorityNice != next.systemUiPriorityNice ||
             prev.framePacerEnabled != next.framePacerEnabled ||
             prev.framePacerNice != next.framePacerNice ||
             prev.framePacerNiceStep != next.framePacerNiceStep ||
@@ -700,6 +708,47 @@ class GovernorEngine(context: Context) {
     private val policyPinState = mutableMapOf<Int, PolicyPinState>()
     private val lastWrittenGpuOppIndex = java.util.concurrent.atomic.AtomicReference<Int?>(null)
     private val failedWriteCooldownUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val failureLogThrottle = WriteRetryPolicy.FailureLogThrottle()
+
+    // v9.3.1 (Section 4/6): GPU override verifier, governor runtime and Auto stability test.
+    private val gpuOverrideVerifier = GpuOverrideVerifier()
+    private val gpuSpikeDetector = GpuSpikeDetector()
+    private var gpuOverrideTimes = ArrayDeque<Long>()
+    private var gpuStabilityState = GpuGovernorStabilityTest.State()
+    private var gpuStabilityLastTickMs = 0L
+    private var gpuStabilityOverridesSinceTick = 0
+    private var gpuStabilityTestedBootId: String = ""
+    private var gpuStabilitySavedKernel: String = ""
+    private var gpuStabilitySavedGovernor: String = ""
+    private var gpuKernelRelease: String = ""
+    private var gpuBootId: String = ""
+    private var gpuOriginalGovernor: String? = null
+    private var gpuActiveGovernor: String? = null
+    private var lastGpuGovWriteMs: Long = 0L
+    private var gpuAutoFallbackGovernor: String? = null
+    private var gpuGovernorVerifyAtMs = 0L
+    private var gpuGovernorVerifyTargetIndex: Int? = null
+    private var gpuGovernorVerifyChoice: String? = null
+    private var gpuGovernorVerifyPrevious: String? = null
+    private val gpuGovernorStabilityFile by lazy { File(appContext.filesDir, "gpu_governor_stability.json") }
+
+    // v9.3.1 (Section 3): GPU-only spike burst state.
+    private var gpuSpikeDetectorState = GpuSpikeDetector.State()
+    private var gpuBurstEndTimeMs = 0L
+
+    // v9.3.1 (Section 1/2): stretched sleep wake channel and probe state.
+    private val touchWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private var stretchProbeUnavailableLogged = false
+    private var stretchBaselineGpuLoadPct: Float? = null
+
+    @Volatile private var cpuGovernorWarning: String = ""
+    @Volatile private var gpuGovernorWarning: String = ""
+    @Volatile private var cpuGovernorResolved: String = ""
+    @Volatile private var gpuGovernorResolved: String = ""
+    @Volatile private var gpuStabilityResult: String = ""
+    @Volatile private var lastGpuFastOwned: Boolean = false
+    private var gpuSleepGovernorSwitched: Boolean = false
+    private var gpuSleepGovernorSaved: String? = null
 
     // v2.7.4 adaptive polling state (written by the control tick, read by the control loop)
     private var pollState = PollPolicy.State()
@@ -1838,6 +1887,26 @@ class GovernorEngine(context: Context) {
             controlCpuWriter.start()
             controlGpuWriter.start()
 
+            // v9.3.1 (Section 6/7): read the real original GPU governor before any write and keep it in the backup.
+            val gpuGovPath = hw.gpu.devfreqGovernorPath
+            val currentGpuGov = hw.gpu.devfreqGovernor?.trim()?.takeIf { it.isNotEmpty() }
+                ?: gpuGovPath?.let { rootShell.readFile(it)?.trim()?.takeIf { g -> g.isNotEmpty() } }
+            val existingBackup = storage.loadOriginalHardwareBackup()
+            val savedGpuOrig = existingBackup?.gpuOriginalGovernor?.trim()?.takeIf { it.isNotEmpty() }
+            val realOriginalGpuGov = savedGpuOrig ?: currentGpuGov
+            gpuOriginalGovernor = realOriginalGpuGov
+            // Restore the saved original if a previous run stopped without restoring it, before applying our choice.
+            if (gpuGovPath != null && savedGpuOrig != null && currentGpuGov != null &&
+                !currentGpuGov.equals(savedGpuOrig, ignoreCase = true)
+            ) {
+                if (safeWriteSysfs(gpuGovPath, savedGpuOrig)) {
+                    lastGpuGovWriteMs = System.currentTimeMillis()
+                    log(LogLevel.INFO, "GpuGov", "Startup restored original GPU governor '$savedGpuOrig' before applying the setting.")
+                }
+            }
+            val effectiveStartingGpuGov = if (savedGpuOrig != null && currentGpuGov != null &&
+                !currentGpuGov.equals(savedGpuOrig, ignoreCase = true)
+            ) (if (failedWriteCooldownUntil[gpuGovPath.orEmpty()] == null) savedGpuOrig else currentGpuGov) else currentGpuGov
             val backup = OriginalHardwareBackup(
                 cpus = hw.cpuPolicies.map {
                     OriginalCpuBackup(
@@ -1847,35 +1916,19 @@ class GovernorEngine(context: Context) {
                         maxFreqKhz = it.origMaxFreqKhz
                     )
                 },
-                fixOppPath = hw.gpu.gpufreqFixOppPath
+                fixOppPath = hw.gpu.gpufreqFixOppPath,
+                gpuGovernorPath = gpuGovPath,
+                gpuOriginalGovernor = realOriginalGpuGov
             )
             storage.saveOriginalHardwareBackup(backup)
             installCrashRestoreHook()
 
             batteryEstimator.resetSession()
             resetLoopState()
-            for (policy in hw.cpuPolicies) {
-                val availGovsRaw = rootShell.readFile("${policy.path}/scaling_available_governors").orEmpty()
-                val availGovs = availGovsRaw.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
-                val switched = ("performance" in availGovs) &&
-                    safeWriteSysfs("${policy.path}/scaling_governor", "performance")
-                if (switched) {
-                    policyPinState[policy.policyId] = PolicyPinState(maxOnly = true, minWorksInPerformance = false)
-                    log(
-                        LogLevel.INFO,
-                        "CpuPin",
-                        "policy${policy.policyId} governor -> performance (default; orig=${policy.origGovernor})"
-                    )
-                    continue
-                } else {
-                    storage.setPerformancePinPolicy(policy.policyId, false)
-                    log(LogLevel.WARN, "CpuPin", "performance governor unavailable; back to min/max pinning.")
-                }
-                val ok = safeWriteSysfs("${policy.path}/scaling_governor", "powersave")
-                if (ok) {
-                    log(LogLevel.INFO, "Governor", "policy${policy.policyId} governor -> powersave (orig=${policy.origGovernor})")
-                }
-            }
+            loadGpuIdentityAndStore()
+            gpuActiveGovernor = effectiveStartingGpuGov
+            applyCpuBaseGovernors(hw, _config.value)
+            applyGpuGovernorOnStart(hw, _config.value)
 
             _telemetry.update { it.copy(isRunning = true, rootGranted = true) }
             log(LogLevel.INFO, "Engine", "Control loop started (poll=${_config.value.pollIntervalMs}ms).")
@@ -2112,17 +2165,39 @@ class GovernorEngine(context: Context) {
     private suspend fun sleepStretched(totalMs: Long, sliceMs: Long) {
         val touchAtStart = interaction.lastTouchMs
         val cfgAtStart = _config.value
-        val cpuIds = tickCpuIds
-        val probeBase = if (cpuIds.isNotEmpty()) readProcStatDirect() else null
-        // Each probe is compared with the previous one, so the load it reports is the last PROBE slice only; a spike
-        // is not diluted by the quiet milliseconds before it.
-        var probePrev = probeBase
+        val hw = _hardwareSpec.value
+        val cpuIds = tickCpuIds.ifEmpty { allCpuIdsFor(hw.cpuPolicies) }
+        val lockedGed = lockedGedLoadPath
+        val probePaths = listOfNotNull("/proc/stat", lockedGed)
+        // Drain a stale wake poke from before this stretch.
+        while (touchWake.tryReceive().isSuccess) { /* drop */ }
+
+        fun parseProbe(values: List<String>?): Pair<Map<Int, CpuTickSnapshot>?, Float?> {
+            if (values == null || values.size != probePaths.size) return null to null
+            val ticks = SysfsParsers.parseProcStat(values[0]).takeIf { it.isNotEmpty() }
+            val gpuLoad = lockedGed?.let { path ->
+                val idx = probePaths.indexOf(path)
+                if (idx >= 0) SysfsParsers.parseGpuUtilPct(values[idx]) else null
+            }
+            return ticks to gpuLoad
+        }
+
+        val baseProbe = if (cpuIds.isNotEmpty()) parseProbe(readStretchProbe(probePaths)) else (null to null)
+        var probePrevTicks = baseProbe.first
+        var prevGpuLoad = baseProbe.second
         var remaining = totalMs
         var lastProbeAt = android.os.SystemClock.elapsedRealtime()
         while (remaining > 0L) {
             val slice = minOf(remaining, sliceMs.coerceAtLeast(15L))
-            delay(slice)
+            val wokeByTouch = kotlinx.coroutines.withTimeoutOrNull(slice) {
+                touchWake.receive()
+                true
+            } == true
             remaining -= slice
+            if (wokeByTouch) {
+                pollState = PollPolicy.State()
+                return
+            }
             if (remaining <= 0L) return
             val cfgNow = _config.value
             if (interaction.lastTouchMs != touchAtStart ||
@@ -2134,33 +2209,67 @@ class GovernorEngine(context: Context) {
                 pollState = PollPolicy.State()
                 return
             }
-            if (probeBase != null && cpuIds.isNotEmpty()) {
+            if (probePrevTicks != null && cpuIds.isNotEmpty()) {
                 val nowTick = android.os.SystemClock.elapsedRealtime()
                 if (nowTick - lastProbeAt >= STRETCH_PROBE_MIN_GAP_MS) {
                     lastProbeAt = nowTick
-                    val curr = readProcStatDirect()
+                    val (curr, gpuLoad) = parseProbe(readStretchProbe(probePaths))
                     if (curr != null) {
-                        val prevProbe = probePrev
-                        probePrev = curr
-                        if (prevProbe != null) {
-                            val load = SysfsParsers.computeTotalCpuLoadPct(cpuIds, prevProbe, curr)
-                            if (load >= PollPolicy.STRETCH_WAKE_LOAD_PCT) {
+                        val prevTicks = probePrevTicks
+                        if (prevTicks != null) {
+                            val res = StretchWakePolicy.evaluate(
+                                policies = hw.cpuPolicies,
+                                prevTicks = prevTicks,
+                                currTicks = curr,
+                                prevGpuLoadPct = prevGpuLoad,
+                                gpuLoadPct = gpuLoad,
+                                useBusiestCore = cfgNow.cpuLoadUsesBusiestCore
+                            )
+                            if (res.wake) {
+                                // Hand the probe's previous snapshot to the next tick so its own load/spike
+                                // calculation sees the same spike window and can start the launch burst.
+                                res.baselinePrevTicks?.let { prevCpuTicks = it }
+                                val gpuSpiked = gpuLoad != null &&
+                                    (gpuLoad >= StretchWakePolicy.GPU_WAKE_LOAD_PCT ||
+                                        ((res.gpuRisePct ?: 0f) >= StretchWakePolicy.GPU_WAKE_RISE_PCT))
+                                if (gpuSpiked) stretchBaselineGpuLoadPct = res.baselineGpuLoadPct
                                 pollState = PollPolicy.State()
                                 return
                             }
                         }
+                        probePrevTicks = curr
+                        if (gpuLoad != null) prevGpuLoad = gpuLoad
                     }
                 }
             }
         }
     }
 
-    /** v6.0.0: /proc/stat read by the app itself (no shell, no root), for the stretched sleep's spike probe. */
-    private fun readProcStatDirect(): Map<Int, CpuTickSnapshot>? = try {
-        val parsed = SysfsParsers.parseProcStat(File("/proc/stat").readText())
-        if (parsed.isEmpty()) null else parsed
-    } catch (_: Throwable) {
-        null
+    /**
+     * v9.3.1 (Section 2): stretched-sleep probe through the existing root fast reader only when it is ready.
+     * No shell fallback and no process fork; unavailable is logged once per session.
+     */
+    private suspend fun readStretchProbe(paths: List<String>): List<String>? {
+        if (!fastReader.isReady) {
+            fastReader.startAsync()
+            if (!stretchProbeUnavailableLogged) {
+                stretchProbeUnavailableLogged = true
+                log(LogLevel.INFO, "Poll", "Stretched-sleep probe unavailable (root fast reader not ready); sleep ends only by touch/screen/config.")
+            }
+            return null
+        }
+        val values = try {
+            fastReader.read(paths)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        if (values == null && !stretchProbeUnavailableLogged) {
+            stretchProbeUnavailableLogged = true
+            log(LogLevel.INFO, "Poll", "Stretched-sleep probe unavailable (root fast reader refused); sleep ends only by touch/screen/config.")
+        }
+        return values
     }
 
     /** Power button seen while the screen is off: leave sleep saving and boost clocks before the screen lights. */
@@ -2345,6 +2454,43 @@ class GovernorEngine(context: Context) {
             }
             val gpuOpps = hw.gpu.oppTable
             val fixPath = hw.gpu.gpufreqFixOppPath
+            // v9.3.1 (Section 6): sleep saving must reach the lowest GPU clock under the chosen governor.
+            // Reset override tracking so no verifier rewrites happen during sleep, and if performance blocks
+            // the lowest OPP switch to the saved original governor (restored on wake).
+            gpuOverrideVerifier.reset()
+            gpuGovernorVerifyAtMs = 0L
+            lastWrittenGpuOppIndex.set(null)
+            val devfreqGovPath = hw.gpu.devfreqGovernorPath
+            if (devfreqGovPath != null && hw.gpu.availableGovernors.isNotEmpty()) {
+                if (gpuOriginalGovernor.isNullOrBlank()) {
+                    gpuOriginalGovernor = hw.gpu.devfreqGovernor?.trim()?.takeIf { it.isNotEmpty() } ?: gpuActiveGovernor
+                }
+                var sleepGov = GpuGovernorPolicy.governorForSleep(
+                    choice = cfg.gpuBaseGovernor,
+                    available = hw.gpu.availableGovernors,
+                    originalGovernor = gpuOriginalGovernor,
+                    performanceBlocksLowest = true
+                )
+                if (!GpuGovernorPolicy.isSpecific(cfg.gpuBaseGovernor)) {
+                    val saved = gpuStabilitySavedGovernor.trim().lowercase()
+                    if (saved.isNotEmpty() && gpuStabilitySavedKernel == gpuKernelRelease && saved != "performance" &&
+                        saved in hw.gpu.availableGovernors.map { it.lowercase() }
+                    ) {
+                        sleepGov = saved
+                    }
+                }
+                if (sleepGov != null && sleepGov != gpuActiveGovernor) {
+                    lastGpuGovWriteMs = System.currentTimeMillis()
+                    val ok = safeWriteSysfs(devfreqGovPath, sleepGov)
+                    if (ok) {
+                        lastGpuGovWriteMs = System.currentTimeMillis()
+                        gpuSleepGovernorSaved = gpuActiveGovernor
+                        gpuSleepGovernorSwitched = true
+                        gpuActiveGovernor = sleepGov
+                        log(LogLevel.INFO, "GpuGov", "Sleep saving: GPU governor -> $sleepGov so the lowest clock can be reached.")
+                    }
+                }
+            }
             if (gpuOpps.isNotEmpty() && fixPath != null) {
                 val lowestOppIdx = gpuOpps.first().oppIndex
                 if (safeWriteSysfs(fixPath, lowestOppIdx.toString())) {
@@ -2385,6 +2531,33 @@ class GovernorEngine(context: Context) {
                 SleepWakeReason.DISABLED -> {
                     log(LogLevel.INFO, "ScreenOff", "Screen-off saving disabled: control resumed.")
                 }
+            }
+            // v9.3.1: restore the configured/learned GPU governor after sleep saving.
+            if (gpuSleepGovernorSwitched) {
+                val hw = _hardwareSpec.value
+                val path = hw.gpu.devfreqGovernorPath
+                val cfgNow = _config.value
+                val desired = desiredGpuGovernor(cfgNow, hw.gpu, null) ?: gpuSleepGovernorSaved
+                if (path != null && !desired.isNullOrBlank()) {
+                    failedWriteCooldownUntil.remove(path)
+                    lastGpuGovWriteMs = System.currentTimeMillis()
+                    if (safeWriteSysfs(path, desired)) {
+                        lastGpuGovWriteMs = System.currentTimeMillis()
+                        gpuActiveGovernor = desired
+                        if (gpuGovernorWarning == BaseGovernorPolicy.WARN_GPU_WRITE_FAILED) {
+                            gpuGovernorWarning = ""
+                        }
+                    } else {
+                        gpuGovernorWarning = BaseGovernorPolicy.WARN_GPU_WRITE_FAILED
+                        log(LogLevel.WARN, "GpuGov", "Wake: could not restore GPU governor '$desired'; will retry in the control tick.")
+                    }
+                }
+                gpuSleepGovernorSwitched = false
+                gpuSleepGovernorSaved = null
+                gpuGovernorVerifyAtMs = 0L
+                gpuOverrideVerifier.reset()
+                lastWrittenGpuOppIndex.set(null)
+                staticReadDirty = true
             }
             wakeSignal.complete(Unit)
         }
@@ -2457,6 +2630,18 @@ class GovernorEngine(context: Context) {
                     safeWriteSysfs("${p.path}/scaling_min_freq", p.origMinFreqKhz.toString())
                     safeWriteSysfs("${p.path}/scaling_max_freq", p.origMaxFreqKhz.toString())
                 }
+                val gpuGovPath = hw.gpu.devfreqGovernorPath
+                val gpuGovOrig = gpuOriginalGovernor?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: hw.gpu.devfreqGovernor?.trim()?.takeIf { it.isNotEmpty() }
+                if (gpuGovPath != null && gpuGovOrig != null) {
+                    failedWriteCooldownUntil.remove(gpuGovPath)
+                    val ok = safeWriteSysfs(gpuGovPath, gpuGovOrig)
+                    log(
+                        if (ok) LogLevel.INFO else LogLevel.ERROR,
+                        "GpuGov",
+                        "Restore GPU governor ($gpuGovPath <- $gpuGovOrig): ${if (ok) "OK" else "FAILED"}"
+                    )
+                }
                 hw.gpu.gpufreqFixOppPath?.let { path ->
                     val ok = safeWriteSysfs(path, "-1")
                     log(
@@ -2482,11 +2667,24 @@ class GovernorEngine(context: Context) {
             driftCount.clear()
             policyPinState.clear()
             lastWrittenGpuOppIndex.set(null)
+            gpuOverrideVerifier.resetAll()
+            gpuOverrideTimes.clear()
+            gpuGovernorVerifyAtMs = 0L
+            gpuGovernorVerifyChoice = null
+            gpuGovernorVerifyPrevious = null
+            gpuGovernorVerifyTargetIndex = null
+            gpuSleepGovernorSwitched = false
+            gpuSleepGovernorSaved = null
+            cpuGovernorWarning = ""
+            gpuGovernorWarning = ""
             _telemetry.update {
                 it.copy(
                     isRunning = false,
                     burstActive = false,
                     burstRemainingMs = 0L,
+                    gpuBurstActive = false,
+                    cpuGovernorWarning = "",
+                    gpuGovernorWarning = "",
                     tempThrottleActive = false,
                     powerThrottleActive = false,
                     ddrPinned = false,
@@ -2502,6 +2700,17 @@ class GovernorEngine(context: Context) {
             safeWriteSysfs("${cpu.policyPath}/scaling_max_freq", cpu.maxFreqKhz.toString())
             safeWriteSysfs("${cpu.policyPath}/scaling_min_freq", cpu.minFreqKhz.toString())
             safeWriteSysfs("${cpu.policyPath}/scaling_governor", cpu.governor)
+        }
+        val gpuGovPath = backup.gpuGovernorPath
+        val gpuGovOrig = backup.gpuOriginalGovernor
+        if (!gpuGovPath.isNullOrBlank() && !gpuGovOrig.isNullOrBlank()) {
+            failedWriteCooldownUntil.remove(gpuGovPath)
+            val ok = safeWriteSysfs(gpuGovPath, gpuGovOrig)
+            log(
+                if (ok) LogLevel.INFO else LogLevel.ERROR,
+                "GpuGov",
+                "Restore GPU governor ($gpuGovPath <- $gpuGovOrig): ${if (ok) "OK" else "FAILED"}"
+            )
         }
         backup.fixOppPath?.let { path ->
             val ok = safeWriteSysfs(path, "-1")
@@ -2705,6 +2914,7 @@ class GovernorEngine(context: Context) {
             }
             if (staticDue) list.addAll(staticPaths)
             hw.gpu.gpufreqStatusPath?.let { list.add(it) }
+            hw.gpu.devfreqGovernorPath?.let { list.add(it) }
             list.addAll(gedCandidatesToRead)
             tempSensor?.let { list.add(it.path) }
             cpuSensor?.let { list.add(it.path) }
@@ -2802,10 +3012,31 @@ class GovernorEngine(context: Context) {
         }
         prevCpuTicks = currTicks
 
-        // 3. Launch burst (Normal mode only)
-        if (activeMode == GovernorMode.NORMAL && modeProfile.launchBurstEnabled && modeProfile.launchBurstDurationMs > 0L &&
-            launchBurstAllowed(modeProfile)
-        ) {
+        // v9.3.1 (Section 3): the GPU status/load used for the early GPU-spike decision is kept and reused
+        // by the GPU scaling block later in this same tick (the status file is not parsed twice).
+        val gpuSpec = hw.gpu
+        val earlyGpuReady = gpuSpec.discovered && gpuSpec.oppTable.isNotEmpty()
+        val rawStatusText = if (earlyGpuReady) gpuSpec.gpufreqStatusPath?.let { batch[it].orEmpty() }.orEmpty() else ""
+        val statusParsed = if (earlyGpuReady) {
+            SysfsParsers.parseGpufreqStatus(rawStatusText, gpuSpec.oppTable)
+        } else {
+            ParsedGpufreqStatus()
+        }
+        val (rawGpuLoad, activeLoadPath) = if (earlyGpuReady) {
+            resolveGedGpuLoad(
+                candidates = gedCandidatesToRead,
+                batch = batch,
+                statusUtilFallback = statusParsed.utilPct
+            )
+        } else {
+            0f to "none"
+        }
+
+        // 3. Launch burst (Normal mode only) + separate GPU-only spike burst.
+        val launchBurstGateAllowed = activeMode == GovernorMode.NORMAL &&
+            modeProfile.launchBurstEnabled && modeProfile.launchBurstDurationMs > 0L &&
+            isScreenInteractive && !isSleepSaving && launchBurstAllowed(modeProfile)
+        if (launchBurstGateAllowed) {
             val spikeDetected = maxLoadSpike >= modeProfile.launchSpikeThresholdPct
             if (appChanged || spikeDetected) {
                 val reason = if (appChanged) "app switch ($fgPkg)" else "load spike (+${maxLoadSpike.toInt()}%)"
@@ -2817,9 +3048,42 @@ class GovernorEngine(context: Context) {
         } else {
             burstEndTimeMs = 0L
         }
+        // GPU spike detector runs every tick so cooldown/armed state follows load and clock changes.
+        val stretchGpuBaseline = stretchBaselineGpuLoadPct
+        if (stretchGpuBaseline != null) {
+            stretchBaselineGpuLoadPct = null
+            if (earlyGpuReady) gpuSpikeDetectorState = gpuSpikeDetectorState.copy(prevLoadPct = stretchGpuBaseline)
+        }
+        val gpuBurstWasActive = nowMs < gpuBurstEndTimeMs
+        val gpuSpikePrevLoad = gpuSpikeDetectorState.prevLoadPct
+        val spikeResult = gpuSpikeDetector.step(
+            gpuSpikeDetectorState,
+            GpuSpikeDetector.Input(
+                nowMs = nowMs,
+                loadPct = if (earlyGpuReady) rawGpuLoad else null,
+                freqKhz = statusParsed.freqKhz,
+                gateAllowed = launchBurstGateAllowed && !arbiterState.gpuCutoff,
+                gpuBurstActive = gpuBurstWasActive
+            )
+        )
+        gpuSpikeDetectorState = spikeResult.state
+        if (spikeResult.trigger) {
+            gpuBurstEndTimeMs = nowMs + modeProfile.launchBurstDurationMs
+            val rise = if (gpuSpikePrevLoad >= 0f) rawGpuLoad - gpuSpikePrevLoad else 0f
+            log(
+                LogLevel.INFO,
+                "Burst",
+                "GPU burst ${modeProfile.launchBurstDurationMs}ms triggered by GPU spike (+${rise.toInt()}%, load ${rawGpuLoad.roundToInt()}%)"
+            )
+        }
+        if (!launchBurstGateAllowed) {
+            // Existing app/CPU burst expiry also ends any GPU-only burst when bursts are gated off.
+            gpuBurstEndTimeMs = 0L
+        }
         // v3.6.6 fast wake: a power-button wake forces max clocks for a moment, whatever the burst setting is.
         if (nowMs < wakeBoostUntilMs && burstEndTimeMs < wakeBoostUntilMs) burstEndTimeMs = wakeBoostUntilMs
         val burstActive = nowMs < burstEndTimeMs
+        val gpuBurstActive = nowMs < gpuBurstEndTimeMs
         val burstRemaining = (burstEndTimeMs - nowMs).coerceAtLeast(0L)
 
         setTickPhase(TickPhase.POWER)
@@ -3281,122 +3545,126 @@ class GovernorEngine(context: Context) {
 
         setTickPhase(TickPhase.SMOOTH_GATE)
         // 5c. v3.8.0 smooth power limit gate (OFF by default; falls back to the plain cap on any doubt)
-        run {
-            // Gaps over 1 s are a pause (screen off, idle), not loop speed: ignore them. Faster average so one slow tick
-            // does not keep the limiter paused for seconds.
-            val gapRaw = if (smoothLastTickMs > 0L) nowMs - smoothLastTickMs else 0L
-            smoothLastTickMs = nowMs
-            if (gapRaw in 1L..1000L) {
-                val gap = gapRaw.toFloat()
-                smoothTickGapMs = if (smoothTickGapMs <= 0f) gap else smoothTickGapMs * 0.7f + gap * 0.3f
-            }
-            val manualSliceMs = SmoothSlice.clampMs(cfg.smoothSliceMs)
-            val autoSlice = cfg.smoothSliceAuto
-            if (manualSliceMs != lastManualSliceMs) {
-                if (lastManualSliceMs > 0) {
-                    log(LogLevel.INFO, "SmoothSlice", "Slice length set to $manualSliceMs ms (setting changed).")
+        // 9.3.1 build fix: local function = its own JVM method (runControlTick passed the 64 KB per-method limit).
+        fun updateSmoothPowerGate() {
+            run {
+                // Gaps over 1 s are a pause (screen off, idle), not loop speed: ignore them. Faster average so one slow tick
+                // does not keep the limiter paused for seconds.
+                val gapRaw = if (smoothLastTickMs > 0L) nowMs - smoothLastTickMs else 0L
+                smoothLastTickMs = nowMs
+                if (gapRaw in 1L..1000L) {
+                    val gap = gapRaw.toFloat()
+                    smoothTickGapMs = if (smoothTickGapMs <= 0f) gap else smoothTickGapMs * 0.7f + gap * 0.3f
                 }
-                lastManualSliceMs = manualSliceMs
-            }
-            if (autoSlice != lastSliceAuto) {
-                lastSliceAuto = autoSlice
-                if (autoSlice) {
-                    sliceLearner.reset()
-                    log(LogLevel.INFO, "SmoothSlice", "Automatic slice learning on: starts at $manualSliceMs ms, only in long game sessions under the power limit.")
+                val manualSliceMs = SmoothSlice.clampMs(cfg.smoothSliceMs)
+                val autoSlice = cfg.smoothSliceAuto
+                if (manualSliceMs != lastManualSliceMs) {
+                    if (lastManualSliceMs > 0) {
+                        log(LogLevel.INFO, "SmoothSlice", "Slice length set to $manualSliceMs ms (setting changed).")
+                    }
+                    lastManualSliceMs = manualSliceMs
+                }
+                if (autoSlice != lastSliceAuto) {
+                    lastSliceAuto = autoSlice
+                    if (autoSlice) {
+                        sliceLearner.reset()
+                        log(LogLevel.INFO, "SmoothSlice", "Automatic slice learning on: starts at $manualSliceMs ms, only in long game sessions under the power limit.")
+                    } else {
+                        sliceLearner.abortTrial()
+                        smoothSched.values.forEach { it.minPhaseMs = manualSliceMs.toLong() }
+                        log(LogLevel.INFO, "SmoothSlice", "Automatic slice learning off: using $manualSliceMs ms.")
+                    }
+                }
+                val thermalCapActive = currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f
+                val wanted = effPowerThrottle.smoothPowerLimit && (powerThrottleActive || thermalCapActive)
+                var reason: String? = null
+                if (wanted) {
+                    val rate = smoothSched.values.maxOfOrNull { it.switchesPerSec(nowMs) } ?: 0f
+                    if (rate > SmoothPowerLimiter.MAX_SWITCHES_PER_SEC * 2f) {
+                        smoothDisabledUntilMs = nowMs + SmoothPowerLimiter.BACKOFF_MS
+                    }
+                    // Too many writes: make phases longer; relax again when calm.
+                    for ((schedId, sc) in smoothSched) {
+                        val floorPhase = effectiveSliceMs(schedId, manualSliceMs, autoSlice).toLong()
+                        sc.minPhaseMs = when {
+                            rate > SmoothPowerLimiter.MAX_SWITCHES_PER_SEC -> (sc.minPhaseMs * 2).coerceAtMost(SmoothPowerLimiter.MAX_PHASE_MS)
+                            rate < SmoothPowerLimiter.MAX_SWITCHES_PER_SEC / 2f -> (sc.minPhaseMs - 10L).coerceAtLeast(floorPhase)
+                            else -> sc.minPhaseMs.coerceAtLeast(floorPhase)
+                        }
+                    }
+                    reason = SmoothPowerLimiter.gate(
+                        pollMs = cfg.pollIntervalMs,
+                        avgTickGapMs = smoothTickGapMs,
+                        switchesPerSec = rate,
+                        nowMs = nowMs,
+                        disabledUntilMs = smoothDisabledUntilMs
+                    )
+                }
+                val nowActive = wanted && reason == null
+                if (nowActive) {
+                    val settled = nowMs - lastPowerStepMs >= 1000L
+                    // Watt-based trim only follows the power limit; thermal-only runs get no trim.
+                    smoothTrimValue = smoothTrim.update(nowMs, avgWatts, effPowerThrottle.limitWatts, powerThrottleActive, settled)
                 } else {
-                    sliceLearner.abortTrial()
-                    smoothSched.values.forEach { it.minPhaseMs = manualSliceMs.toLong() }
-                    log(LogLevel.INFO, "SmoothSlice", "Automatic slice learning off: using $manualSliceMs ms.")
+                    resetSmoothPowerLimit()
+                    smoothActive = false
                 }
-            }
-            val thermalCapActive = currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f
-            val wanted = effPowerThrottle.smoothPowerLimit && (powerThrottleActive || thermalCapActive)
-            var reason: String? = null
-            if (wanted) {
-                val rate = smoothSched.values.maxOfOrNull { it.switchesPerSec(nowMs) } ?: 0f
-                if (rate > SmoothPowerLimiter.MAX_SWITCHES_PER_SEC * 2f) {
-                    smoothDisabledUntilMs = nowMs + SmoothPowerLimiter.BACKOFF_MS
-                }
-                // Too many writes: make phases longer; relax again when calm.
-                for ((schedId, sc) in smoothSched) {
-                    val floorPhase = effectiveSliceMs(schedId, manualSliceMs, autoSlice).toLong()
-                    sc.minPhaseMs = when {
-                        rate > SmoothPowerLimiter.MAX_SWITCHES_PER_SEC -> (sc.minPhaseMs * 2).coerceAtMost(SmoothPowerLimiter.MAX_PHASE_MS)
-                        rate < SmoothPowerLimiter.MAX_SWITCHES_PER_SEC / 2f -> (sc.minPhaseMs - 10L).coerceAtLeast(floorPhase)
-                        else -> sc.minPhaseMs.coerceAtLeast(floorPhase)
-                    }
-                }
-                reason = SmoothPowerLimiter.gate(
-                    pollMs = cfg.pollIntervalMs,
-                    avgTickGapMs = smoothTickGapMs,
-                    switchesPerSec = rate,
-                    nowMs = nowMs,
-                    disabledUntilMs = smoothDisabledUntilMs
-                )
-            }
-            val nowActive = wanted && reason == null
-            if (nowActive) {
-                val settled = nowMs - lastPowerStepMs >= 1000L
-                // Watt-based trim only follows the power limit; thermal-only runs get no trim.
-                smoothTrimValue = smoothTrim.update(nowMs, avgWatts, effPowerThrottle.limitWatts, powerThrottleActive, settled)
-            } else {
-                resetSmoothPowerLimit()
-                smoothActive = false
-            }
-            if (wanted) {
-                // Same cause = one line (the numbers in the text change every tick); repeat at most every 10 s.
-                val key = reason?.filterNot { it.isDigit() }
-                if (key != smoothGateReason) {
-                    val wasPaused = smoothGateReason != null
-                    smoothGateReason = key
-                    if (reason != null) {
+                if (wanted) {
+                    // Same cause = one line (the numbers in the text change every tick); repeat at most every 10 s.
+                    val key = reason?.filterNot { it.isDigit() }
+                    if (key != smoothGateReason) {
+                        val wasPaused = smoothGateReason != null
+                        smoothGateReason = key
+                        if (reason != null) {
+                            smoothLastGateLogMs = nowMs
+                            log(LogLevel.WARN, "SmoothLimit", "Smooth power limit paused: $reason (poll ${cfg.pollIntervalMs}ms). Using the normal cap.")
+                        } else if (wasPaused) {
+                            log(LogLevel.INFO, "SmoothLimit", "Smooth power limit resumed (${smoothTickGapMs.roundToInt()}ms per tick).")
+                        }
+                    } else if (reason != null && nowMs - smoothLastGateLogMs >= 10_000L) {
                         smoothLastGateLogMs = nowMs
-                        log(LogLevel.WARN, "SmoothLimit", "Smooth power limit paused: $reason (poll ${cfg.pollIntervalMs}ms). Using the normal cap.")
-                    } else if (wasPaused) {
-                        log(LogLevel.INFO, "SmoothLimit", "Smooth power limit resumed (${smoothTickGapMs.roundToInt()}ms per tick).")
+                        log(LogLevel.WARN, "SmoothLimit", "Still paused: $reason (poll ${cfg.pollIntervalMs}ms).")
                     }
-                } else if (reason != null && nowMs - smoothLastGateLogMs >= 10_000L) {
-                    smoothLastGateLogMs = nowMs
-                    log(LogLevel.WARN, "SmoothLimit", "Still paused: $reason (poll ${cfg.pollIntervalMs}ms).")
+                } else {
+                    smoothGateReason = null
                 }
-            } else {
-                smoothGateReason = null
-            }
-            if (nowActive && !smoothActive) {
-                log(LogLevel.INFO, "SmoothLimit", "Smooth power limit active (poll ${cfg.pollIntervalMs}ms).")
-            }
-            if (nowActive) smoothActive = true
-            if (nowActive && fastJob?.isActive != true) {
-                fastJob = engineScope.launch { fastSwitchLoop() }
-            }
-            if (autoSlice) {
-                runSliceLearning(
-                    nowMs = nowMs,
-                    cfg = cfg,
-                    manualSliceMs = manualSliceMs,
-                    watts = avgWatts,
-                    limitWatts = effPowerThrottle.limitWatts,
-                    eligible = nowActive && activeMode == GovernorMode.GAME && !burstActive &&
-                        powerThrottleActive && avgWatts > 0f && effPowerThrottle.limitWatts > 0f &&
-                        nowMs - lastPowerStepMs >= 1000L
-                )
-            }
-            logWriteLatency(nowMs)
-            if (nowActive && nowMs - smoothLastLogMs >= 5_000L && smoothPlanText.isNotEmpty()) {
-                smoothLastLogMs = nowMs
-                val rate = smoothSched.values.maxOfOrNull { it.switchesPerSec(nowMs) } ?: 0f
-                val plans = smoothPlanText.entries.sortedBy { it.key }.joinToString("; ") { "${it.key} ${it.value}" }
-                log(
-                    LogLevel.INFO,
-                    "SmoothLimit",
-                    "$plans | ${"%.2f".format(Locale.US, avgWatts)}W of ${"%.1f".format(Locale.US, effPowerThrottle.limitWatts)}W | " +
-                        "tick ${smoothTickGapMs.roundToInt()}ms | ${"%.1f".format(Locale.US, rate)} switches/s | trim ${"%+.2f".format(Locale.US, smoothTrimValue)}" +
-                        (if (effPowerThrottle.budgetAware) " | bank ${powerBank.fillPct}% (+${(powerBank.overFrac * 100f).roundToInt()}%)" else "") +
-                        // v5.3.3: the real split in watts (model estimates scaled to the measured draw) and the rest-of-phone allowance.
-                        (if (splitShown) " | split CPU ${"%.2f".format(Locale.US, splitCpuW)}W GPU ${"%.2f".format(Locale.US, splitGpuW)}W rest ${"%.2f".format(Locale.US, splitRestW)}W" else "")
-                )
+                if (nowActive && !smoothActive) {
+                    log(LogLevel.INFO, "SmoothLimit", "Smooth power limit active (poll ${cfg.pollIntervalMs}ms).")
+                }
+                if (nowActive) smoothActive = true
+                if (nowActive && fastJob?.isActive != true) {
+                    fastJob = engineScope.launch { fastSwitchLoop() }
+                }
+                if (autoSlice) {
+                    runSliceLearning(
+                        nowMs = nowMs,
+                        cfg = cfg,
+                        manualSliceMs = manualSliceMs,
+                        watts = avgWatts,
+                        limitWatts = effPowerThrottle.limitWatts,
+                        eligible = nowActive && activeMode == GovernorMode.GAME && !burstActive &&
+                            powerThrottleActive && avgWatts > 0f && effPowerThrottle.limitWatts > 0f &&
+                            nowMs - lastPowerStepMs >= 1000L
+                    )
+                }
+                logWriteLatency(nowMs)
+                if (nowActive && nowMs - smoothLastLogMs >= 5_000L && smoothPlanText.isNotEmpty()) {
+                    smoothLastLogMs = nowMs
+                    val rate = smoothSched.values.maxOfOrNull { it.switchesPerSec(nowMs) } ?: 0f
+                    val plans = smoothPlanText.entries.sortedBy { it.key }.joinToString("; ") { "${it.key} ${it.value}" }
+                    log(
+                        LogLevel.INFO,
+                        "SmoothLimit",
+                        "$plans | ${"%.2f".format(Locale.US, avgWatts)}W of ${"%.1f".format(Locale.US, effPowerThrottle.limitWatts)}W | " +
+                            "tick ${smoothTickGapMs.roundToInt()}ms | ${"%.1f".format(Locale.US, rate)} switches/s | trim ${"%+.2f".format(Locale.US, smoothTrimValue)}" +
+                            (if (effPowerThrottle.budgetAware) " | bank ${powerBank.fillPct}% (+${(powerBank.overFrac * 100f).roundToInt()}%)" else "") +
+                            // v5.3.3: the real split in watts (model estimates scaled to the measured draw) and the rest-of-phone allowance.
+                            (if (splitShown) " | split CPU ${"%.2f".format(Locale.US, splitCpuW)}W GPU ${"%.2f".format(Locale.US, splitGpuW)}W rest ${"%.2f".format(Locale.US, splitRestW)}W" else "")
+                    )
+                }
             }
         }
+        updateSmoothPowerGate()
 
         val clusterActByPolicy = mutableMapOf<Int, Float>()
         var totalAct = 0f
@@ -3540,7 +3808,8 @@ class GovernorEngine(context: Context) {
 
         setTickPhase(TickPhase.SMART_PROFILE)
         // 5b. v2.7.0 smart app profiles (learning + ceilings/floors). Skipped entirely when disabled.
-        val needTouch = cfg.smartAppProfilesEnabled || cfg.adaptiveRefreshEnabled || cfg.framePacerEnabled
+        val needTouch = cfg.smartAppProfilesEnabled || cfg.adaptiveRefreshEnabled || cfg.framePacerEnabled ||
+            cfg.adaptivePollingEnabled
         interaction.setActive(needTouch, isScreenInteractive && !isSleepSaving)
         val smartOn = cfg.smartAppProfilesEnabled && isScreenInteractive && !isSleepSaving && fgPkg.isNotBlank()
         if (smartOn) {
@@ -3602,6 +3871,7 @@ class GovernorEngine(context: Context) {
         val orchOn = cfg.efficiencyLearningEnabled && isScreenInteractive && !isSleepSaving
         // v6.1.2: Hardware Composer has its own independent toggle.
         val hwcPriorityOn = cfg.hwcPriorityEnabled && isScreenInteractive && !isSleepSaving
+        val sysUiPriorityOn = cfg.systemUiPriorityEnabled && isScreenInteractive && !isSleepSaving
         val launcherExclusionNames = launcherPinNames
         val orchBgScopeOn = cfg.orchBgScope == 2 || (cfg.orchBgScope == 1 && isGameMode)
         val orchBgOn = orchOn && orchBgScopeOn
@@ -3656,133 +3926,137 @@ class GovernorEngine(context: Context) {
         }
         // 5e. v7.0.0 Smart power priority: only redistributes the existing power cut when needed (cap active or draw near
         // the limit). Off, charging, sleep, far below the limit and every fallback keep the 6.4.2 caps unchanged.
-        run {
-            val smartLimit = effPowerThrottle.limitWatts
-            val smartShouldRun = smartPowerWanted && (powerThrottleActive || smartNearLimitNow)
-            if (!smartPowerWanted) resetSmartStats()
-            if (!smartShouldRun) {
-                smartPriority.reset()
-                lastSmartLogKey = ""
-                // v7.3: ticks where smart priority cannot act are not counted as inactive in the 30 s summary.
-            } else {
-                val attributionPaused = bgScanPaused
-                val attributionOk = SmartPowerPriority.attributionReliable(
-                    attributionFresh = backgroundIsolator.attributionFresh(nowMs),
-                    backgroundPct = backgroundIsolator.backgroundPct,
-                    scanPaused = attributionPaused
-                )
-                val modelErrorPct = powerModel.recentErrorPct()
-                if (smartBaseCaps == null) {
+        // 9.3.1 build fix: local function = its own JVM method (runControlTick passed the 64 KB per-method limit).
+        fun applySmartPowerStep() {
+            run {
+                val smartLimit = effPowerThrottle.limitWatts
+                val smartShouldRun = smartPowerWanted && (powerThrottleActive || smartNearLimitNow)
+                if (!smartPowerWanted) resetSmartStats()
+                if (!smartShouldRun) {
                     smartPriority.reset()
-                    val reason = "no smart base"
-                    if (reason != lastSmartLogKey || nowMs - lastSmartLogMs >= 15_000L) {
-                        lastSmartLogKey = reason
-                        lastSmartLogMs = nowMs
-                        log(
-                            LogLevel.INFO,
-                            "SmartPower",
-                            "Using normal caps: $reason (measured ${"%.2f".format(Locale.US, avgWatts)}W, model error ${
-                                if (modelErrorPct.isFinite()) "%.1f".format(Locale.US, modelErrorPct) else "unknown"
-                            }%)."
-                        )
-                    }
-                    recordSmartTick(nowMs, false, reason)
+                    lastSmartLogKey = ""
+                    // v7.3: ticks where smart priority cannot act are not counted as inactive in the 30 s summary.
                 } else {
-                    val smartParts = buildSmartPowerParts(
-                        hw = hw,
-                        modeProfile = modeProfile,
-                        batch = batch,
-                        prevTelemetry = prevTelemetry,
-                        clusterRawLoads = clusterRawLoads,
-                        smoothedCoreLoad = smoothedCoreLoad,
-                        smoothedClusterLoad = smoothedClusterLoad,
-                        scenarioKey = scenarioKey,
-                        baseCaps = smartBaseCaps,
-                        nowMs = nowMs,
-                        attributionPaused = attributionPaused
+                    val attributionPaused = bgScanPaused
+                    val attributionOk = SmartPowerPriority.attributionReliable(
+                        attributionFresh = backgroundIsolator.attributionFresh(nowMs),
+                        backgroundPct = backgroundIsolator.backgroundPct,
+                        scanPaused = attributionPaused
                     )
-                    val smartOut = smartPriority.step(
-                        SmartPowerPriority.Input(
-                            nowMs = nowMs,
-                            limitW = smartLimit,
-                            measuredW = avgWatts,
-                            fastW = tickFastWatts,
-                            restW = powerSplitter.restW,
-                            scale = powerSplitter.scale,
-                            modelErrorPct = modelErrorPct,
-                            modelTrusted = splitModelBacked,
-                            attributionReliable = attributionOk,
-                            safetyFloorPct = cfg.safetyFloorPct,
-                            minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
-                            parts = smartParts
-                        )
-                    )
-                    val fallbackReason = smartOut.fallbackReason
-                    val loggedReason = if (fallbackReason != null && !splitModelBacked && attributionOk) {
-                        "power model not ready"
-                    } else {
-                        fallbackReason
-                    }
-                    // v7.2.0: soft fallbacks may hold/decay the last cuts, so keep applying those caps while any cut remains.
-                    val applySmartCaps = fallbackReason == null || smartOut.cutMw.values.any { it > 0.01f }
-                    if (applySmartCaps) {
-                        for (p in hw.cpuPolicies) {
-                            val id = "cpu_${p.policyId}"
-                            val chosen = smartOut.capsPct[id] ?: continue
-                            val reliefPct = if (KswapdRelief.appliesTo(p.relatedCpus)) KswapdRelief.reliefPct else 0
-                            val clusterThermalCap = KswapdRelief.relieve(currentTempCpuCapPct, reliefPct)
-                            val relieved = AfterburnLogic.relieveCap(chosen, boostLevel)
-                            val powerCap = KswapdRelief.relieve(relieved, reliefPct)
-                            smoothClusterPowerOnlyCap[p.policyId] = powerCap
-                            smoothClusterThermalCap[p.policyId] = clusterThermalCap
-                            clusterCapPct[p.policyId] = ThermalArbiter.merge(
-                                clusterThermalCap,
-                                powerCap,
-                                cfg.safetyFloorPct,
-                                agreementBlend
-                            )
-                        }
-                        effectiveCpuCapPct = clusterCapPct.values.minOrNull() ?: effectiveCpuCapPct
-                        val chosenGpu = smartOut.capsPct["gpu"]
-                        if (chosenGpu != null) {
-                            val relievedGpu = AfterburnLogic.relieveCap(chosenGpu, boostLevel)
-                            effectiveGpuCapPct = ThermalArbiter.merge(
-                                currentTempGpuCapPct,
-                                relievedGpu,
-                                cfg.safetyFloorPct,
-                                agreementBlend
-                            )
-                        }
-                    }
-                    if (fallbackReason == null) {
-                        if (lastSmartLogKey != "active" || nowMs - lastSmartLogMs >= 4_000L) {
-                            lastSmartLogKey = "active"
-                            lastSmartLogMs = nowMs
-                            log(
-                                LogLevel.INFO,
-                                "SmartPower",
-                                "measured ${"%.2f".format(Locale.US, smartOut.measuredW)}W, predicted ${"%.2f".format(Locale.US, smartOut.predictedTotalW)}W -> ${"%.2f".format(Locale.US, smartOut.predictedAfterW)}W " +
-                                    "of ${"%.1f".format(Locale.US, smartLimit)}W limit, model error ${"%.1f".format(Locale.US, smartOut.modelErrorPct)}%, " +
-                                    "trend ${"%+.2f".format(Locale.US, smartOut.drawTrendWPerSec)}W/s, cuts: ${smartOut.cutsText}"
-                            )
-                        }
-                    } else {
-                        val reason = loggedReason ?: "fallback"
+                    val modelErrorPct = powerModel.recentErrorPct()
+                    if (smartBaseCaps == null) {
+                        smartPriority.reset()
+                        val reason = "no smart base"
                         if (reason != lastSmartLogKey || nowMs - lastSmartLogMs >= 15_000L) {
                             lastSmartLogKey = reason
                             lastSmartLogMs = nowMs
                             log(
                                 LogLevel.INFO,
                                 "SmartPower",
-                                "Using normal caps: $reason (measured ${"%.2f".format(Locale.US, smartOut.measuredW)}W, " +
-                                    "predicted ${"%.2f".format(Locale.US, smartOut.predictedTotalW)}W, model error ${"%.1f".format(Locale.US, smartOut.modelErrorPct)}%)."
+                                "Using normal caps: $reason (measured ${"%.2f".format(Locale.US, avgWatts)}W, model error ${
+                                    if (modelErrorPct.isFinite()) "%.1f".format(Locale.US, modelErrorPct) else "unknown"
+                                }%)."
                             )
                         }
+                        recordSmartTick(nowMs, false, reason)
+                    } else {
+                        val smartParts = buildSmartPowerParts(
+                            hw = hw,
+                            modeProfile = modeProfile,
+                            batch = batch,
+                            prevTelemetry = prevTelemetry,
+                            clusterRawLoads = clusterRawLoads,
+                            smoothedCoreLoad = smoothedCoreLoad,
+                            smoothedClusterLoad = smoothedClusterLoad,
+                            scenarioKey = scenarioKey,
+                            baseCaps = smartBaseCaps,
+                            nowMs = nowMs,
+                            attributionPaused = attributionPaused
+                        )
+                        val smartOut = smartPriority.step(
+                            SmartPowerPriority.Input(
+                                nowMs = nowMs,
+                                limitW = smartLimit,
+                                measuredW = avgWatts,
+                                fastW = tickFastWatts,
+                                restW = powerSplitter.restW,
+                                scale = powerSplitter.scale,
+                                modelErrorPct = modelErrorPct,
+                                modelTrusted = splitModelBacked,
+                                attributionReliable = attributionOk,
+                                safetyFloorPct = cfg.safetyFloorPct,
+                                minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
+                                parts = smartParts
+                            )
+                        )
+                        val fallbackReason = smartOut.fallbackReason
+                        val loggedReason = if (fallbackReason != null && !splitModelBacked && attributionOk) {
+                            "power model not ready"
+                        } else {
+                            fallbackReason
+                        }
+                        // v7.2.0: soft fallbacks may hold/decay the last cuts, so keep applying those caps while any cut remains.
+                        val applySmartCaps = fallbackReason == null || smartOut.cutMw.values.any { it > 0.01f }
+                        if (applySmartCaps) {
+                            for (p in hw.cpuPolicies) {
+                                val id = "cpu_${p.policyId}"
+                                val chosen = smartOut.capsPct[id] ?: continue
+                                val reliefPct = if (KswapdRelief.appliesTo(p.relatedCpus)) KswapdRelief.reliefPct else 0
+                                val clusterThermalCap = KswapdRelief.relieve(currentTempCpuCapPct, reliefPct)
+                                val relieved = AfterburnLogic.relieveCap(chosen, boostLevel)
+                                val powerCap = KswapdRelief.relieve(relieved, reliefPct)
+                                smoothClusterPowerOnlyCap[p.policyId] = powerCap
+                                smoothClusterThermalCap[p.policyId] = clusterThermalCap
+                                clusterCapPct[p.policyId] = ThermalArbiter.merge(
+                                    clusterThermalCap,
+                                    powerCap,
+                                    cfg.safetyFloorPct,
+                                    agreementBlend
+                                )
+                            }
+                            effectiveCpuCapPct = clusterCapPct.values.minOrNull() ?: effectiveCpuCapPct
+                            val chosenGpu = smartOut.capsPct["gpu"]
+                            if (chosenGpu != null) {
+                                val relievedGpu = AfterburnLogic.relieveCap(chosenGpu, boostLevel)
+                                effectiveGpuCapPct = ThermalArbiter.merge(
+                                    currentTempGpuCapPct,
+                                    relievedGpu,
+                                    cfg.safetyFloorPct,
+                                    agreementBlend
+                                )
+                            }
+                        }
+                        if (fallbackReason == null) {
+                            if (lastSmartLogKey != "active" || nowMs - lastSmartLogMs >= 4_000L) {
+                                lastSmartLogKey = "active"
+                                lastSmartLogMs = nowMs
+                                log(
+                                    LogLevel.INFO,
+                                    "SmartPower",
+                                    "measured ${"%.2f".format(Locale.US, smartOut.measuredW)}W, predicted ${"%.2f".format(Locale.US, smartOut.predictedTotalW)}W -> ${"%.2f".format(Locale.US, smartOut.predictedAfterW)}W " +
+                                        "of ${"%.1f".format(Locale.US, smartLimit)}W limit, model error ${"%.1f".format(Locale.US, smartOut.modelErrorPct)}%, " +
+                                        "trend ${"%+.2f".format(Locale.US, smartOut.drawTrendWPerSec)}W/s, cuts: ${smartOut.cutsText}"
+                                )
+                            }
+                        } else {
+                            val reason = loggedReason ?: "fallback"
+                            if (reason != lastSmartLogKey || nowMs - lastSmartLogMs >= 15_000L) {
+                                lastSmartLogKey = reason
+                                lastSmartLogMs = nowMs
+                                log(
+                                    LogLevel.INFO,
+                                    "SmartPower",
+                                    "Using normal caps: $reason (measured ${"%.2f".format(Locale.US, smartOut.measuredW)}W, " +
+                                        "predicted ${"%.2f".format(Locale.US, smartOut.predictedTotalW)}W, model error ${"%.1f".format(Locale.US, smartOut.modelErrorPct)}%)."
+                                )
+                            }
+                        }
+                        recordSmartTick(nowMs, fallbackReason == null, if (fallbackReason == null) null else loggedReason)
                     }
-                    recordSmartTick(nowMs, fallbackReason == null, if (fallbackReason == null) null else loggedReason)
                 }
             }
         }
+        applySmartPowerStep()
         val rawOrch = if (orchOn) {
             val orchBgPct = if (orchBgScopeOn) backgroundIsolator.backgroundPct else -1f
             val orchFgPct = if (orchBgScopeOn) backgroundIsolator.foregroundPct else 0f
@@ -3858,13 +4132,14 @@ class GovernorEngine(context: Context) {
         // 5d. v9.1.0/v9.2.0 HWC/background-user priority runs on its own job and
         // dedicated root shell so shell scans never stall the control loop.
         val bgDemoteOn = cfg.bgUserDemoteEnabled && isScreenInteractive && !isSleepSaving
-        val priorityWanted = hwcPriorityOn || bgDemoteOn
+        val priorityWanted = hwcPriorityOn || bgDemoteOn || sysUiPriorityOn
         if (priorityWanted && priorityJob?.isActive != true) {
             val pNow = nowMs
             val pCfg = cfg
             val pFg = fgPkg
             val pHwcOn = hwcPriorityOn
             val pBgOn = bgDemoteOn
+            val pSysUiOn = sysUiPriorityOn
             val pScreen = isScreenInteractive
             val pSleep = isSleepSaving
             val pPackages = if (pBgOn) AppControlStore.priorityPackages(appContext) else emptySet()
@@ -3881,7 +4156,9 @@ class GovernorEngine(context: Context) {
                         bgNice = pCfg.bgUserDemoteNice,
                         ownPid = android.os.Process.myPid(),
                         priorityPackages = pPackages,
-                        gamePackages = pCfg.gamePackages
+                        gamePackages = pCfg.gamePackages,
+                        sysUiEnabled = pSysUiOn,
+                        sysUiNice = pCfg.systemUiPriorityNice
                     )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -3895,568 +4172,116 @@ class GovernorEngine(context: Context) {
         // 6. CPU cluster target selection & write-on-change (min = max)
         val clusterLiveList = mutableListOf<ClusterLiveState>()
         var pmClusterIdx = 0
-        for (p in hw.cpuPolicies) {
-            val rawLoad = clusterRawLoads[p.policyId] ?: 0f
-            val prevSmoothed = smoothedClusterLoad[p.policyId] ?: rawLoad
-            val smoothed = GovernorMath.stepSmoothedLoad(
-                previousSmoothed = prevSmoothed,
-                rawLoadPct = rawLoad,
-                headroomPct = modeProfile.headroomPct,
-                rampUpSpeed = modeProfile.rampUpSpeed,
-                rampDownSpeed = modeProfile.rampDownSpeed
-            )
-            smoothedClusterLoad[p.policyId] = smoothed
+        // 9.3.1 build fix: local function = its own JVM method (runControlTick passed the 64 KB per-method limit).
+        suspend fun applyCpuClusterTargets() {
+            for (p in hw.cpuPolicies) {
+                val rawLoad = clusterRawLoads[p.policyId] ?: 0f
+                val prevSmoothed = smoothedClusterLoad[p.policyId] ?: rawLoad
+                val smoothed = GovernorMath.stepSmoothedLoad(
+                    previousSmoothed = prevSmoothed,
+                    rawLoadPct = rawLoad,
+                    headroomPct = modeProfile.headroomPct,
+                    rampUpSpeed = modeProfile.rampUpSpeed,
+                    rampDownSpeed = modeProfile.rampDownSpeed
+                )
+                smoothedClusterLoad[p.policyId] = smoothed
 
-            val range = modeProfile.cpuRangesKhz[p.policyId]
-            val minAvailable = p.availableFreqsKhz.firstOrNull() ?: p.origMinFreqKhz
-            val maxAvailable = p.availableFreqsKhz.lastOrNull() ?: p.origMaxFreqKhz
-            val allowedMin = (range?.minKhz ?: minAvailable).coerceIn(minAvailable, maxAvailable)
-            val allowedMax = (range?.maxKhz ?: maxAvailable).coerceIn(allowedMin, maxAvailable)
-            val baseCapPct = clusterCapPct[p.policyId] ?: effectiveCpuCapPct
-            var smartMin = allowedMin
-            var smartCapPct = baseCapPct
-            if (smartApply && allowedMax > allowedMin) {
-                val ci = hw.cpuPolicies.indexOf(p)
-                if (ci in 0..2) {
-                    val cw = appDemand.ceilWork[ci]
-                    if (cw < 99.5f) {
-                        val cf = cw / 100f * maxAvailable
-                        if (cf < allowedMax) {
-                            val span = (allowedMax - allowedMin).toFloat()
-                            smartCapPct = minOf(baseCapPct, ((cf - allowedMin) / span * 100f).coerceIn(0f, 100f))
+                val range = modeProfile.cpuRangesKhz[p.policyId]
+                val minAvailable = p.availableFreqsKhz.firstOrNull() ?: p.origMinFreqKhz
+                val maxAvailable = p.availableFreqsKhz.lastOrNull() ?: p.origMaxFreqKhz
+                val allowedMin = (range?.minKhz ?: minAvailable).coerceIn(minAvailable, maxAvailable)
+                val allowedMax = (range?.maxKhz ?: maxAvailable).coerceIn(allowedMin, maxAvailable)
+                val baseCapPct = clusterCapPct[p.policyId] ?: effectiveCpuCapPct
+                var smartMin = allowedMin
+                var smartCapPct = baseCapPct
+                if (smartApply && allowedMax > allowedMin) {
+                    val ci = hw.cpuPolicies.indexOf(p)
+                    if (ci in 0..2) {
+                        val cw = appDemand.ceilWork[ci]
+                        if (cw < 99.5f) {
+                            val cf = cw / 100f * maxAvailable
+                            if (cf < allowedMax) {
+                                val span = (allowedMax - allowedMin).toFloat()
+                                smartCapPct = minOf(baseCapPct, ((cf - allowedMin) / span * 100f).coerceIn(0f, 100f))
+                            }
+                        }
+                        val fw = appDemand.floorWork[ci]
+                        if (fw > 0f && baseCapPct >= 99.5f && rawLoad >= 10f) {
+                            val ff = (fw / 100f * maxAvailable).toLong()
+                            if (ff > allowedMin) smartMin = ff.coerceIn(allowedMin, allowedMax)
                         }
                     }
-                    val fw = appDemand.floorWork[ci]
-                    if (fw > 0f && baseCapPct >= 99.5f && rawLoad >= 10f) {
-                        val ff = (fw / 100f * maxAvailable).toLong()
-                        if (ff > allowedMin) smartMin = ff.coerceIn(allowedMin, allowedMax)
+                }
+
+                // Orchestrator: only when no thermal/power cap is already cutting this cluster.
+                if (baseCapPct >= 99.5f && allowedMax > allowedMin) {
+                    smartCapPct = minOf(smartCapPct, orch.cpuCeilPct)
+                    if (orch.cpuFloorPct > 0f && rawLoad >= 60f) {
+                        val of = allowedMin + ((allowedMax - allowedMin) * (orch.cpuFloorPct / 100f)).toLong()
+                        smartMin = maxOf(smartMin, of)
+                        smartCapPct = baseCapPct
                     }
                 }
-            }
 
-            // Orchestrator: only when no thermal/power cap is already cutting this cluster.
-            if (baseCapPct >= 99.5f && allowedMax > allowedMin) {
-                smartCapPct = minOf(smartCapPct, orch.cpuCeilPct)
-                if (orch.cpuFloorPct > 0f && rawLoad >= 60f) {
-                    val of = allowedMin + ((allowedMax - allowedMin) * (orch.cpuFloorPct / 100f)).toLong()
-                    smartMin = maxOf(smartMin, of)
-                    smartCapPct = baseCapPct
-                }
-            }
+                // v5.4.8: never ask below a floor the kernel has already enforced (see DeviceProfile.FloorBook).
+                smartMin = floorBook.effectiveMin(p.policyId, smartMin, nowMs).coerceIn(allowedMin, allowedMax)
 
-            // v5.4.8: never ask below a floor the kernel has already enforced (see DeviceProfile.FloorBook).
-            smartMin = floorBook.effectiveMin(p.policyId, smartMin, nowMs).coerceIn(allowedMin, allowedMax)
-
-            var (stdTargetFreq, cappedMax) = GovernorMath.selectFrequency(
-                availableFreqsKhz = p.availableFreqsKhz,
-                allowedMinKhz = smartMin,
-                allowedMaxKhz = allowedMax,
-                capPct = smartCapPct,
-                loadPct = smoothed,
-                forceMaxDuringBurst = burstActive
-            )
-            var smoothStep: SmoothStep? = null
-            if (smoothActive && !burstActive && !arbiterState.cpuCutoff && smartCapPct < 99.5f && smartCapPct == baseCapPct) {
-                val clusterThermalCapNow = smoothClusterThermalCap[p.policyId] ?: currentTempCpuCapPct
-                val cPowerTighter = (smoothClusterPowerOnlyCap[p.policyId] ?: 100f) <= clusterThermalCapNow + 0.01f
-                val ladder = ladderInRange(cpuSortedLadder(p), smartMin, allowedMax)
-                smoothStep = smoothCapStep(
-                    compId = "cpu_${p.policyId}",
-                    stepsKhz = ladder,
+                var (stdTargetFreq, cappedMax) = GovernorMath.selectFrequency(
+                    availableFreqsKhz = p.availableFreqsKhz,
+                    allowedMinKhz = smartMin,
+                    allowedMaxKhz = allowedMax,
                     capPct = smartCapPct,
-                    utilPct = rawLoad,
-                    curKhz = batch["${p.path}/scaling_cur_freq"]?.trim()?.toLongOrNull() ?: 0L,
-                    scenarioKey = scenarioKey,
-                    minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
-                    trim = if (effPowerThrottle.budgetAware) {
-                        if (powerThrottleActive) smoothTrimValue + powerBank.tighten else 0f
-                    } else if (cPowerTighter) smoothTrimValue else 0f,
-                    budgetAware = effPowerThrottle.budgetAware,
-                    thermalCapPct = clusterThermalCapNow,
-                    powerCapPct = smoothClusterPowerOnlyCap[p.policyId] ?: 100f,
-                    blend = agreementBlend,
-                    overFrac = if (powerThrottleActive) powerBank.overFrac else 0f,
-                    powerAllowMw = splitAllowFor(splitPartIndexOfPolicy(p.policyId))
+                    loadPct = smoothed,
+                    forceMaxDuringBurst = burstActive
                 )
-                val ss = smoothStep
-                if (ss != null && ss.lowKhz != cappedMax) {
-                    val re = GovernorMath.selectFrequency(
+                var smoothStep: SmoothStep? = null
+                if (smoothActive && !burstActive && !arbiterState.cpuCutoff && smartCapPct < 99.5f && smartCapPct == baseCapPct) {
+                    val clusterThermalCapNow = smoothClusterThermalCap[p.policyId] ?: currentTempCpuCapPct
+                    val cPowerTighter = (smoothClusterPowerOnlyCap[p.policyId] ?: 100f) <= clusterThermalCapNow + 0.01f
+                    val ladder = ladderInRange(cpuSortedLadder(p), smartMin, allowedMax)
+                    smoothStep = smoothCapStep(
+                        compId = "cpu_${p.policyId}",
+                        stepsKhz = ladder,
+                        capPct = smartCapPct,
+                        utilPct = rawLoad,
+                        curKhz = batch["${p.path}/scaling_cur_freq"]?.trim()?.toLongOrNull() ?: 0L,
+                        scenarioKey = scenarioKey,
+                        minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
+                        trim = if (effPowerThrottle.budgetAware) {
+                            if (powerThrottleActive) smoothTrimValue + powerBank.tighten else 0f
+                        } else if (cPowerTighter) smoothTrimValue else 0f,
+                        budgetAware = effPowerThrottle.budgetAware,
+                        thermalCapPct = clusterThermalCapNow,
+                        powerCapPct = smoothClusterPowerOnlyCap[p.policyId] ?: 100f,
+                        blend = agreementBlend,
+                        overFrac = if (powerThrottleActive) powerBank.overFrac else 0f,
+                        powerAllowMw = splitAllowFor(splitPartIndexOfPolicy(p.policyId))
+                    )
+                    val ss = smoothStep
+                    if (ss != null && ss.lowKhz != cappedMax) {
+                        val re = GovernorMath.selectFrequency(
+                            availableFreqsKhz = p.availableFreqsKhz,
+                            allowedMinKhz = smartMin,
+                            allowedMaxKhz = ss.lowKhz,
+                            capPct = 100f,
+                            loadPct = smoothed,
+                            forceMaxDuringBurst = false
+                        )
+                        stdTargetFreq = re.first
+                        cappedMax = re.second
+                    }
+                }
+                val preActualFreq = batch["${p.path}/scaling_cur_freq"]?.toLongOrNull() ?: stdTargetFreq
+                val targetFreq = if (cfg.efficiencyLearningEnabled && !orch.holdCpu) {
+                    powerModel.selectEfficientCpuFreqKhz(
+                        policyId = p.policyId,
                         availableFreqsKhz = p.availableFreqsKhz,
                         allowedMinKhz = smartMin,
-                        allowedMaxKhz = ss.lowKhz,
-                        capPct = 100f,
-                        loadPct = smoothed,
-                        forceMaxDuringBurst = false
-                    )
-                    stdTargetFreq = re.first
-                    cappedMax = re.second
-                }
-            }
-            val preActualFreq = batch["${p.path}/scaling_cur_freq"]?.toLongOrNull() ?: stdTargetFreq
-            val targetFreq = if (cfg.efficiencyLearningEnabled && !orch.holdCpu) {
-                powerModel.selectEfficientCpuFreqKhz(
-                    policyId = p.policyId,
-                    availableFreqsKhz = p.availableFreqsKhz,
-                    allowedMinKhz = smartMin,
-                    cappedMaxKhz = cappedMax,
-                    standardTargetKhz = stdTargetFreq,
-                    currentFreqKhz = preActualFreq,
-                    rawLoadPct = rawLoad,
-                    coreCount = p.relatedCpus.size.coerceAtLeast(1),
-                    scenarioKey = scenarioKey,
-                    isGame = isGameMode,
-                    fps = latestFps,
-                    targetRefreshHz = displayRefreshHz,
-                    efficiencyEnabled = true,
-                    efficiencyMode = cfg.efficiencyMode,
-                    minConfidencePct = cfg.minConfidencePct,
-                    explorationRate = cfg.explorationRate,
-                    burstActive = burstActive,
-                    thermalThrottled = tempThrottleActive,
-                    batteryPct = effBatteryPct,
-                    nowMs = nowMs,
-                    batteryState = stableBatteryState
-                )
-            } else {
-                stdTargetFreq
-            }
-
-            // v6.0.0: the governor and the limits are read rarely (see staticDue above); a value that was written during
-            // this tick is re-read within STATIC_READ_MIN_GAP_MS, so the checks below stay truthful without a read every tick.
-            val liveGov = staticFiles["${p.path}/scaling_governor"]?.trim().orEmpty().ifBlank { "powersave" }
-            var effectiveGov = liveGov
-            val prevWritten = lastWrittenCpuFreq[p.policyId]
-            val liveMin = staticFiles["${p.path}/scaling_min_freq"]?.trim()?.toLongOrNull()
-            val liveMax = staticFiles["${p.path}/scaling_max_freq"]?.trim()?.toLongOrNull()
-            val pinState = policyPinState.getOrPut(p.policyId) { PolicyPinState() }
-            var justSwitchedToPerf = false
-
-            if (pinState.maxOnly && pinState.minWorksInPerformance == null && staticDue) {
-                val checkTarget = pinState.pendingPerfMinCheckTargetKhz
-                if (checkTarget != null && nowMs - pinState.pendingPerfMinCheckAtMs >= 140L) {
-                    pinState.pendingPerfMinCheckTargetKhz = null
-                    if (liveMin == checkTarget) {
-                        pinState.minWorksInPerformance = true
-                        log(
-                            LogLevel.INFO,
-                            "CpuPin",
-                            "policy${p.policyId}: min sticks under performance governor; pinning min=max."
-                        )
-                    } else {
-                        pinState.minWorksInPerformance = false
-                        log(
-                            LogLevel.WARN,
-                            "CpuPin",
-                            "policy${p.policyId}: min still reverted under performance; pinning max only."
-                        )
-                    }
-                }
-            }
-
-            // v6.0.0: the limits below are cached; the revert detection must count real observations, so it only
-            // runs on ticks that actually re-read them (otherwise one stale value could count three times).
-            if (staticDue && !pinState.maxOnly && !pinState.perfUnavailable && prevWritten != null) {
-                if (liveMax == prevWritten && liveMin != null && liveMin != prevWritten) {
-                    // v5.4.8: the kernel kept a higher min than we wrote. After a few consistent
-                    // refusals this is a real floor, not a governor switch.
-                    if (liveMin > prevWritten && floorBook.noteClamped(p.policyId, liveMin, nowMs)) {
-                        log(
-                            LogLevel.INFO,
-                            "CpuPin",
-                            "policy${p.policyId}: kernel floor ${liveMin / 1000} MHz learned; requests below it are raised."
-                        )
-                    }
-                    pinState.minRevertCount += 1
-                    if (pinState.minRevertCount >= 3) {
-                        val availGovsRaw = rootShell.readFile("${p.path}/scaling_available_governors").orEmpty()
-                        val availGovs = availGovsRaw.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
-                        val perfAllowed = "performance" in availGovs
-                        val switched = perfAllowed && safeWriteCpuControlSync("${p.path}/scaling_governor", "performance")
-                        if (switched) {
-                            pinState.maxOnly = true
-                            pinState.minRevertCount = 0
-                            pinState.perfStickFailCount = 0
-                            effectiveGov = "performance"
-                            justSwitchedToPerf = true
-                            storage.setPerformancePinPolicy(p.policyId, true)
-                            log(
-                                LogLevel.INFO,
-                                "CpuPin",
-                                "policy${p.policyId}: kernel ignores scaling_min_freq; switching to max-only pinning with performance governor."
-                            )
-                        } else {
-                            pinState.maxOnly = false
-                            pinState.minRevertCount = 0
-                            pinState.perfUnavailable = true
-                            storage.setPerformancePinPolicy(p.policyId, false)
-                            if (liveGov != "powersave") {
-                                failedWriteCooldownUntil.remove("${p.path}/scaling_governor")
-                                if (safeWriteCpuControlSync("${p.path}/scaling_governor", "powersave")) {
-                                    effectiveGov = "powersave"
-                                }
-                            }
-                            log(
-                                LogLevel.WARN,
-                                "CpuPin",
-                                "performance governor unavailable; back to min/max pinning."
-                            )
-                        }
-                    }
-                } else {
-                    pinState.minRevertCount = 0
-                    // A lower min was accepted: any learned floor above it was only a temporary clamp.
-                    if (liveMin != null && floorBook.noteAccepted(p.policyId, liveMin)) {
-                        log(
-                            LogLevel.INFO,
-                            "CpuPin",
-                            "policy${p.policyId}: lower min accepted again; learned floor cleared."
-                        )
-                    }
-                }
-            }
-
-            val desiredGov = if (pinState.maxOnly) "performance" else "powersave"
-            if (effectiveGov != desiredGov) {
-                val govPath = "${p.path}/scaling_governor"
-                val canTryGov = shouldAttemptWrite(govPath, nowMs)
-                val govOk = safeWriteCpuControlSync(govPath, desiredGov)
-                if (govOk) {
-                    effectiveGov = desiredGov
-                } else if (canTryGov && pinState.maxOnly) {
-                    pinState.maxOnly = false
-                    pinState.minRevertCount = 0
-                    pinState.perfUnavailable = true
-                    storage.setPerformancePinPolicy(p.policyId, false)
-                    failedWriteCooldownUntil.remove(govPath)
-                    if (safeWriteCpuControlSync(govPath, "powersave")) {
-                        effectiveGov = "powersave"
-                    }
-                    log(
-                        LogLevel.WARN,
-                        "CpuPin",
-                        "performance governor unavailable; back to min/max pinning."
-                    )
-                }
-            }
-
-            val cpuPinKey = cpuPinQueueKey(p.path)
-            val cpuWriteBusy = controlCpuWriter.isPendingOrInFlight(cpuPinKey)
-            val writeMaxOnly = pinState.maxOnly && pinState.minWorksInPerformance == false
-            // v6.0.0: a drift can only be judged on a tick that actually re-read the limits; on the cached ticks the
-            // old values would trigger blind re-asserts (and reset the fail counters between real observations).
-            val drifted = staticDue && !cpuWriteBusy && prevWritten != null && prevWritten == targetFreq &&
-                if (writeMaxOnly) {
-                    liveMax != null && liveMax != targetFreq
-                } else {
-                    (liveMin != null && liveMin != targetFreq) || (liveMax != null && liveMax != targetFreq)
-                }
-            val reassertDue = drifted && nowMs - (lastReassertMs[p.policyId] ?: 0L) >= 400L
-            if (pinState.maxOnly && pinState.minWorksInPerformance != null && prevWritten != null && prevWritten == targetFreq) {
-                if (reassertDue) {
-                    pinState.perfStickFailCount += 1
-                    if (pinState.perfStickFailCount >= 3) {
-                        storage.setPerformancePinPolicy(p.policyId, false)
-                        pinState.maxOnly = false
-                        pinState.minWorksInPerformance = null
-                        pinState.minRevertCount = 0
-                        pinState.perfStickFailCount = 0
-                        pinState.pendingPerfMinCheckTargetKhz = null
-                        failedWriteCooldownUntil.remove("${p.path}/scaling_governor")
-                        if (safeWriteCpuControlSync("${p.path}/scaling_governor", "powersave")) {
-                            effectiveGov = "powersave"
-                        }
-                        log(
-                            LogLevel.WARN,
-                            "CpuPin",
-                            "policy${p.policyId}: pinned min=max stopped sticking; cleared saved performance flag and re-detecting."
-                        )
-                    }
-                } else if (staticDue && !drifted) {
-                    pinState.perfStickFailCount = 0
-                }
-            }
-            // v3.8.0: hand the component to the fast switcher while it alternates two steps.
-            val fastId = "cpu_${p.policyId}"
-            var fastOwned = false
-            val ssNow = smoothStep
-            if (ssNow != null && ssNow.highKhz > ssNow.lowKhz && fastJob?.isActive == true) {
-                val desiredHigh = GovernorMath.selectFrequency(
-                    availableFreqsKhz = p.availableFreqsKhz,
-                    allowedMinKhz = smartMin,
-                    allowedMaxKhz = ssNow.highKhz,
-                    capPct = 100f,
-                    loadPct = smoothed,
-                    forceMaxDuringBurst = false
-                ).first
-                if (desiredHigh > ssNow.lowKhz) {
-                    fastPlans[fastId] = FastPlan(
-                        isGpu = false, path = p.path, lowKhz = ssNow.lowKhz, highKhz = ssNow.highKhz,
-                        duty = ssNow.duty, desiredKhz = desiredHigh, maxOnly = writeMaxOnly,
-                        gpuOppByFreq = emptyMap(), stampMs = nowMs
-                    )
-                    fastWake.trySend(Unit)
-                    fastOwned = true
-                }
-            }
-            if (!fastOwned) fastPlans.remove(fastId)
-            if (fastOwned) {
-                // The control loop does not re-assert while the fast switcher owns the cluster, so count the times the
-                // kernel overrode the fast switcher's last write (once per write, and only when our read is newer than it).
-                val fw = fastWrittenMirror[fastId]
-                val at = fastWrittenAtMs[fastId] ?: 0L
-                // v6.0.0: only a tick that re-read max_freq can call the kernel out of line; on other ticks the cached
-                // value may predate the fast switcher's last write and would look like a drift that never happened.
-                val mismatch = staticDue && fw != null && liveMax != null && liveMax != fw && nowMs - at >= 250L
-                if (mismatch && fastDriftStamp[fastId] != at) {
-                    fastDriftStamp[fastId] = at
-                    driftTotal[p.policyId] = (driftTotal[p.policyId] ?: 0) + 1
-                }
-                // v4.1.0 (option, off by default): tell the fast switcher to write its value again.
-                if (SmoothSlice.shouldFixDrift(
-                        enabled = cfg.smoothFixDrift,
-                        thermalCapActive = currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f,
-                        mismatch = mismatch,
-                        nowMs = nowMs,
-                        lastFixMs = fastLastFixMs[fastId] ?: 0L
-                    )
-                ) {
-                    fastLastFixMs[fastId] = nowMs
-                    fastForceRewrite[fastId] = true
-                    fastWake.trySend(Unit)
-                    val fixes = (fastFixCount[p.policyId] ?: 0) + 1
-                    fastFixCount[p.policyId] = fixes
-                    if (nowMs - (fastFixLogMs[p.policyId] ?: 0L) >= 60_000L) {
-                        fastFixLogMs[p.policyId] = nowMs
-                        fastFixCount[p.policyId] = 0
-                        log(LogLevel.INFO, "CpuDrift", "policy${p.policyId}: kernel overrode the smooth limit $fixes time(s) since the last note; written again (fix option on). Kernel had max=${liveMax?.div(1000)} MHz, wanted ${fw?.div(1000)} MHz.")
-                    }
-                }
-            }
-            if (fastOwned) {
-                controlCpuWriter.cancelKey(cpuPinKey)
-                fastOwnedPrev.add(fastId)
-            } else if (fastOwnedPrev.remove(fastId)) {
-                lastWrittenCpuFreq.remove(p.policyId) // the fast switcher moved it; make the loop write again
-            }
-            if (!fastOwned && !fastInFlight.containsKey(fastId) && targetFreq > 0L && (targetFreq != prevWritten || reassertDue || justSwitchedToPerf)) {
-                if (reassertDue) {
-                    lastReassertMs[p.policyId] = nowMs
-                    // The kernel/system overriding the limits now and then is normal and is fixed on the spot, so it is
-                    // only counted here and summarised once a minute (keeps the log, and the 400-line buffer, free for real events).
-                    val n = (driftCount[p.policyId] ?: 0) + 1
-                    driftCount[p.policyId] = n
-                    driftTotal[p.policyId] = (driftTotal[p.policyId] ?: 0) + 1
-                    if (nowMs - (lastDriftLogMs[p.policyId] ?: 0L) >= 60_000L) {
-                        lastDriftLogMs[p.policyId] = nowMs
-                        driftCount[p.policyId] = 0
-                        log(LogLevel.INFO, "CpuDrift", "policy${p.policyId}: kernel changed the limits $n time(s) since the last note; each one was re-asserted (normal). Last: wanted ${targetFreq / 1000} MHz, kernel had min=${liveMin?.div(1000)} max=${liveMax?.div(1000)} MHz.")
-                    }
-                }
-                val maxPath = "${p.path}/scaling_max_freq"
-                val minPath = "${p.path}/scaling_min_freq"
-                val freqStr = targetFreq.toString()
-                val writes = if (pinState.maxOnly && pinState.minWorksInPerformance == false) {
-                    listOf(maxPath to freqStr)
-                } else {
-                    val raising = if (reassertDue) (liveMax == null || targetFreq >= liveMax) else (prevWritten == null || targetFreq >= prevWritten)
-                    if (raising) listOf(maxPath to freqStr, minPath to freqStr) else listOf(minPath to freqStr, maxPath to freqStr)
-                }
-                if (writes.all { shouldAttemptWrite(it.first, nowMs) }) {
-                    val policyId = p.policyId
-                    val maxOnlyCheck = pinState.maxOnly && pinState.minWorksInPerformance == null
-                    val submitted = controlCpuWriter.submit(cpuPinKey, writes) { outcome ->
-                        val lane = if (outcome.usedFallback) WriteLane.FALLBACK_SHELL else WriteLane.CONTROL_CPU
-                        recordWriteLatency(outcome.writes.first().first, outcome.elapsedMs, lane)
-                        if (!outcome.succeeded) {
-                            val failNow = System.currentTimeMillis()
-                            for (fp in outcome.failedPaths) {
-                                failedWriteCooldownUntil[fp] = failNow + 750L
-                            }
-                            lastWrittenCpuFreq.remove(policyId, targetFreq)
-                            log(
-                                LogLevel.ERROR,
-                                "SysfsWrite",
-                                "ControlCpu write failed [${outcome.failedPaths.joinToString()} <- $freqStr]: ${outcome.errorSummary}"
-                            )
-                        }
-                    }
-                    if (submitted != null) {
-                        lastWrittenCpuFreq[policyId] = targetFreq
-                        // v6.0.0: the files just written will change; re-read them on the next due static read.
-                        staticReadDirty = true
-                        if (maxOnlyCheck) {
-                            pinState.pendingPerfMinCheckTargetKhz = targetFreq
-                            pinState.pendingPerfMinCheckAtMs = nowMs
-                        }
-                    }
-                }
-            }
-
-            val actualFreq = preActualFreq
-            if (pmClusterIdx < PowerModel.MAX_CLUSTERS) {
-                pmClusterPolicyIds[pmClusterIdx] = p.policyId
-                pmClusterFreqMhz[pmClusterIdx] = (actualFreq / 1000L).toInt()
-                pmClusterUtilPct[pmClusterIdx] = rawLoad
-                pmClusterCoreCounts[pmClusterIdx] = p.relatedCpus.size.coerceAtLeast(1)
-                pmClusterIdx++
-            }
-            clusterLiveList.add(
-                ClusterLiveState(
-                    policyId = p.policyId,
-                    name = p.name,
-                    relatedCpus = p.relatedCpus,
-                    loadPct = rawLoad,
-                    smoothedLoadPct = smoothed,
-                    targetFreqKhz = targetFreq,
-                    actualFreqKhz = actualFreq,
-                    governor = effectiveGov,
-                    allowedMinKhz = allowedMin,
-                    allowedMaxKhz = allowedMax,
-                    cappedMaxKhz = cappedMax,
-                    minAvailableKhz = minAvailable,
-                    maxAvailableKhz = maxAvailable
-                )
-            )
-        }
-
-        setTickPhase(TickPhase.GPU_WRITE)
-        // 7. GPU scaling solely via sorted OPP positions -> real oppIndex pinned to /proc/gpufreqv2/fix_target_opp_index
-        val gpuSpec = hw.gpu
-        var gpuLiveState = GpuLiveState(available = gpuSpec.discovered)
-        if (gpuSpec.discovered && gpuSpec.oppTable.isNotEmpty()) {
-            val rawStatusText = gpuSpec.gpufreqStatusPath?.let { batch[it].orEmpty() }.orEmpty()
-            val statusParsed = SysfsParsers.parseGpufreqStatus(rawStatusText, gpuSpec.oppTable)
-
-            // Resolve GPU load from GED candidate nodes, picking the first candidate that returns a changing value
-            val (rawGpuLoad, activeLoadPath) = resolveGedGpuLoad(
-                candidates = gedCandidatesToRead,
-                batch = batch,
-                statusUtilFallback = statusParsed.utilPct
-            )
-
-            smoothedGpuLoad = GovernorMath.stepSmoothedLoad(
-                previousSmoothed = smoothedGpuLoad,
-                rawLoadPct = rawGpuLoad,
-                headroomPct = modeProfile.gpuHeadroomPct,
-                rampUpSpeed = modeProfile.gpuRampUpSpeed,
-                rampDownSpeed = modeProfile.gpuRampDownSpeed
-            )
-
-            val gMinAvail = gpuSpec.oppTable.first().freqKhz
-            val gMaxAvail = gpuSpec.oppTable.last().freqKhz
-            val gRange = modeProfile.gpuRangeKhz
-            val gAllowedMin = (gRange?.minKhz ?: gMinAvail).coerceIn(gMinAvail, gMaxAvail)
-            val gAllowedMax = (gRange?.maxKhz ?: gMaxAvail).coerceIn(gAllowedMin, gMaxAvail)
-
-            var gSmartMin = gAllowedMin
-            var gSmartCap = effectiveGpuCapPct
-            if (smartApply && gAllowedMax > gAllowedMin) {
-                val cw = appDemand.ceilWork[3]
-                if (cw < 99.5f) {
-                    val cf = cw / 100f * gMaxAvail
-                    if (cf < gAllowedMax) {
-                        val span = (gAllowedMax - gAllowedMin).toFloat()
-                        gSmartCap = minOf(effectiveGpuCapPct, ((cf - gAllowedMin) / span * 100f).coerceIn(0f, 100f))
-                    }
-                }
-                val fw = appDemand.floorWork[3]
-                if (fw > 0f && effectiveGpuCapPct >= 99.5f && smoothedGpuLoad >= 10f) {
-                    val ff = (fw / 100f * gMaxAvail).toLong()
-                    if (ff > gAllowedMin) gSmartMin = ff.coerceIn(gAllowedMin, gAllowedMax)
-                }
-            }
-            if (effectiveGpuCapPct >= 99.5f && gAllowedMax > gAllowedMin) {
-                gSmartCap = minOf(gSmartCap, orch.gpuCeilPct)
-                if (orch.gpuFloorPct > 0f) {
-                    val of = gAllowedMin + ((gAllowedMax - gAllowedMin) * (orch.gpuFloorPct / 100f)).toLong()
-                    gSmartMin = maxOf(gSmartMin, of)
-                    gSmartCap = effectiveGpuCapPct
-                }
-            }
-            var selection = GovernorMath.selectGpuOppPosition(
-                sortedOpps = gpuSpec.oppTable,
-                allowedMinKhz = gSmartMin,
-                allowedMaxKhz = gAllowedMax,
-                capPct = gSmartCap,
-                loadPct = smoothedGpuLoad,
-                forceMaxDuringBurst = burstActive
-            )
-            var gSmoothStep: SmoothStep? = null
-            if (selection != null && smoothActive && !burstActive && !arbiterState.gpuCutoff && gSmartCap < 99.5f && gSmartCap == effectiveGpuCapPct) {
-                val gPowerTighter = gpuPowerCap <= currentTempGpuCapPct + 0.01f
-                val gLadder = ladderInRange(gpuSortedLadder(gpuSpec), gSmartMin, gAllowedMax)
-                gSmoothStep = smoothCapStep(
-                    compId = "gpu",
-                    stepsKhz = gLadder,
-                    capPct = gSmartCap,
-                    utilPct = rawGpuLoad,
-                    curKhz = statusParsed.freqKhz ?: selection.targetOpp.freqKhz,
-                    scenarioKey = scenarioKey,
-                    minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
-                    trim = if (effPowerThrottle.budgetAware) {
-                        if (powerThrottleActive) smoothTrimValue + powerBank.tighten else 0f
-                    } else if (gPowerTighter) smoothTrimValue else 0f,
-                    budgetAware = effPowerThrottle.budgetAware,
-                    thermalCapPct = currentTempGpuCapPct,
-                    powerCapPct = gpuPowerCap,
-                    blend = agreementBlend,
-                    overFrac = if (powerThrottleActive) powerBank.overFrac else 0f,
-                    powerAllowMw = splitAllowFor(splitGpuIdx)
-                )
-                val gss = gSmoothStep
-                if (gss != null && gss.lowKhz != selection.cappedMaxKhz) {
-                    selection = GovernorMath.selectGpuOppPosition(
-                        sortedOpps = gpuSpec.oppTable,
-                        allowedMinKhz = gSmartMin,
-                        allowedMaxKhz = gss.lowKhz,
-                        capPct = 100f,
-                        loadPct = smoothedGpuLoad,
-                        forceMaxDuringBurst = false
-                    ) ?: selection
-                }
-            }
-            // v3.8.0: hand the GPU to the fast switcher while it alternates two steps.
-            var gpuFastOwned = false
-            val gssNow = gSmoothStep
-            val gFixPath = gpuSpec.gpufreqFixOppPath
-            if (gssNow != null && gssNow.highKhz > gssNow.lowKhz && gFixPath != null && fastJob?.isActive == true) {
-                val desiredHigh = GovernorMath.selectGpuOppPosition(
-                    sortedOpps = gpuSpec.oppTable,
-                    allowedMinKhz = gSmartMin,
-                    allowedMaxKhz = gssNow.highKhz,
-                    capPct = 100f,
-                    loadPct = smoothedGpuLoad,
-                    forceMaxDuringBurst = false
-                )?.targetOpp?.freqKhz ?: 0L
-                if (desiredHigh > gssNow.lowKhz) {
-                    val oppMap = HashMap<Long, Int>()
-                    for (o in gpuSpec.oppTable) oppMap.putIfAbsent(o.freqKhz, o.oppIndex)
-                    fastPlans["gpu"] = FastPlan(
-                        isGpu = true, path = gFixPath, lowKhz = gssNow.lowKhz, highKhz = gssNow.highKhz,
-                        duty = gssNow.duty, desiredKhz = desiredHigh, maxOnly = false,
-                        gpuOppByFreq = oppMap, stampMs = nowMs
-                    )
-                    fastWake.trySend(Unit)
-                    gpuFastOwned = true
-                }
-            }
-            if (!gpuFastOwned) fastPlans.remove("gpu")
-            if (gpuFastOwned) {
-                if (gFixPath != null) controlGpuWriter.cancelKey(gFixPath)
-                fastOwnedPrev.add("gpu")
-            } else if (fastOwnedPrev.remove("gpu")) {
-                lastWrittenGpuOppIndex.set(null)
-            }
-
-            if (selection != null) {
-                val chosenPos = if (cfg.efficiencyLearningEnabled && !orch.holdGpu) {
-                    powerModel.selectEfficientGpuOppPos(
-                        sortedOpps = gpuSpec.oppTable,
-                        allowedMinPos = selection.allowedMinPos,
-                        cappedMaxPos = selection.cappedMaxPos,
-                        standardTargetPos = selection.targetPos,
-                        currentFreqKhz = statusParsed.freqKhz ?: selection.targetOpp.freqKhz,
-                        rawLoadPct = rawGpuLoad,
+                        cappedMaxKhz = cappedMax,
+                        standardTargetKhz = stdTargetFreq,
+                        currentFreqKhz = preActualFreq,
+                        rawLoadPct = rawLoad,
+                        coreCount = p.relatedCpus.size.coerceAtLeast(1),
                         scenarioKey = scenarioKey,
                         isGame = isGameMode,
                         fps = latestFps,
@@ -4472,56 +4297,701 @@ class GovernorEngine(context: Context) {
                         batteryState = stableBatteryState
                     )
                 } else {
-                    selection.targetPos
+                    stdTargetFreq
                 }
-                val chosenOpp = gpuSpec.oppTable[chosenPos]
-                val targetOppIdx = chosenOpp.oppIndex
-                val targetFreqKhz = chosenOpp.freqKhz
 
-                if (!gpuFastOwned && !fastInFlight.containsKey("gpu") && targetOppIdx != lastWrittenGpuOppIndex.get()) {
-                    val fixPath = gpuSpec.gpufreqFixOppPath
-                    if (fixPath != null && shouldAttemptWrite(fixPath, nowMs)) {
-                        val submitted = controlGpuWriter.submit(fixPath, listOf(fixPath to targetOppIdx.toString())) { outcome ->
-                            val lane = if (outcome.usedFallback) WriteLane.FALLBACK_SHELL else WriteLane.CONTROL_GPU
-                            recordWriteLatency(fixPath, outcome.elapsedMs, lane)
-                            if (!outcome.succeeded) {
-                                failedWriteCooldownUntil[fixPath] = System.currentTimeMillis() + 6_000L
-                                lastWrittenGpuOppIndex.compareAndSet(targetOppIdx, null)
-                                log(
-                                    LogLevel.ERROR,
-                                    "GpuOpp",
-                                    "Pin OPP idx=$targetOppIdx (pos=$chosenPos/${gpuSpec.oppTable.lastIndex}, " +
-                                        "${targetFreqKhz} kHz / ${targetFreqKhz / 1000} MHz) -> FAILED (${outcome.errorSummary})"
-                                )
-                            }
-                        }
-                        if (submitted != null) {
-                            lastWrittenGpuOppIndex.set(targetOppIdx)
+                // v6.0.0: the governor and the limits are read rarely (see staticDue above); a value that was written during
+                // this tick is re-read within STATIC_READ_MIN_GAP_MS, so the checks below stay truthful without a read every tick.
+                val liveGov = staticFiles["${p.path}/scaling_governor"]?.trim().orEmpty().ifBlank { "powersave" }
+                var effectiveGov = liveGov
+                val prevWritten = lastWrittenCpuFreq[p.policyId]
+                val liveMin = staticFiles["${p.path}/scaling_min_freq"]?.trim()?.toLongOrNull()
+                val liveMax = staticFiles["${p.path}/scaling_max_freq"]?.trim()?.toLongOrNull()
+                val pinState = policyPinState.getOrPut(p.policyId) { PolicyPinState() }
+                val cpuGovChoice = cfg.cpuBaseGovernor
+                val specificCpuGovernor = BaseGovernorPolicy.isSpecific(cpuGovChoice)
+                var justSwitchedToPerf = false
+
+                if (pinState.maxOnly && pinState.minWorksInPerformance == null && staticDue) {
+                    val checkTarget = pinState.pendingPerfMinCheckTargetKhz
+                    if (checkTarget != null && nowMs - pinState.pendingPerfMinCheckAtMs >= 140L) {
+                        pinState.pendingPerfMinCheckTargetKhz = null
+                        if (liveMin == checkTarget) {
+                            pinState.minWorksInPerformance = true
+                            log(
+                                LogLevel.INFO,
+                                "CpuPin",
+                                "policy${p.policyId}: min sticks under performance governor; pinning min=max."
+                            )
+                        } else {
+                            pinState.minWorksInPerformance = false
+                            log(
+                                LogLevel.WARN,
+                                "CpuPin",
+                                "policy${p.policyId}: min still reverted under performance; pinning max only."
+                            )
                         }
                     }
                 }
 
-                gpuLiveState = GpuLiveState(
-                    available = true,
-                    loadPct = rawGpuLoad,
-                    smoothedLoadPct = smoothedGpuLoad,
-                    loadSourcePath = activeLoadPath,
-                    targetSortedPos = chosenPos,
-                    targetOppIndex = targetOppIdx,
-                    targetFreqKhz = targetFreqKhz,
-                    currentOppIndex = statusParsed.oppIndex ?: -1,
-                    currentFreqKhz = statusParsed.freqKhz ?: 0L,
-                    rawGpufreqStatus = rawStatusText,
-                    allowedMinPos = selection.allowedMinPos,
-                    allowedMaxPos = selection.allowedMaxPos,
-                    cappedMaxPos = selection.cappedMaxPos,
-                    allowedMinKhz = gpuSpec.oppTable[selection.allowedMinPos].freqKhz,
-                    allowedMaxKhz = gpuSpec.oppTable[selection.allowedMaxPos].freqKhz,
-                    cappedMaxKhz = selection.cappedMaxKhz,
-                    minAvailableKhz = gMinAvail,
-                    maxAvailableKhz = gMaxAvail
+                // v6.0.0: the limits below are cached; the revert detection must count real observations, so it only
+                // runs on ticks that actually re-read them (otherwise one stale value could count three times).
+                if (staticDue && !pinState.maxOnly && !pinState.perfUnavailable && prevWritten != null) {
+                    if (liveMax == prevWritten && liveMin != null && liveMin != prevWritten) {
+                        // v5.4.8: the kernel kept a higher min than we wrote. After a few consistent
+                        // refusals this is a real floor, not a governor switch.
+                        if (liveMin > prevWritten && floorBook.noteClamped(p.policyId, liveMin, nowMs)) {
+                            log(
+                                LogLevel.INFO,
+                                "CpuPin",
+                                "policy${p.policyId}: kernel floor ${liveMin / 1000} MHz learned; requests below it are raised."
+                            )
+                        }
+                        pinState.minRevertCount += 1
+                        if (pinState.minRevertCount >= 3) {
+                            if (specificCpuGovernor) {
+                                // v9.3.1 (Section 7): explicit base governor is kept; the kernel ignores scaling_min_freq,
+                                // so write max only from now on and warn the UI.
+                                pinState.maxOnly = true
+                                pinState.minWorksInPerformance = false
+                                pinState.minRevertCount = 0
+                                pinState.perfStickFailCount = 0
+                                val isPowersave = cpuGovChoice.trim().lowercase() == "powersave"
+                                cpuGovernorWarning = if (isPowersave) {
+                                    BaseGovernorPolicy.WARN_CPU_POWERSAVE_SLOW
+                                } else {
+                                    BaseGovernorPolicy.WARN_CPU_MIN_IGNORED
+                                }
+                                cpuGovernorResolved = "specific: ${cpuGovChoice.trim().lowercase()} (max only)"
+                                log(
+                                    LogLevel.WARN,
+                                    "CpuPin",
+                                    "policy${p.policyId}: kernel ignores scaling_min_freq under '${cpuGovChoice.trim().lowercase()}'; writing max only." +
+                                        if (isPowersave) " CPU stays slow under powersave." else ""
+                                )
+                            } else {
+                                val availGovsRaw = rootShell.readFile("${p.path}/scaling_available_governors").orEmpty()
+                                val availGovs = availGovsRaw.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+                                val perfAllowed = "performance" in availGovs
+                                val switched = perfAllowed && safeWriteCpuControlSync("${p.path}/scaling_governor", "performance")
+                                if (switched) {
+                                    pinState.maxOnly = true
+                                    pinState.minRevertCount = 0
+                                    pinState.perfStickFailCount = 0
+                                    effectiveGov = "performance"
+                                    justSwitchedToPerf = true
+                                    storage.setPerformancePinPolicy(p.policyId, true)
+                                    log(
+                                        LogLevel.INFO,
+                                        "CpuPin",
+                                        "policy${p.policyId}: kernel ignores scaling_min_freq; switching to max-only pinning with performance governor."
+                                    )
+                                } else {
+                                    pinState.maxOnly = false
+                                    pinState.minRevertCount = 0
+                                    pinState.perfUnavailable = true
+                                    storage.setPerformancePinPolicy(p.policyId, false)
+                                    if (liveGov != "powersave") {
+                                        failedWriteCooldownUntil.remove("${p.path}/scaling_governor")
+                                        if (safeWriteCpuControlSync("${p.path}/scaling_governor", "powersave")) {
+                                            effectiveGov = "powersave"
+                                        }
+                                    }
+                                    log(
+                                        LogLevel.WARN,
+                                        "CpuPin",
+                                        "performance governor unavailable; back to min/max pinning."
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        pinState.minRevertCount = 0
+                        // A lower min was accepted: any learned floor above it was only a temporary clamp.
+                        if (liveMin != null && floorBook.noteAccepted(p.policyId, liveMin)) {
+                            log(
+                                LogLevel.INFO,
+                                "CpuPin",
+                                "policy${p.policyId}: lower min accepted again; learned floor cleared."
+                            )
+                        }
+                    }
+                }
+
+                val desiredGov = if (specificCpuGovernor) {
+                    cpuGovChoice.trim().lowercase()
+                } else if (pinState.maxOnly) {
+                    "performance"
+                } else {
+                    "powersave"
+                }
+                if (effectiveGov != desiredGov) {
+                    val govPath = "${p.path}/scaling_governor"
+                    val canTryGov = shouldAttemptWrite(govPath, nowMs)
+                    if (canTryGov) {
+                        val govOk = safeWriteCpuControlSync(govPath, desiredGov)
+                        if (govOk) {
+                            effectiveGov = desiredGov
+                            if (specificCpuGovernor) {
+                                if (desiredGov == "powersave") {
+                                    val hadWarn = cpuGovernorWarning == BaseGovernorPolicy.WARN_CPU_POWERSAVE_SLOW
+                                    cpuGovernorWarning = BaseGovernorPolicy.WARN_CPU_POWERSAVE_SLOW
+                                    if (!hadWarn) {
+                                        log(LogLevel.WARN, "CpuPin", "policy${p.policyId}: powersave keeps the CPU slow; frequency control cannot raise it.")
+                                    }
+                                } else if (cpuGovernorWarning == BaseGovernorPolicy.WARN_CPU_WRITE_FAILED) {
+                                    cpuGovernorWarning = ""
+                                }
+                                cpuGovernorResolved = "specific: $desiredGov"
+                            }
+                        } else if (!specificCpuGovernor && pinState.maxOnly) {
+                            pinState.maxOnly = false
+                            pinState.minRevertCount = 0
+                            pinState.perfUnavailable = true
+                            storage.setPerformancePinPolicy(p.policyId, false)
+                            failedWriteCooldownUntil.remove(govPath)
+                            if (safeWriteCpuControlSync(govPath, "powersave")) {
+                                effectiveGov = "powersave"
+                            }
+                            log(
+                                LogLevel.WARN,
+                                "CpuPin",
+                                "performance governor unavailable; back to min/max pinning."
+                            )
+                        } else if (specificCpuGovernor) {
+                            // v9.3.1 (Section 7): keep the choice, show it in UI and retry after 750 ms.
+                            cpuGovernorWarning = BaseGovernorPolicy.WARN_CPU_WRITE_FAILED
+                            cpuGovernorResolved = "pending: $desiredGov"
+                        }
+                    } else if (specificCpuGovernor) {
+                        cpuGovernorWarning = BaseGovernorPolicy.WARN_CPU_WRITE_FAILED
+                        cpuGovernorResolved = "pending: $desiredGov"
+                    }
+                }
+
+                val cpuPinKey = cpuPinQueueKey(p.path)
+                val cpuWriteBusy = controlCpuWriter.isPendingOrInFlight(cpuPinKey)
+                val writeMaxOnly = pinState.maxOnly && pinState.minWorksInPerformance == false
+                // v6.0.0: a drift can only be judged on a tick that actually re-read the limits; on the cached ticks the
+                // old values would trigger blind re-asserts (and reset the fail counters between real observations).
+                val drifted = staticDue && !cpuWriteBusy && prevWritten != null && prevWritten == targetFreq &&
+                    if (writeMaxOnly) {
+                        liveMax != null && liveMax != targetFreq
+                    } else {
+                        (liveMin != null && liveMin != targetFreq) || (liveMax != null && liveMax != targetFreq)
+                    }
+                val reassertDue = drifted && nowMs - (lastReassertMs[p.policyId] ?: 0L) >= 400L
+                if (!specificCpuGovernor && pinState.maxOnly && pinState.minWorksInPerformance != null && prevWritten != null && prevWritten == targetFreq) {
+                    if (reassertDue) {
+                        pinState.perfStickFailCount += 1
+                        if (pinState.perfStickFailCount >= 3) {
+                            storage.setPerformancePinPolicy(p.policyId, false)
+                            pinState.maxOnly = false
+                            pinState.minWorksInPerformance = null
+                            pinState.minRevertCount = 0
+                            pinState.perfStickFailCount = 0
+                            pinState.pendingPerfMinCheckTargetKhz = null
+                            failedWriteCooldownUntil.remove("${p.path}/scaling_governor")
+                            if (safeWriteCpuControlSync("${p.path}/scaling_governor", "powersave")) {
+                                effectiveGov = "powersave"
+                            }
+                            log(
+                                LogLevel.WARN,
+                                "CpuPin",
+                                "policy${p.policyId}: pinned min=max stopped sticking; cleared saved performance flag and re-detecting."
+                            )
+                        }
+                    } else if (staticDue && !drifted) {
+                        pinState.perfStickFailCount = 0
+                    }
+                }
+                // v3.8.0: hand the component to the fast switcher while it alternates two steps.
+                val fastId = "cpu_${p.policyId}"
+                var fastOwned = false
+                val ssNow = smoothStep
+                if (ssNow != null && ssNow.highKhz > ssNow.lowKhz && fastJob?.isActive == true) {
+                    val desiredHigh = GovernorMath.selectFrequency(
+                        availableFreqsKhz = p.availableFreqsKhz,
+                        allowedMinKhz = smartMin,
+                        allowedMaxKhz = ssNow.highKhz,
+                        capPct = 100f,
+                        loadPct = smoothed,
+                        forceMaxDuringBurst = false
+                    ).first
+                    if (desiredHigh > ssNow.lowKhz) {
+                        fastPlans[fastId] = FastPlan(
+                            isGpu = false, path = p.path, lowKhz = ssNow.lowKhz, highKhz = ssNow.highKhz,
+                            duty = ssNow.duty, desiredKhz = desiredHigh, maxOnly = writeMaxOnly,
+                            gpuOppByFreq = emptyMap(), stampMs = nowMs
+                        )
+                        fastWake.trySend(Unit)
+                        fastOwned = true
+                    }
+                }
+                if (!fastOwned) fastPlans.remove(fastId)
+                if (fastOwned) {
+                    // The control loop does not re-assert while the fast switcher owns the cluster, so count the times the
+                    // kernel overrode the fast switcher's last write (once per write, and only when our read is newer than it).
+                    val fw = fastWrittenMirror[fastId]
+                    val at = fastWrittenAtMs[fastId] ?: 0L
+                    // v6.0.0: only a tick that re-read max_freq can call the kernel out of line; on other ticks the cached
+                    // value may predate the fast switcher's last write and would look like a drift that never happened.
+                    val mismatch = staticDue && fw != null && liveMax != null && liveMax != fw && nowMs - at >= 250L
+                    if (mismatch && fastDriftStamp[fastId] != at) {
+                        fastDriftStamp[fastId] = at
+                        driftTotal[p.policyId] = (driftTotal[p.policyId] ?: 0) + 1
+                    }
+                    // v4.1.0 (option, off by default): tell the fast switcher to write its value again.
+                    if (SmoothSlice.shouldFixDrift(
+                            enabled = cfg.smoothFixDrift,
+                            thermalCapActive = currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f,
+                            mismatch = mismatch,
+                            nowMs = nowMs,
+                            lastFixMs = fastLastFixMs[fastId] ?: 0L
+                        )
+                    ) {
+                        fastLastFixMs[fastId] = nowMs
+                        fastForceRewrite[fastId] = true
+                        fastWake.trySend(Unit)
+                        val fixes = (fastFixCount[p.policyId] ?: 0) + 1
+                        fastFixCount[p.policyId] = fixes
+                        if (nowMs - (fastFixLogMs[p.policyId] ?: 0L) >= 60_000L) {
+                            fastFixLogMs[p.policyId] = nowMs
+                            fastFixCount[p.policyId] = 0
+                            log(LogLevel.INFO, "CpuDrift", "policy${p.policyId}: kernel overrode the smooth limit $fixes time(s) since the last note; written again (fix option on). Kernel had max=${liveMax?.div(1000)} MHz, wanted ${fw?.div(1000)} MHz.")
+                        }
+                    }
+                }
+                if (fastOwned) {
+                    controlCpuWriter.cancelKey(cpuPinKey)
+                    fastOwnedPrev.add(fastId)
+                } else if (fastOwnedPrev.remove(fastId)) {
+                    lastWrittenCpuFreq.remove(p.policyId) // the fast switcher moved it; make the loop write again
+                }
+                if (!fastOwned && !fastInFlight.containsKey(fastId) && targetFreq > 0L && (targetFreq != prevWritten || reassertDue || justSwitchedToPerf)) {
+                    if (reassertDue) {
+                        lastReassertMs[p.policyId] = nowMs
+                        // The kernel/system overriding the limits now and then is normal and is fixed on the spot, so it is
+                        // only counted here and summarised once a minute (keeps the log, and the 400-line buffer, free for real events).
+                        val n = (driftCount[p.policyId] ?: 0) + 1
+                        driftCount[p.policyId] = n
+                        driftTotal[p.policyId] = (driftTotal[p.policyId] ?: 0) + 1
+                        if (nowMs - (lastDriftLogMs[p.policyId] ?: 0L) >= 60_000L) {
+                            lastDriftLogMs[p.policyId] = nowMs
+                            driftCount[p.policyId] = 0
+                            log(LogLevel.INFO, "CpuDrift", "policy${p.policyId}: kernel changed the limits $n time(s) since the last note; each one was re-asserted (normal). Last: wanted ${targetFreq / 1000} MHz, kernel had min=${liveMin?.div(1000)} max=${liveMax?.div(1000)} MHz.")
+                        }
+                    }
+                    val maxPath = "${p.path}/scaling_max_freq"
+                    val minPath = "${p.path}/scaling_min_freq"
+                    val freqStr = targetFreq.toString()
+                    val writes = if (pinState.maxOnly && pinState.minWorksInPerformance == false) {
+                        listOf(maxPath to freqStr)
+                    } else {
+                        val raising = if (reassertDue) (liveMax == null || targetFreq >= liveMax) else (prevWritten == null || targetFreq >= prevWritten)
+                        if (raising) listOf(maxPath to freqStr, minPath to freqStr) else listOf(minPath to freqStr, maxPath to freqStr)
+                    }
+                    if (writes.all { shouldAttemptWrite(it.first, nowMs) }) {
+                        val policyId = p.policyId
+                        val maxOnlyCheck = pinState.maxOnly && pinState.minWorksInPerformance == null
+                        val submitted = controlCpuWriter.submit(cpuPinKey, writes) { outcome ->
+                            val lane = if (outcome.usedFallback) WriteLane.FALLBACK_SHELL else WriteLane.CONTROL_CPU
+                            recordWriteLatency(outcome.writes.first().first, outcome.elapsedMs, lane)
+                            if (!outcome.succeeded) {
+                                val failNow = System.currentTimeMillis()
+                                for (fp in outcome.failedPaths) {
+                                    failedWriteCooldownUntil[fp] = failNow + WriteRetryPolicy.retryDelayMs(fp)
+                                }
+                                lastWrittenCpuFreq.remove(policyId, targetFreq)
+                                val logKey = outcome.failedPaths.firstOrNull() ?: "cpu_$policyId"
+                                if (failureLogThrottle.shouldLog(logKey, failNow)) {
+                                    log(
+                                        LogLevel.ERROR,
+                                        "SysfsWrite",
+                                        "ControlCpu write failed [${outcome.failedPaths.joinToString()} <- $freqStr]: ${outcome.errorSummary}"
+                                    )
+                                }
+                            } else {
+                                outcome.writes.forEach { failureLogThrottle.clear(it.first) }
+                            }
+                        }
+                        if (submitted != null) {
+                            lastWrittenCpuFreq[policyId] = targetFreq
+                            // v6.0.0: the files just written will change; re-read them on the next due static read.
+                            staticReadDirty = true
+                            if (maxOnlyCheck) {
+                                pinState.pendingPerfMinCheckTargetKhz = targetFreq
+                                pinState.pendingPerfMinCheckAtMs = nowMs
+                            }
+                        }
+                    }
+                }
+
+                val actualFreq = preActualFreq
+                if (pmClusterIdx < PowerModel.MAX_CLUSTERS) {
+                    pmClusterPolicyIds[pmClusterIdx] = p.policyId
+                    pmClusterFreqMhz[pmClusterIdx] = (actualFreq / 1000L).toInt()
+                    pmClusterUtilPct[pmClusterIdx] = rawLoad
+                    pmClusterCoreCounts[pmClusterIdx] = p.relatedCpus.size.coerceAtLeast(1)
+                    pmClusterIdx++
+                }
+                clusterLiveList.add(
+                    ClusterLiveState(
+                        policyId = p.policyId,
+                        name = p.name,
+                        relatedCpus = p.relatedCpus,
+                        loadPct = rawLoad,
+                        smoothedLoadPct = smoothed,
+                        targetFreqKhz = targetFreq,
+                        actualFreqKhz = actualFreq,
+                        governor = effectiveGov,
+                        allowedMinKhz = allowedMin,
+                        allowedMaxKhz = allowedMax,
+                        cappedMaxKhz = cappedMax,
+                        minAvailableKhz = minAvailable,
+                        maxAvailableKhz = maxAvailable
+                    )
                 )
             }
+        }
+        applyCpuClusterTargets()
+
+        setTickPhase(TickPhase.GPU_WRITE)
+        // 7. GPU scaling solely via sorted OPP positions -> real oppIndex pinned to /proc/gpufreqv2/fix_target_opp_index
+        var gpuLiveState = GpuLiveState(
+            available = gpuSpec.discovered,
+            devfreqNodePath = gpuSpec.devfreqNodePath.orEmpty(),
+            devfreqGovernor = gpuActiveGovernor ?: gpuSpec.devfreqGovernor.orEmpty(),
+            availableGovernors = gpuSpec.availableGovernors
+        )
+        // 9.3.1 build fix: local function = its own JVM method (runControlTick passed the 64 KB per-method limit).
+        suspend fun applyGpuScaling() {
+            if (earlyGpuReady) {
+                val gpuForceMax = burstActive || gpuBurstActive
+                smoothedGpuLoad = GovernorMath.stepSmoothedLoad(
+                    previousSmoothed = smoothedGpuLoad,
+                    rawLoadPct = rawGpuLoad,
+                    headroomPct = modeProfile.gpuHeadroomPct,
+                    rampUpSpeed = modeProfile.gpuRampUpSpeed,
+                    rampDownSpeed = modeProfile.gpuRampDownSpeed
+                )
+
+                val gMinAvail = gpuSpec.oppTable.first().freqKhz
+                val gMaxAvail = gpuSpec.oppTable.last().freqKhz
+                val gRange = modeProfile.gpuRangeKhz
+                val gAllowedMin = (gRange?.minKhz ?: gMinAvail).coerceIn(gMinAvail, gMaxAvail)
+                val gAllowedMax = (gRange?.maxKhz ?: gMaxAvail).coerceIn(gAllowedMin, gMaxAvail)
+
+                var gSmartMin = gAllowedMin
+                var gSmartCap = effectiveGpuCapPct
+                if (smartApply && gAllowedMax > gAllowedMin) {
+                    val cw = appDemand.ceilWork[3]
+                    if (cw < 99.5f) {
+                        val cf = cw / 100f * gMaxAvail
+                        if (cf < gAllowedMax) {
+                            val span = (gAllowedMax - gAllowedMin).toFloat()
+                            gSmartCap = minOf(effectiveGpuCapPct, ((cf - gAllowedMin) / span * 100f).coerceIn(0f, 100f))
+                        }
+                    }
+                    val fw = appDemand.floorWork[3]
+                    if (fw > 0f && effectiveGpuCapPct >= 99.5f && smoothedGpuLoad >= 10f) {
+                        val ff = (fw / 100f * gMaxAvail).toLong()
+                        if (ff > gAllowedMin) gSmartMin = ff.coerceIn(gAllowedMin, gAllowedMax)
+                    }
+                }
+                if (effectiveGpuCapPct >= 99.5f && gAllowedMax > gAllowedMin) {
+                    gSmartCap = minOf(gSmartCap, orch.gpuCeilPct)
+                    if (orch.gpuFloorPct > 0f) {
+                        val of = gAllowedMin + ((gAllowedMax - gAllowedMin) * (orch.gpuFloorPct / 100f)).toLong()
+                        gSmartMin = maxOf(gSmartMin, of)
+                        gSmartCap = effectiveGpuCapPct
+                    }
+                }
+                var selection = GovernorMath.selectGpuOppPosition(
+                    sortedOpps = gpuSpec.oppTable,
+                    allowedMinKhz = gSmartMin,
+                    allowedMaxKhz = gAllowedMax,
+                    capPct = gSmartCap,
+                    loadPct = smoothedGpuLoad,
+                    forceMaxDuringBurst = gpuForceMax
+                )
+                var gSmoothStep: SmoothStep? = null
+                if (selection != null && smoothActive && !gpuForceMax && !arbiterState.gpuCutoff && gSmartCap < 99.5f && gSmartCap == effectiveGpuCapPct) {
+                    val gPowerTighter = gpuPowerCap <= currentTempGpuCapPct + 0.01f
+                    val gLadder = ladderInRange(gpuSortedLadder(gpuSpec), gSmartMin, gAllowedMax)
+                    gSmoothStep = smoothCapStep(
+                        compId = "gpu",
+                        stepsKhz = gLadder,
+                        capPct = gSmartCap,
+                        utilPct = rawGpuLoad,
+                        curKhz = statusParsed.freqKhz ?: selection.targetOpp.freqKhz,
+                        scenarioKey = scenarioKey,
+                        minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
+                        trim = if (effPowerThrottle.budgetAware) {
+                            if (powerThrottleActive) smoothTrimValue + powerBank.tighten else 0f
+                        } else if (gPowerTighter) smoothTrimValue else 0f,
+                        budgetAware = effPowerThrottle.budgetAware,
+                        thermalCapPct = currentTempGpuCapPct,
+                        powerCapPct = gpuPowerCap,
+                        blend = agreementBlend,
+                        overFrac = if (powerThrottleActive) powerBank.overFrac else 0f,
+                        powerAllowMw = splitAllowFor(splitGpuIdx)
+                    )
+                    val gss = gSmoothStep
+                    if (gss != null && gss.lowKhz != selection.cappedMaxKhz) {
+                        selection = GovernorMath.selectGpuOppPosition(
+                            sortedOpps = gpuSpec.oppTable,
+                            allowedMinKhz = gSmartMin,
+                            allowedMaxKhz = gss.lowKhz,
+                            capPct = 100f,
+                            loadPct = smoothedGpuLoad,
+                            forceMaxDuringBurst = false
+                        ) ?: selection
+                    }
+                }
+                // v3.8.0: hand the GPU to the fast switcher while it alternates two steps.
+                var gpuFastOwned = false
+                val gssNow = gSmoothStep
+                val gFixPath = gpuSpec.gpufreqFixOppPath
+                if (gssNow != null && gssNow.highKhz > gssNow.lowKhz && gFixPath != null && fastJob?.isActive == true) {
+                    val desiredHigh = GovernorMath.selectGpuOppPosition(
+                        sortedOpps = gpuSpec.oppTable,
+                        allowedMinKhz = gSmartMin,
+                        allowedMaxKhz = gssNow.highKhz,
+                        capPct = 100f,
+                        loadPct = smoothedGpuLoad,
+                        forceMaxDuringBurst = false
+                    )?.targetOpp?.freqKhz ?: 0L
+                    if (desiredHigh > gssNow.lowKhz) {
+                        val oppMap = HashMap<Long, Int>()
+                        for (o in gpuSpec.oppTable) oppMap.putIfAbsent(o.freqKhz, o.oppIndex)
+                        fastPlans["gpu"] = FastPlan(
+                            isGpu = true, path = gFixPath, lowKhz = gssNow.lowKhz, highKhz = gssNow.highKhz,
+                            duty = gssNow.duty, desiredKhz = desiredHigh, maxOnly = false,
+                            gpuOppByFreq = oppMap, stampMs = nowMs
+                        )
+                        fastWake.trySend(Unit)
+                        gpuFastOwned = true
+                    }
+                }
+                if (!gpuFastOwned) fastPlans.remove("gpu")
+                if (gpuFastOwned) {
+                    if (gFixPath != null) controlGpuWriter.cancelKey(gFixPath)
+                    fastOwnedPrev.add("gpu")
+                } else if (fastOwnedPrev.remove("gpu")) {
+                    lastWrittenGpuOppIndex.set(null)
+                    gpuOverrideVerifier.reset()
+                }
+                lastGpuFastOwned = gpuFastOwned
+
+                // v9.3.1 (Section 6): GPU devfreq base governor (auto/per-choice, verification, fallback).
+                val activeTestCandidate = if (gpuStabilityState.testing) {
+                    gpuStabilityState.candidates.getOrNull(gpuStabilityState.candidateIndex)
+                } else null
+                val gpuGovPath = gpuSpec.devfreqGovernorPath
+                if (gpuGovPath != null && gpuSpec.availableGovernors.isNotEmpty()) {
+                    if (gpuOriginalGovernor.isNullOrBlank()) {
+                        gpuOriginalGovernor = hw.gpu.devfreqGovernor?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: batch[gpuGovPath]?.trim()?.takeIf { it.isNotEmpty() }
+                    }
+                    val liveGpuGov = batch[gpuGovPath]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                    if (gpuActiveGovernor.isNullOrBlank()) {
+                        gpuActiveGovernor = liveGpuGov ?: gpuOriginalGovernor
+                    } else if (!isSleepSaving && liveGpuGov != null &&
+                        !controlGpuWriter.isPendingOrInFlight("gpu_gov") &&
+                        nowMs - lastGpuGovWriteMs >= 600L && liveGpuGov != gpuActiveGovernor
+                    ) {
+                        // External change (init script/system daemon): refresh what is live so the desired
+                        // base governor is re-asserted below, and capture the very first live value as original.
+                        gpuActiveGovernor = liveGpuGov
+                        if (gpuOriginalGovernor.isNullOrBlank()) gpuOriginalGovernor = liveGpuGov
+                    }
+                    val desiredGov = desiredGpuGovernor(cfg, gpuSpec, activeTestCandidate)
+                    if (!isSleepSaving && desiredGov != null && desiredGov != gpuActiveGovernor &&
+                        !controlGpuWriter.isPendingOrInFlight("gpu_gov") && shouldAttemptWrite(gpuGovPath, nowMs)
+                    ) {
+                        submitGpuGovernorWrite(gpuSpec, desiredGov, nowMs, "base")
+                    }
+                    if (!gpuStabilityState.testing) {
+                        stepGpuGovernorVerification(gpuSpec, cfg, nowMs, statusParsed)
+                    }
+                }
+
+                if (selection != null) {
+                    val chosenPos = if (cfg.efficiencyLearningEnabled && !orch.holdGpu) {
+                        powerModel.selectEfficientGpuOppPos(
+                            sortedOpps = gpuSpec.oppTable,
+                            allowedMinPos = selection.allowedMinPos,
+                            cappedMaxPos = selection.cappedMaxPos,
+                            standardTargetPos = selection.targetPos,
+                            currentFreqKhz = statusParsed.freqKhz ?: selection.targetOpp.freqKhz,
+                            rawLoadPct = rawGpuLoad,
+                            scenarioKey = scenarioKey,
+                            isGame = isGameMode,
+                            fps = latestFps,
+                            targetRefreshHz = displayRefreshHz,
+                            efficiencyEnabled = true,
+                            efficiencyMode = cfg.efficiencyMode,
+                            minConfidencePct = cfg.minConfidencePct,
+                            explorationRate = cfg.explorationRate,
+                            burstActive = gpuForceMax,
+                            thermalThrottled = tempThrottleActive,
+                            batteryPct = effBatteryPct,
+                            nowMs = nowMs,
+                            batteryState = stableBatteryState
+                        )
+                    } else {
+                        selection.targetPos
+                    }
+                    val chosenOpp = gpuSpec.oppTable[chosenPos]
+                    val targetOppIdx = chosenOpp.oppIndex
+                    val targetFreqKhz = chosenOpp.freqKhz
+
+                    if (!gpuFastOwned && !fastInFlight.containsKey("gpu") && targetOppIdx != lastWrittenGpuOppIndex.get()) {
+                        val fixPath = gpuSpec.gpufreqFixOppPath
+                        if (fixPath != null && shouldAttemptWrite(fixPath, nowMs)) {
+                            val writeNow = System.currentTimeMillis()
+                            val submitted = controlGpuWriter.submit(fixPath, listOf(fixPath to targetOppIdx.toString())) { outcome ->
+                                val lane = if (outcome.usedFallback) WriteLane.FALLBACK_SHELL else WriteLane.CONTROL_GPU
+                                recordWriteLatency(fixPath, outcome.elapsedMs, lane)
+                                if (outcome.succeeded) {
+                                    lastWrittenGpuOppIndex.set(targetOppIdx)
+                                    gpuOverrideVerifier.markWrite(targetOppIdx, System.currentTimeMillis())
+                                    failureLogThrottle.clear(fixPath)
+                                } else {
+                                    val failNow = System.currentTimeMillis()
+                                    failedWriteCooldownUntil[fixPath] = failNow + WriteRetryPolicy.retryDelayMs(fixPath)
+                                    lastWrittenGpuOppIndex.compareAndSet(targetOppIdx, null)
+                                    gpuOverrideVerifier.markWriteFailed(targetOppIdx)
+                                    if (failureLogThrottle.shouldLog(fixPath, failNow)) {
+                                        log(
+                                            LogLevel.ERROR,
+                                            "GpuOpp",
+                                            "Pin OPP idx=$targetOppIdx (pos=$chosenPos/${gpuSpec.oppTable.lastIndex}, " +
+                                                "${targetFreqKhz} kHz / ${targetFreqKhz / 1000} MHz) -> FAILED (${outcome.errorSummary})"
+                                        )
+                                    }
+                                }
+                            }
+                            if (submitted != null) {
+                                lastWrittenGpuOppIndex.set(targetOppIdx)
+                                gpuOverrideVerifier.markWrite(targetOppIdx, writeNow)
+                            }
+                        }
+                    }
+
+                    // v9.3.1 (Section 4): verify kernel did not override our OPP; bounded rewrites/backoff.
+                    val expectedFreq = gpuSpec.oppTable.firstOrNull { it.oppIndex == lastWrittenGpuOppIndex.get() }?.freqKhz ?: 0L
+                    val overridesBefore = gpuOverrideVerifier.state.totalOverrides
+                    // While the fix-OPP node is missing or still in write cooldown, no rewrite can be issued;
+                    // tell the verifier not to count a mismatch/rewrite that the engine would silently drop.
+                    val fixWriteBlocked = gFixPath == null || !shouldAttemptWrite(gFixPath, nowMs)
+                    val vStep = gpuOverrideVerifier.step(
+                        nowMs = nowMs,
+                        writtenIndex = lastWrittenGpuOppIndex.get(),
+                        liveIndex = statusParsed.oppIndex,
+                        expectedFreqKhz = expectedFreq,
+                        liveFreqKhz = statusParsed.freqKhz ?: 0L,
+                        fastOwned = gpuFastOwned || fixWriteBlocked,
+                        sleepSaving = isSleepSaving,
+                        running = true
+                    )
+                    val newOverrides = (vStep.state.totalOverrides - overridesBefore).toInt()
+                    if (newOverrides > 0) {
+                        gpuStabilityOverridesSinceTick += newOverrides
+                        repeat(newOverrides) { gpuOverrideTimes.addLast(nowMs) }
+                    }
+                    if (vStep.rewriteIndex != null && gFixPath != null && shouldAttemptWrite(gFixPath, nowMs)) {
+                        val rewriteIdx = vStep.rewriteIndex
+                        val rewriteNow = System.currentTimeMillis()
+                        val submitted = controlGpuWriter.submit(gFixPath, listOf(gFixPath to rewriteIdx.toString())) { outcome ->
+                            val lane = if (outcome.usedFallback) WriteLane.FALLBACK_SHELL else WriteLane.CONTROL_GPU
+                            recordWriteLatency(gFixPath, outcome.elapsedMs, lane)
+                            if (outcome.succeeded) {
+                                lastWrittenGpuOppIndex.set(rewriteIdx)
+                            } else {
+                                val failNow = System.currentTimeMillis()
+                                failedWriteCooldownUntil[gFixPath] = failNow + WriteRetryPolicy.retryDelayMs(gFixPath)
+                                lastWrittenGpuOppIndex.compareAndSet(rewriteIdx, null)
+                                if (failureLogThrottle.shouldLog(gFixPath, failNow)) {
+                                    log(LogLevel.ERROR, "GpuOpp", "GPU override rewrite idx=$rewriteIdx -> FAILED (${outcome.errorSummary})")
+                                }
+                            }
+                        }
+                        if (submitted != null) lastWrittenGpuOppIndex.set(rewriteIdx)
+                    }
+                    if (vStep.enteredBackoff) {
+                        log(
+                            LogLevel.WARN,
+                            "GpuDrift",
+                            "GPU OPP override did not stick after ${GpuOverrideVerifier.MAX_FAILED_REWRITES} rewrites; backing off ${GpuOverrideVerifier.BACKOFF_MS / 1000}s."
+                        )
+                    }
+                    if (vStep.summaryOverrideCount > 0) {
+                        log(
+                            LogLevel.INFO,
+                            "GpuDrift",
+                            "kernel overrode the GPU OPP ${vStep.summaryOverrideCount} time(s) since the last note; each one was re-asserted."
+                        )
+                    }
+
+                    gpuLiveState = GpuLiveState(
+                        available = true,
+                        loadPct = rawGpuLoad,
+                        smoothedLoadPct = smoothedGpuLoad,
+                        loadSourcePath = activeLoadPath,
+                        targetSortedPos = chosenPos,
+                        targetOppIndex = targetOppIdx,
+                        targetFreqKhz = targetFreqKhz,
+                        currentOppIndex = statusParsed.oppIndex ?: -1,
+                        currentFreqKhz = statusParsed.freqKhz ?: 0L,
+                        rawGpufreqStatus = rawStatusText,
+                        allowedMinPos = selection.allowedMinPos,
+                        allowedMaxPos = selection.allowedMaxPos,
+                        cappedMaxPos = selection.cappedMaxPos,
+                        allowedMinKhz = gpuSpec.oppTable[selection.allowedMinPos].freqKhz,
+                        allowedMaxKhz = gpuSpec.oppTable[selection.allowedMaxPos].freqKhz,
+                        cappedMaxKhz = selection.cappedMaxKhz,
+                        minAvailableKhz = gMinAvail,
+                        maxAvailableKhz = gMaxAvail,
+                        devfreqNodePath = gpuSpec.devfreqNodePath.orEmpty(),
+                        devfreqGovernor = gpuActiveGovernor ?: gpuSpec.devfreqGovernor.orEmpty(),
+                        availableGovernors = gpuSpec.availableGovernors,
+                        overridesTotal = gpuOverrideVerifier.state.totalOverrides,
+                        lastWrittenOppIndex = lastWrittenGpuOppIndex.get() ?: -1
+                    )
+                } else {
+                    gpuLiveState = gpuLiveState.copy(
+                        available = true,
+                        loadPct = rawGpuLoad,
+                        smoothedLoadPct = smoothedGpuLoad,
+                        loadSourcePath = activeLoadPath,
+                        currentOppIndex = statusParsed.oppIndex ?: -1,
+                        currentFreqKhz = statusParsed.freqKhz ?: 0L,
+                        rawGpufreqStatus = rawStatusText,
+                        minAvailableKhz = gMinAvail,
+                        maxAvailableKhz = gMaxAvail,
+                        devfreqNodePath = gpuSpec.devfreqNodePath.orEmpty(),
+                        devfreqGovernor = gpuActiveGovernor ?: gpuSpec.devfreqGovernor.orEmpty(),
+                        availableGovernors = gpuSpec.availableGovernors,
+                        overridesTotal = gpuOverrideVerifier.state.totalOverrides,
+                        lastWrittenOppIndex = lastWrittenGpuOppIndex.get() ?: -1
+                    )
+                }
+            }
+        }
+        applyGpuScaling()
+
+        // v9.3.1 (Section 6): Auto-GPU stability test (only Auto, max once per boot, keyed by kernel release).
+        if (earlyGpuReady) {
+            stepGpuStabilityTest(
+                gpuSpec = gpuSpec,
+                cfg = cfg,
+                nowMs = nowMs,
+                gpuLoadPct = rawGpuLoad,
+                thermalCapped = tempThrottleActive || arbiterState.gpuCutoff || currentTempGpuCapPct < 99.5f,
+                powerCapped = powerThrottleActive
+            )
         }
 
         powerModel.submitTick(
@@ -4657,95 +5127,105 @@ class GovernorEngine(context: Context) {
         // 8. Push telemetry & history sample
         val pollDuration = System.currentTimeMillis() - nowMs
         var publishedTelemetry: TelemetryState? = null
-        _telemetry.update { prev ->
-            // v5.5.6: one copy per tick instead of two (same result as (history + sample).takeLast(90)).
-            val prevHist = prev.history
-            val nextHistory = ArrayList<TelemetrySample>(minOf(prevHist.size, 89) + 1).also { out ->
-                out.addAll(if (prevHist.size >= 90) prevHist.subList(prevHist.size - 89, prevHist.size) else prevHist)
-                out.add(
-                    TelemetrySample(
-                        timestampMs = nowMs,
-                        tempC = tempC,
-                        watts = avgWatts,
-                        avgCpuLoadPct = smoothedTotalCpuLoad,
-                        gpuLoadPct = gpuLiveState.loadPct,
-                        effectiveCpuCapPct = effectiveCpuCapPct,
-                        effectiveGpuCapPct = effectiveGpuCapPct
+        // 9.3.1 build fix: local function = its own JVM method (runControlTick passed the 64 KB per-method limit).
+        fun publishTickTelemetry() {
+            _telemetry.update { prev ->
+                // v5.5.6: one copy per tick instead of two (same result as (history + sample).takeLast(90)).
+                val prevHist = prev.history
+                val nextHistory = ArrayList<TelemetrySample>(minOf(prevHist.size, 89) + 1).also { out ->
+                    out.addAll(if (prevHist.size >= 90) prevHist.subList(prevHist.size - 89, prevHist.size) else prevHist)
+                    out.add(
+                        TelemetrySample(
+                            timestampMs = nowMs,
+                            tempC = tempC,
+                            watts = avgWatts,
+                            avgCpuLoadPct = smoothedTotalCpuLoad,
+                            gpuLoadPct = gpuLiveState.loadPct,
+                            effectiveCpuCapPct = effectiveCpuCapPct,
+                            effectiveGpuCapPct = effectiveGpuCapPct
+                        )
                     )
-                )
-            }
+                }
 
-            prev.copy(
-                isRunning = true,
-                rootGranted = true,
-                activeMode = activeMode,
-                modeOverride = cfg.modeOverride,
-                foregroundPackage = fgPkg,
-                burstActive = burstActive,
-                burstRemainingMs = burstRemaining,
-                clusters = clusterLiveList,
-                gpu = gpuLiveState,
-                totalCpuLoadPct = smoothedTotalCpuLoad,
-                coreLoadsPct = smoothedCoreLoad.toMap(),
-                ddrFreqMhz = ddrFreqMhz,
-                ddrSupported = ddrSpec != null,
-                ddrPinned = ramPinned,
-                temperatureC = tempC,
-                tempSensorLabel = tempSensor?.label ?: "Unassigned",
-                cpuTempC = cpuTempC,
-                gpuTempC = gpuTempC,
-                gpuTempIsSocFallback = gpuPick.isSocFallback,
-                watts = avgWatts,
-                // v3.8.2: keep the overlay reader's fresher value when it is running; otherwise use the tick's own.
-                liveWatts = if (liveSamplerPublishedAtMs > 0L &&
-                    System.currentTimeMillis() - liveSamplerPublishedAtMs < LIVE_SAMPLER_FRESH_MS &&
-                    prev.liveWatts > 0f
-                ) prev.liveWatts else liveWatts,
-                chargeWatts = smoothedChargeWatts,
-                signedWatts = signedWattsOut,
-                batteryState = stableBatteryState,
-                batteryPct = cachedBatteryPct,
-                batteryTempC = cachedBattTempC,
-                batteryVoltageMv = cachedBattVoltMv,
-                batteryHealthLabel = cachedBattHealthLabel,
-                batteryCycleCount = resolvedCycles,
-                chargeCounterMah = cachedChargeCounterMah,
-                rawCurrentMa = rawReading.currentMa,
-                rawVoltageMv = rawReading.voltageMv,
-                tempThrottleActive = tempThrottleActive,
-                tempCpuCapPct = currentTempCpuCapPct,
-                tempGpuCapPct = currentTempGpuCapPct,
-                heatZone = heatZone,
-                cpuCutoffActive = arbiterState.cpuCutoff,
-                gpuCutoffActive = arbiterState.gpuCutoff,
-                powerThrottleActive = powerThrottleActive,
-                powerCapPct = currentPowerCapPct,
-                splitActive = splitShown,
-                splitCpuW = splitCpuW,
-                splitGpuW = splitGpuW,
-                splitRestW = splitRestW,
-                afterburnState = afterburnDecision.state,
-                afterburnLevelPct = (boostLevel * 100f).roundToInt(),
-                truePct = if (batteryTruth.valid) batteryTruth.truePct else -1f,
-                trueHeadroomPct = batteryTruth.headroomPct,
-                batteryChemistry = batteryTruth.chemistry.label,
-                batterySagMv = batteryTruth.sagMv,
-                batteryResistanceMohm = batteryTruth.internalResistanceMohm,
-                truthConfidencePct = batteryTruth.confidencePct,
-                calChargeDone = batteryTruth.calChargeDone,
-                calDischargeDone = batteryTruth.calDischargeDone,
-                calRunning = batteryTruth.calRunning,
-                fullChargeMv = batteryTruth.fullChargeMv,
-                fullChargeMah = batteryTruth.fullChargeMah,
-                calDischargeSteps = batteryTruth.calDischargeSteps,
-                calChargeRunPct = batteryTruth.calChargeRunPct,
-                calCapacityMah = batteryTruth.calCapacityMah,
-                effectiveCpuCapPct = effectiveCpuCapPct,
-                effectiveGpuCapPct = effectiveGpuCapPct,
-                lastPollDurationMs = pollDuration,
-                history = nextHistory
-            ).also { publishedTelemetry = it }
+                prev.copy(
+                    isRunning = true,
+                    rootGranted = true,
+                    activeMode = activeMode,
+                    modeOverride = cfg.modeOverride,
+                    foregroundPackage = fgPkg,
+                    burstActive = burstActive,
+                    burstRemainingMs = burstRemaining,
+                    gpuBurstActive = gpuBurstActive,
+                    cpuGovernorWarning = cpuGovernorWarning,
+                    gpuGovernorWarning = gpuGovernorWarning,
+                    cpuGovernorResolved = cpuGovernorResolved,
+                    gpuGovernorResolved = gpuGovernorResolved,
+                    gpuStabilityResult = gpuStabilityResult,
+                    clusters = clusterLiveList,
+                    gpu = gpuLiveState,
+                    totalCpuLoadPct = smoothedTotalCpuLoad,
+                    coreLoadsPct = smoothedCoreLoad.toMap(),
+                    ddrFreqMhz = ddrFreqMhz,
+                    ddrSupported = ddrSpec != null,
+                    ddrPinned = ramPinned,
+                    temperatureC = tempC,
+                    tempSensorLabel = tempSensor?.label ?: "Unassigned",
+                    cpuTempC = cpuTempC,
+                    gpuTempC = gpuTempC,
+                    gpuTempIsSocFallback = gpuPick.isSocFallback,
+                    watts = avgWatts,
+                    // v3.8.2: keep the overlay reader's fresher value when it is running; otherwise use the tick's own.
+                    liveWatts = if (liveSamplerPublishedAtMs > 0L &&
+                        System.currentTimeMillis() - liveSamplerPublishedAtMs < LIVE_SAMPLER_FRESH_MS &&
+                        prev.liveWatts > 0f
+                    ) prev.liveWatts else liveWatts,
+                    chargeWatts = smoothedChargeWatts,
+                    signedWatts = signedWattsOut,
+                    batteryState = stableBatteryState,
+                    batteryPct = cachedBatteryPct,
+                    batteryTempC = cachedBattTempC,
+                    batteryVoltageMv = cachedBattVoltMv,
+                    batteryHealthLabel = cachedBattHealthLabel,
+                    batteryCycleCount = resolvedCycles,
+                    chargeCounterMah = cachedChargeCounterMah,
+                    rawCurrentMa = rawReading.currentMa,
+                    rawVoltageMv = rawReading.voltageMv,
+                    tempThrottleActive = tempThrottleActive,
+                    tempCpuCapPct = currentTempCpuCapPct,
+                    tempGpuCapPct = currentTempGpuCapPct,
+                    heatZone = heatZone,
+                    cpuCutoffActive = arbiterState.cpuCutoff,
+                    gpuCutoffActive = arbiterState.gpuCutoff,
+                    powerThrottleActive = powerThrottleActive,
+                    powerCapPct = currentPowerCapPct,
+                    splitActive = splitShown,
+                    splitCpuW = splitCpuW,
+                    splitGpuW = splitGpuW,
+                    splitRestW = splitRestW,
+                    afterburnState = afterburnDecision.state,
+                    afterburnLevelPct = (boostLevel * 100f).roundToInt(),
+                    truePct = if (batteryTruth.valid) batteryTruth.truePct else -1f,
+                    trueHeadroomPct = batteryTruth.headroomPct,
+                    batteryChemistry = batteryTruth.chemistry.label,
+                    batterySagMv = batteryTruth.sagMv,
+                    batteryResistanceMohm = batteryTruth.internalResistanceMohm,
+                    truthConfidencePct = batteryTruth.confidencePct,
+                    calChargeDone = batteryTruth.calChargeDone,
+                    calDischargeDone = batteryTruth.calDischargeDone,
+                    calRunning = batteryTruth.calRunning,
+                    fullChargeMv = batteryTruth.fullChargeMv,
+                    fullChargeMah = batteryTruth.fullChargeMah,
+                    calDischargeSteps = batteryTruth.calDischargeSteps,
+                    calChargeRunPct = batteryTruth.calChargeRunPct,
+                    calCapacityMah = batteryTruth.calCapacityMah,
+                    effectiveCpuCapPct = effectiveCpuCapPct,
+                    effectiveGpuCapPct = effectiveGpuCapPct,
+                    lastPollDurationMs = pollDuration,
+                    history = nextHistory
+                ).also { publishedTelemetry = it }
+            }
         }
+        publishTickTelemetry()
         metrics.onTelemetry(publishedTelemetry ?: _telemetry.value, nowMs)
 
         setTickPhase(TickPhase.THREAD_CTL)
@@ -4816,7 +5296,7 @@ class GovernorEngine(context: Context) {
                 enabled = cfg.adaptivePollingEnabled,
                 baseIntervalMs = pollBase,
                 gameMode = activeMode == GovernorMode.GAME,
-                burstActive = burstActive,
+                burstActive = burstActive || gpuBurstActive,
                 tempThrottleActive = tempThrottleActive,
                 powerThrottleActive = powerThrottleActive,
                 cpuLoadPct = smoothedTotalCpuLoad,
@@ -5306,6 +5786,506 @@ class GovernorEngine(context: Context) {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // v9.3.1 (Sections 6/7): GPU governor runtime, stability test store and helpers.
+    // -------------------------------------------------------------------------
+
+    private suspend fun loadGpuIdentityAndStore() {
+        if (gpuKernelRelease.isBlank() || gpuKernelRelease == "unknown") {
+            gpuKernelRelease = try {
+                rootShell.readFile("/proc/sys/kernel/osrelease")?.trim().orEmpty().ifBlank { "unknown" }
+            } catch (_: Throwable) { "unknown" }
+        }
+        if (gpuBootId.isBlank() || gpuBootId == "unknown") {
+            gpuBootId = try {
+                rootShell.readFile("/proc/sys/kernel/random/boot_id")?.trim().orEmpty().ifBlank { "unknown" }
+            } catch (_: Throwable) { "unknown" }
+        }
+        val f = gpuGovernorStabilityFile
+        if (!f.exists()) return
+        try {
+            val obj = JSONObject(f.readText())
+            val savedKernel = obj.optString("kernel").trim()
+            val savedGov = obj.optString("governor").trim()
+            val tested = obj.optString("testedBootId").trim()
+            val savedResult = obj.optString("result").trim()
+            if (savedGov.isNotEmpty()) {
+                gpuStabilitySavedKernel = savedKernel
+                gpuStabilitySavedGovernor = savedGov
+                if (savedKernel == gpuKernelRelease) gpuStabilityResult = savedResult
+            }
+            if (tested.isNotEmpty() && tested != "unknown" &&
+                (savedKernel.isEmpty() || savedKernel == gpuKernelRelease)
+            ) {
+                gpuStabilityTestedBootId = tested
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun persistGpuStabilityStore() {
+        try {
+            val obj = JSONObject().apply {
+                put("kernel", gpuStabilitySavedKernel)
+                put("governor", gpuStabilitySavedGovernor)
+                put("testedBootId", gpuStabilityTestedBootId)
+                put("result", gpuStabilityResult)
+            }
+            gpuGovernorStabilityFile.writeText(obj.toString())
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun desiredGpuGovernor(
+        cfg: GovernorConfig,
+        gpuSpec: GpuSpec,
+        activeTestCandidate: String?
+    ): String? {
+        val availableLower = gpuSpec.availableGovernors.map { it.trim().lowercase() }
+        fun offered(g: String): Boolean = availableLower.isEmpty() || g in availableLower
+        if (GpuGovernorPolicy.isSpecific(cfg.gpuBaseGovernor)) {
+            val c = cfg.gpuBaseGovernor.trim().lowercase()
+            return if (offered(c)) c else GpuGovernorPolicy.autoGovernor(gpuSpec.availableGovernors, gpuOriginalGovernor)
+        }
+        val cand = activeTestCandidate?.trim()?.lowercase()
+        if (!cand.isNullOrEmpty() && offered(cand)) return cand
+        val saved = gpuStabilitySavedGovernor.trim().lowercase()
+        if (saved.isNotEmpty() && gpuStabilitySavedKernel == gpuKernelRelease && offered(saved)) return saved
+        val fallback = gpuAutoFallbackGovernor?.trim()?.lowercase()
+        if (!fallback.isNullOrEmpty() && offered(fallback)) return fallback
+        return GpuGovernorPolicy.autoGovernor(gpuSpec.availableGovernors, gpuOriginalGovernor)?.lowercase()
+    }
+
+    private fun submitGpuGovernorWrite(gpuSpec: GpuSpec, target: String, nowMs: Long, reason: String) {
+        val path = gpuSpec.devfreqGovernorPath ?: return
+        val clean = target.trim().lowercase()
+        if (clean.isEmpty()) return
+        val previous = gpuActiveGovernor
+        lastGpuGovWriteMs = System.currentTimeMillis()
+        val submitted = controlGpuWriter.submit("gpu_gov", listOf(path to clean)) { outcome ->
+            val lane = if (outcome.usedFallback) WriteLane.FALLBACK_SHELL else WriteLane.CONTROL_GPU
+            recordWriteLatency(path, outcome.elapsedMs, lane)
+            if (outcome.succeeded) {
+                val doneAt = System.currentTimeMillis()
+                gpuActiveGovernor = clean
+                lastGpuGovWriteMs = doneAt
+                failureLogThrottle.clear(path)
+                if (gpuGovernorWarning == BaseGovernorPolicy.WARN_GPU_WRITE_FAILED) {
+                    gpuGovernorWarning = ""
+                }
+                val cfgNow = _config.value
+                gpuGovernorResolved = when {
+                    GpuGovernorPolicy.isSpecific(cfgNow.gpuBaseGovernor) -> "specific: $clean"
+                    gpuAutoFallbackGovernor == clean -> "auto fallback: $clean"
+                    gpuStabilitySavedGovernor == clean && gpuStabilitySavedKernel == gpuKernelRelease -> "auto (saved test): $clean"
+                    else -> "auto: $clean"
+                }
+                if (reason != "sleep") {
+                    gpuGovernorVerifyAtMs = doneAt + 600L
+                    gpuGovernorVerifyChoice = clean
+                    gpuGovernorVerifyPrevious = previous
+                    gpuGovernorVerifyTargetIndex = lastWrittenGpuOppIndex.get()
+                }
+            } else {
+                val failNow = System.currentTimeMillis()
+                failedWriteCooldownUntil[path] = failNow + WriteRetryPolicy.retryDelayMs(path)
+                gpuGovernorWarning = BaseGovernorPolicy.WARN_GPU_WRITE_FAILED
+                if (failureLogThrottle.shouldLog(path, failNow)) {
+                    log(
+                        LogLevel.ERROR,
+                        "GpuGov",
+                        "GPU governor write failed [$path <- $clean] (${outcome.errorSummary}); keeping choice, retrying after ${WriteRetryPolicy.retryDelayMs(path)} ms."
+                    )
+                }
+            }
+        }
+        if (submitted == null) {
+            lastGpuGovWriteMs = System.currentTimeMillis()
+            failedWriteCooldownUntil[path] = nowMs + WriteRetryPolicy.retryDelayMs(path)
+        }
+    }
+
+    private fun stepGpuGovernorVerification(
+        gpuSpec: GpuSpec,
+        cfg: GovernorConfig,
+        nowMs: Long,
+        parsed: ParsedGpufreqStatus
+    ) {
+        val at = gpuGovernorVerifyAtMs
+        if (at <= 0L || nowMs < at) return
+        val choice = gpuGovernorVerifyChoice ?: return
+        val expectedIdx = lastWrittenGpuOppIndex.get() ?: gpuGovernorVerifyTargetIndex
+        val liveFreq = parsed.freqKhz ?: 0L
+        if (expectedIdx == null || liveFreq <= 0L) {
+            // OPP not written yet or status has no frequency: check briefly, then give up on this verification.
+            if (nowMs - at < 3_000L) return
+            gpuGovernorVerifyAtMs = 0L
+            return
+        }
+        val expectedOpp = gpuSpec.oppTable.firstOrNull { it.oppIndex == expectedIdx }
+        if (expectedOpp == null) {
+            gpuGovernorVerifyAtMs = 0L
+            return
+        }
+        gpuGovernorVerifyAtMs = 0L
+        val expectedFreq = expectedOpp.freqKhz
+        val tolerance = maxOf(80_000L, expectedFreq / 12L)
+        if (kotlin.math.abs(liveFreq - expectedFreq) <= tolerance) return
+        val prev = gpuGovernorVerifyPrevious
+        val msg = "GPU governor '$choice' did not follow requested OPP idx=$expectedIdx (${expectedFreq / 1000} MHz): live ${liveFreq / 1000} MHz"
+        val prevOffered = !prev.isNullOrBlank() && prev.trim().lowercase() in gpuSpec.availableGovernors.map { it.lowercase() }
+        if (GpuGovernorPolicy.mayAutoFallback(cfg.gpuBaseGovernor) && prevOffered &&
+            prev!!.trim().lowercase() != choice.lowercase()
+        ) {
+            gpuAutoFallbackGovernor = prev.trim().lowercase()
+            gpuGovernorWarning = BaseGovernorPolicy.WARN_GPU_FALLBACK
+            gpuGovernorResolved = "auto fallback: ${prev.trim().lowercase()}"
+            log(LogLevel.WARN, "GpuGov", "$msg; Auto falls back to '${prev.trim().lowercase()}'.")
+        } else {
+            gpuGovernorWarning = BaseGovernorPolicy.WARN_GPU_CLOCK_MISMATCH
+            log(
+                LogLevel.WARN,
+                "GpuGov",
+                "$msg; keeping '$choice' (${if (GpuGovernorPolicy.isSpecific(cfg.gpuBaseGovernor)) "user choice" else "no fallback governor"})."
+            )
+        }
+    }
+
+    private fun stepGpuStabilityTest(
+        gpuSpec: GpuSpec,
+        cfg: GovernorConfig,
+        nowMs: Long,
+        gpuLoadPct: Float,
+        thermalCapped: Boolean,
+        powerCapped: Boolean
+    ) {
+        val delta = if (gpuStabilityLastTickMs > 0L) {
+            (nowMs - gpuStabilityLastTickMs).coerceIn(0L, 5_000L)
+        } else 0L
+        gpuStabilityLastTickMs = nowMs
+        val overridesThisTick = gpuStabilityOverridesSinceTick
+        gpuStabilityOverridesSinceTick = 0
+        while (gpuOverrideTimes.isNotEmpty() && nowMs - gpuOverrideTimes.first() > GpuGovernorStabilityTest.TRIGGER_WINDOW_MS) {
+            gpuOverrideTimes.removeFirst()
+        }
+        val auto = !GpuGovernorPolicy.isSpecific(cfg.gpuBaseGovernor)
+        val path = gpuSpec.devfreqGovernorPath
+        val available = gpuSpec.availableGovernors
+        if (!auto || path == null || available.isEmpty()) {
+            if (!auto) gpuStabilityOverridesSinceTick = 0
+            return
+        }
+        val usable = GpuGovernorStabilityTest.isWindowUsable(
+            screenOn = isScreenInteractive,
+            sleepSaving = isSleepSaving,
+            thermalCapped = thermalCapped,
+            powerCapped = powerCapped,
+            gpuLoadPct = gpuLoadPct
+        )
+        if (!gpuStabilityState.testing) {
+            if (gpuStabilityState.done) return
+            // A result saved for this exact kernel keeps being reused until the kernel changes.
+            if (gpuStabilitySavedGovernor.isNotBlank() && gpuStabilitySavedKernel == gpuKernelRelease) {
+                gpuStabilityState = gpuStabilityState.copy(done = true)
+                return
+            }
+            if (gpuBootId.isNotBlank() && gpuBootId != "unknown" &&
+                gpuStabilityTestedBootId.isNotBlank() && gpuStabilityTestedBootId == gpuBootId
+            ) return
+            if (!usable) return
+            if (!GpuGovernorStabilityTest().shouldStart(gpuStabilityState, gpuOverrideTimes.toList(), nowMs, true)) return
+            val candidates = GpuGovernorPolicy.stabilityCandidates(available)
+            if (candidates.isEmpty()) {
+                log(
+                    LogLevel.INFO,
+                    "GpuStability",
+                    "Repeated GPU OPP overrides detected, but none of performance/dummy/simple_ondemand is offered (${available.joinToString()})."
+                )
+                gpuStabilityTestedBootId = gpuBootId
+                persistGpuStabilityStore()
+                gpuStabilityState = gpuStabilityState.copy(done = true)
+                return
+            }
+            gpuStabilityTestedBootId = gpuBootId
+            if (gpuStabilitySavedKernel != gpuKernelRelease) {
+                // New kernel: drop the previous result before the test starts so a crash mid-test does not
+                // leave a stale governor keyed to the old kernel or allow a second test in this boot.
+                gpuStabilitySavedKernel = gpuKernelRelease
+                gpuStabilitySavedGovernor = ""
+                gpuStabilityResult = ""
+            }
+            persistGpuStabilityStore()
+            val res = GpuGovernorStabilityTest().begin(candidates)
+            gpuStabilityState = res.state
+            log(
+                LogLevel.INFO,
+                "GpuStability",
+                "GPU overrides >= ${GpuGovernorStabilityTest.TRIGGER_OVERRIDES} in ${GpuGovernorStabilityTest.TRIGGER_WINDOW_MS / 1000}s; " +
+                    "testing ${candidates.joinToString()} for ${GpuGovernorStabilityTest.CANDIDATE_WINDOW_MS / 1000}s active each."
+            )
+            val cand = res.candidate
+            if (cand != null) {
+                log(LogLevel.INFO, "GpuStability", "Trying '$cand'.")
+                submitGpuGovernorWrite(gpuSpec, cand, nowMs, "stability")
+            }
+            return
+        }
+        val res = GpuGovernorStabilityTest().step(gpuStabilityState, nowMs, delta, usable, overridesThisTick)
+        gpuStabilityState = res.state
+        when (res.action) {
+            GpuGovernorStabilityTest.Action.APPLY_CANDIDATE -> {
+                val cand = res.candidate
+                if (cand != null) {
+                    log(
+                        LogLevel.INFO,
+                        "GpuStability",
+                        "Trying '$cand' for ${GpuGovernorStabilityTest.CANDIDATE_WINDOW_MS / 1000}s " +
+                            "(previous done: ${res.state.results.entries.joinToString { "${it.key}=${it.value}" }})."
+                    )
+                    submitGpuGovernorWrite(gpuSpec, cand, nowMs, "stability")
+                }
+            }
+            GpuGovernorStabilityTest.Action.FINISH -> {
+                val chosen = res.candidate
+                val resultsText = res.state.results.entries.joinToString(", ") { "${it.key}=${it.value}" }
+                if (chosen != null) {
+                    gpuStabilitySavedKernel = gpuKernelRelease
+                    gpuStabilitySavedGovernor = chosen
+                    gpuStabilityResult = "$chosen ($resultsText overrides)"
+                    persistGpuStabilityStore()
+                    log(
+                        LogLevel.INFO,
+                        "GpuStability",
+                        "Stability test finished; chosen '$chosen' ($resultsText overrides). Saved for kernel '$gpuKernelRelease'."
+                    )
+                    submitGpuGovernorWrite(gpuSpec, chosen, nowMs, "stability")
+                } else {
+                    log(LogLevel.WARN, "GpuStability", "Stability test finished without a result.")
+                }
+            }
+            GpuGovernorStabilityTest.Action.NONE -> {}
+        }
+    }
+
+    private suspend fun applyCpuBaseGovernors(hw: HardwareSpec, cfg: GovernorConfig, announce: Boolean = true) {
+        val options = if (hw.cpuPolicies.any { it.availableGovernors.isNotEmpty() }) {
+            BaseGovernorPolicy.cpuOptions(hw.cpuPolicies.map { it.availableGovernors })
+        } else emptyList()
+        val choice = BaseGovernorPolicy.sanitize(cfg.cpuBaseGovernor, options)
+        val specific = BaseGovernorPolicy.isSpecific(choice)
+        var resolved = choice
+        var warning = ""
+        cpuGovernorWarning = ""
+        for (policy in hw.cpuPolicies) {
+            val availLower = policy.availableGovernors.map { it.lowercase() }
+            val govPath = "${policy.path}/scaling_governor"
+            val pinState = policyPinState.getOrPut(policy.policyId) { PolicyPinState() }
+            pinState.maxOnly = false
+            pinState.minWorksInPerformance = null
+            pinState.pendingPerfMinCheckTargetKhz = null
+            pinState.pendingPerfMinCheckAtMs = 0L
+            pinState.perfStickFailCount = 0
+            pinState.minRevertCount = 0
+            pinState.perfUnavailable = false
+            if (specific) {
+                val target = choice
+                pinState.maxOnly = target == "performance"
+                if (target == "performance") pinState.minWorksInPerformance = false
+                val ok = safeWriteCpuControlSync(govPath, target)
+                if (ok) {
+                    if (announce) {
+                        log(LogLevel.INFO, "CpuPin", "policy${policy.policyId} governor -> $target (base governor, orig=${policy.origGovernor})")
+                    }
+                } else {
+                    warning = BaseGovernorPolicy.WARN_CPU_WRITE_FAILED
+                    log(
+                        LogLevel.WARN,
+                        "CpuPin",
+                        "policy${policy.policyId}: base governor '$target' write failed; keeping choice and retrying after ${WriteRetryPolicy.FAST_RETRY_MS} ms."
+                    )
+                }
+                if (target == "powersave") {
+                    if (warning != BaseGovernorPolicy.WARN_CPU_WRITE_FAILED) {
+                        warning = BaseGovernorPolicy.WARN_CPU_POWERSAVE_SLOW
+                    }
+                    log(LogLevel.WARN, "CpuPin", "policy${policy.policyId}: powersave base governor keeps the CPU slow; frequency control cannot raise it.")
+                }
+                resolved = target
+            } else {
+                val perfOk = ("performance" in availLower) && safeWriteCpuControlSync(govPath, "performance")
+                if (perfOk) {
+                    pinState.maxOnly = true
+                    pinState.minWorksInPerformance = false
+                    if (announce) log(LogLevel.INFO, "CpuPin", "policy${policy.policyId} governor -> performance (default; orig=${policy.origGovernor})")
+                    resolved = "performance"
+                    continue
+                } else {
+                    storage.setPerformancePinPolicy(policy.policyId, false)
+                    if (announce) log(LogLevel.WARN, "CpuPin", "performance governor unavailable; back to min/max pinning.")
+                }
+                val powOk = safeWriteCpuControlSync(govPath, "powersave")
+                if (powOk) {
+                    if (announce) log(LogLevel.INFO, "Governor", "policy${policy.policyId} governor -> powersave (orig=${policy.origGovernor})")
+                } else {
+                    warning = BaseGovernorPolicy.WARN_CPU_WRITE_FAILED
+                }
+                resolved = "powersave"
+            }
+        }
+        if (specific && warning == BaseGovernorPolicy.WARN_CPU_WRITE_FAILED) {
+            cpuGovernorWarning = BaseGovernorPolicy.WARN_CPU_WRITE_FAILED
+            cpuGovernorResolved = "pending: $choice"
+        } else {
+            cpuGovernorResolved = if (specific) "specific: $choice" else "auto: $resolved"
+        }
+        if (warning.isNotEmpty() && cpuGovernorWarning.isEmpty()) cpuGovernorWarning = warning
+    }
+
+    private suspend fun applyGpuGovernorOnStart(hw: HardwareSpec, cfg: GovernorConfig) {
+        val gpu = hw.gpu
+        val path = gpu.devfreqGovernorPath
+        if (path == null) {
+            if (gpu.discovered && gpu.availableGovernors.isEmpty()) {
+                log(LogLevel.INFO, "GpuGov", "GPU devfreq governor node not found; fix-OPP control only.")
+            }
+            return
+        }
+        if (gpuOriginalGovernor.isNullOrBlank()) {
+            gpuOriginalGovernor = gpu.devfreqGovernor?.trim()?.takeIf { it.isNotEmpty() }
+                ?: rootShell.readFile(path)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        if (gpuActiveGovernor.isNullOrBlank()) {
+            gpuActiveGovernor = rootShell.readFile(path)?.trim()?.takeIf { it.isNotEmpty() } ?: gpuOriginalGovernor
+        }
+        val desired = desiredGpuGovernor(cfg, gpu, null)
+        if (desired != null && desired != gpuActiveGovernor) {
+            lastGpuGovWriteMs = System.currentTimeMillis()
+            val ok = safeWriteSysfs(path, desired)
+            if (ok) {
+                gpuActiveGovernor = desired
+                lastGpuGovWriteMs = System.currentTimeMillis()
+                failureLogThrottle.clear(path)
+                if (gpuGovernorWarning == BaseGovernorPolicy.WARN_GPU_WRITE_FAILED) {
+                    gpuGovernorWarning = ""
+                }
+            } else {
+                gpuGovernorWarning = BaseGovernorPolicy.WARN_GPU_WRITE_FAILED
+                gpuGovernorResolved = "pending: $desired"
+                log(LogLevel.WARN, "GpuGov", "GPU governor '$desired' write failed at start; keeping choice and retrying.")
+                return
+            }
+        }
+        val auto = !GpuGovernorPolicy.isSpecific(cfg.gpuBaseGovernor)
+        val active = gpuActiveGovernor.orEmpty()
+        gpuGovernorResolved = when {
+            !auto -> "specific: $active"
+            gpuStabilitySavedGovernor.isNotBlank() && gpuStabilitySavedKernel == gpuKernelRelease && gpuStabilitySavedGovernor == active ->
+                "auto (saved test): $active"
+            gpuAutoFallbackGovernor == active -> "auto fallback: $active"
+            else -> "auto: $active"
+        }
+        if (active.isNotBlank() && active != gpuOriginalGovernor) {
+            log(LogLevel.INFO, "GpuGov", "GPU governor -> $active (${if (auto) "auto" else "specific: ${cfg.gpuBaseGovernor}"}, orig=${gpuOriginalGovernor ?: "unknown"}).")
+        }
+    }
+
+    private fun onBaseGovernorConfigChanged(prev: GovernorConfig, next: GovernorConfig) {
+        if (prev.cpuBaseGovernor == next.cpuBaseGovernor && prev.gpuBaseGovernor == next.gpuBaseGovernor) return
+        if (prev.cpuBaseGovernor != next.cpuBaseGovernor) {
+            policyPinState.clear()
+            lastWrittenCpuFreq.clear()
+            lastReassertMs.clear()
+            lastDriftLogMs.clear()
+            driftCount.clear()
+            cpuGovernorWarning = ""
+            controlCpuWriter.clearPending()
+            // Drop CPU fast-switcher plans and ownership so the new base governor is not overridden by an old plan.
+            val staleFast = (fastPlans.keys + fastOwnedPrev).filter { it != "gpu" }
+            for (id in staleFast) {
+                fastPlans.remove(id)
+                fastOwnedPrev.remove(id)
+                fastWrittenMirror.remove(id)
+                fastWrittenAtMs.remove(id)
+                fastDriftStamp.remove(id)
+                fastForceRewrite.remove(id)
+                fastLastFixMs.remove(id)
+                fastInFlight.remove(id)
+            }
+            fastFixCount.clear()
+            fastFixLogMs.clear()
+            fastWake.trySend(Unit)
+            staticReadDirty = true
+            engineScope.launch {
+                sleepMutex.withLock {
+                    if (controlJob?.isActive == true && !isSleepSaving) {
+                        applyCpuBaseGovernors(_hardwareSpec.value, _config.value)
+                    }
+                }
+            }
+        }
+        if (prev.gpuBaseGovernor != next.gpuBaseGovernor) {
+            gpuAutoFallbackGovernor = null
+            gpuGovernorWarning = ""
+            gpuGovernorVerifyAtMs = 0L
+            gpuGovernorVerifyChoice = null
+            gpuGovernorVerifyPrevious = null
+            gpuGovernorVerifyTargetIndex = null
+            gpuOverrideVerifier.reset()
+            gpuOverrideTimes.clear()
+            gpuStabilityOverridesSinceTick = 0
+            gpuStabilityLastTickMs = 0L
+            gpuStabilityState = if (GpuGovernorPolicy.isSpecific(next.gpuBaseGovernor)) {
+                GpuGovernorStabilityTest.State(done = true)
+            } else {
+                GpuGovernorStabilityTest.State()
+            }
+            lastWrittenGpuOppIndex.set(null)
+            fastPlans.remove("gpu")
+            controlGpuWriter.cancelKey("gpu_gov")
+            engineScope.launch {
+                sleepMutex.withLock {
+                    if (controlJob?.isActive == true && !isSleepSaving) {
+                        val hw = _hardwareSpec.value
+                        val gpu = hw.gpu
+                        val path = gpu.devfreqGovernorPath
+                        if (path != null && gpu.availableGovernors.isNotEmpty()) {
+                            if (gpuActiveGovernor.isNullOrBlank()) {
+                                gpuActiveGovernor = gpu.devfreqGovernor ?: gpuOriginalGovernor
+                            }
+                            val desired = desiredGpuGovernor(_config.value, gpu, null)
+                            if (desired != null && desired != gpuActiveGovernor) {
+                                failedWriteCooldownUntil.remove(path)
+                                lastGpuGovWriteMs = System.currentTimeMillis()
+                                val ok = safeWriteSysfs(path, desired)
+                                if (ok) {
+                                    lastGpuGovWriteMs = System.currentTimeMillis()
+                                    gpuActiveGovernor = desired
+                                    if (gpuGovernorWarning == BaseGovernorPolicy.WARN_GPU_WRITE_FAILED) {
+                                        gpuGovernorWarning = ""
+                                    }
+                                    gpuGovernorResolved = if (GpuGovernorPolicy.isSpecific(_config.value.gpuBaseGovernor)) {
+                                        "specific: $desired"
+                                    } else "auto: $desired"
+                                    log(LogLevel.INFO, "GpuGov", "GPU governor -> $desired (setting changed).")
+                                } else {
+                                    gpuGovernorWarning = BaseGovernorPolicy.WARN_GPU_WRITE_FAILED
+                                    gpuGovernorResolved = "pending: $desired"
+                                }
+                            } else if (gpuActiveGovernor != null) {
+                                if (gpuGovernorWarning == BaseGovernorPolicy.WARN_GPU_WRITE_FAILED) {
+                                    gpuGovernorWarning = ""
+                                }
+                                gpuGovernorResolved = if (GpuGovernorPolicy.isSpecific(_config.value.gpuBaseGovernor)) {
+                                    "specific: ${gpuActiveGovernor}"
+                                } else "auto: ${gpuActiveGovernor}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun resolveGedGpuLoad(
         candidates: List<String>,
         batch: Map<String, String>,
@@ -5409,16 +6389,23 @@ class GovernorEngine(context: Context) {
         if (codes != null && codes.isNotEmpty() && codes[0] == 0) {
             recordWriteLatency(path, (System.nanoTime() - t0) / 1_000_000f, WriteLane.CONTROL_CPU)
             markStaticDirtyIfPolicy(path)
+            markGpuGovernorPathDirty(path)
+            failureLogThrottle.clear(path)
             return true
         }
         val res = rootShell.writeSysfs(path, value)
         recordWriteLatency(path, (System.nanoTime() - t0) / 1_000_000f, WriteLane.FALLBACK_SHELL)
         if (!res.isSuccess) {
-            failedWriteCooldownUntil[path] = now + if (path.contains("/cpufreq/")) 750L else 6_000L
-            log(LogLevel.ERROR, "SysfsWrite", "Write failed [$path <- $value]: ${res.error ?: res.stdout}")
+            val delay = WriteRetryPolicy.retryDelayMs(path)
+            failedWriteCooldownUntil[path] = now + delay
+            if (failureLogThrottle.shouldLog(path, now)) {
+                log(LogLevel.ERROR, "SysfsWrite", "Write failed [$path <- $value] (retry after $delay ms): ${res.error ?: res.stdout}")
+            }
             return false
         }
         markStaticDirtyIfPolicy(path)
+        markGpuGovernorPathDirty(path)
+        failureLogThrottle.clear(path)
         return true
     }
 
@@ -5478,11 +6465,16 @@ class GovernorEngine(context: Context) {
             if (!allowed[i]) return@mapIndexed false
             val res = results[n++]
             if (!res.isSuccess) {
-                failedWriteCooldownUntil[w.first] = now + if (w.first.contains("/cpufreq/")) 750L else 6_000L
-                log(LogLevel.ERROR, "SysfsWrite", "Write failed [${w.first} <- ${w.second}]: ${res.error ?: res.stdout}")
+                val delay = WriteRetryPolicy.retryDelayMs(w.first)
+                failedWriteCooldownUntil[w.first] = now + delay
+                if (failureLogThrottle.shouldLog(w.first, now)) {
+                    log(LogLevel.ERROR, "SysfsWrite", "Write failed [${w.first} <- ${w.second}] (retry after $delay ms): ${res.error ?: res.stdout}")
+                }
                 false
             } else {
                 markStaticDirtyIfPolicy(w.first)
+                markGpuGovernorPathDirty(w.first)
+                failureLogThrottle.clear(w.first)
                 true
             }
         }
@@ -5496,12 +6488,21 @@ class GovernorEngine(context: Context) {
         val res = shell.writeSysfs(path, value)
         recordWriteLatency(path, (System.nanoTime() - t0) / 1_000_000f, if (shell === fastShell) WriteLane.FAST_SWITCHER else WriteLane.FALLBACK_SHELL)
         if (!res.isSuccess) {
-            failedWriteCooldownUntil[path] = now + if (path.contains("/cpufreq/")) 750L else 6_000L
-            log(LogLevel.ERROR, "SysfsWrite", "Write failed [$path <- $value]: ${res.error ?: res.stdout}")
+            val delay = WriteRetryPolicy.retryDelayMs(path)
+            failedWriteCooldownUntil[path] = now + delay
+            if (failureLogThrottle.shouldLog(path, now)) {
+                log(LogLevel.ERROR, "SysfsWrite", "Write failed [$path <- $value] (retry after $delay ms): ${res.error ?: res.stdout}")
+            }
             return false
         }
         markStaticDirtyIfPolicy(path)
+        markGpuGovernorPathDirty(path)
+        failureLogThrottle.clear(path)
         return true
+    }
+
+    private fun markGpuGovernorPathDirty(path: String) {
+        if (path.endsWith("/governor") && path.contains("/devfreq/")) staticReadDirty = true
     }
 
     fun updateConfig(markMidSession: Boolean = true, transform: (GovernorConfig) -> GovernorConfig) {
@@ -5520,6 +6521,7 @@ class GovernorEngine(context: Context) {
         if (prev.modeOverride != next.modeOverride) {
             _telemetry.update { it.copy(modeOverride = next.modeOverride) }
         }
+        onBaseGovernorConfigChanged(prev, next)
 
         if (prev.batteryEstimationEnabled != next.batteryEstimationEnabled ||
             prev.batteryDesignCapacityOverrideMah != next.batteryDesignCapacityOverrideMah
@@ -5542,16 +6544,19 @@ class GovernorEngine(context: Context) {
             gameThreadRuntime.reset()
         }
 
-        val priorityWasOn = prev.hwcPriorityEnabled || prev.bgUserDemoteEnabled
-        val priorityNowOn = next.hwcPriorityEnabled || next.bgUserDemoteEnabled
+        val priorityWasOn = prev.hwcPriorityEnabled || prev.bgUserDemoteEnabled || prev.systemUiPriorityEnabled
+        val priorityNowOn = next.hwcPriorityEnabled || next.bgUserDemoteEnabled || next.systemUiPriorityEnabled
         val priorityFeatureDisabled =
             (prev.hwcPriorityEnabled && !next.hwcPriorityEnabled) ||
-                (prev.bgUserDemoteEnabled && !next.bgUserDemoteEnabled)
+                (prev.bgUserDemoteEnabled && !next.bgUserDemoteEnabled) ||
+                (prev.systemUiPriorityEnabled && !next.systemUiPriorityEnabled)
         val prioritySettingChanged =
             prev.hwcPriorityEnabled != next.hwcPriorityEnabled ||
                 prev.bgUserDemoteEnabled != next.bgUserDemoteEnabled ||
                 prev.hwcPriorityNice != next.hwcPriorityNice ||
-                prev.bgUserDemoteNice != next.bgUserDemoteNice
+                prev.bgUserDemoteNice != next.bgUserDemoteNice ||
+                prev.systemUiPriorityEnabled != next.systemUiPriorityEnabled ||
+                prev.systemUiPriorityNice != next.systemUiPriorityNice
         if (priorityWasOn && !priorityNowOn) {
             // Restore FramePacer first so the priority controller/HWC see every thread without a FramePacer claim.
             priorityJob?.cancel()
@@ -5675,10 +6680,12 @@ class GovernorEngine(context: Context) {
     }
 
     fun loadPreset(preset: PresetItem) {
+        val previous = _config.value
         val populated = storage.populateDefaultsForHardware(preset.config.copy(gameHud = _config.value.gameHud).withThreadHistoryOf(_config.value), _hardwareSpec.value)
         val prevMode = _config.value.modeOverride
         _config.value = populated
         storage.saveConfig(populated)
+        onBaseGovernorConfigChanged(previous, populated)
         if (metrics.recording.value) metrics.recordMidSessionConfigChange()
         if (prevMode != populated.modeOverride) {
             _telemetry.update { it.copy(modeOverride = populated.modeOverride) }
@@ -5714,10 +6721,12 @@ class GovernorEngine(context: Context) {
     }
 
     fun applyImportedData(importedConfig: GovernorConfig, importedPresets: List<PresetItem>) {
+        val previous = _config.value
         val populated = storage.populateDefaultsForHardware(importedConfig.withThreadHistoryOf(_config.value), _hardwareSpec.value)
         val prevMode = _config.value.modeOverride
         _config.value = populated
         storage.saveConfig(populated)
+        onBaseGovernorConfigChanged(previous, populated)
         if (metrics.recording.value) metrics.recordMidSessionConfigChange()
         if (importedPresets.isNotEmpty()) {
             val existingUser = _presets.value.filter { !it.builtIn }
@@ -5884,6 +6893,30 @@ class GovernorEngine(context: Context) {
         heatZone = com.example.model.HeatZone.NONE
         heatPressure = 0f
         burstEndTimeMs = 0L
+        gpuBurstEndTimeMs = 0L
+        gpuSpikeDetectorState = GpuSpikeDetector.State()
+        gpuOverrideVerifier.resetAll()
+        gpuOverrideTimes.clear()
+        gpuStabilityOverridesSinceTick = 0
+        gpuStabilityLastTickMs = 0L
+        gpuStabilityState = GpuGovernorStabilityTest.State()
+        gpuGovernorVerifyAtMs = 0L
+        gpuGovernorVerifyChoice = null
+        gpuGovernorVerifyPrevious = null
+        gpuGovernorVerifyTargetIndex = null
+        gpuAutoFallbackGovernor = null
+        lastGpuGovWriteMs = 0L
+        gpuSleepGovernorSwitched = false
+        gpuSleepGovernorSaved = null
+        lastGpuFastOwned = false
+        stretchProbeUnavailableLogged = false
+        stretchBaselineGpuLoadPct = null
+        while (touchWake.tryReceive().isSuccess) { /* drain */ }
+        cpuGovernorWarning = ""
+        gpuGovernorWarning = ""
+        cpuGovernorResolved = ""
+        gpuGovernorResolved = ""
+        failureLogThrottle.clearAll()
         stableBatteryState = BatteryState.UNKNOWN
         candidateBatteryState = BatteryState.UNKNOWN
         candidateBatterySinceMs = 0L
@@ -5930,6 +6963,11 @@ class GovernorEngine(context: Context) {
                         cmds.add("printf '%s' '${c.governor}' > '${c.policyPath}/scaling_governor'")
                     }
                     backup.fixOppPath?.let { cmds.add("printf '%s' '-1' > '$it'") }
+                    val gpuGovPath = backup.gpuGovernorPath
+                    val gpuGovOrig = backup.gpuOriginalGovernor
+                    if (!gpuGovPath.isNullOrBlank() && !gpuGovOrig.isNullOrBlank()) {
+                        cmds.add("printf '%s' '$gpuGovOrig' > '$gpuGovPath'")
+                    }
                     rootShell.writeSysfsBlocking(cmds)
                     storage.clearOriginalHardwareBackup()
                 }

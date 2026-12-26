@@ -120,6 +120,7 @@ fun EnergyScreen(
     onUpdatePinning: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onUpdateBgUserDemote: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateHwcPriority: (Boolean, Int) -> Unit = { _, _ -> },
+    onUpdateSystemUiPriority: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateSettings: (
         learningEnabled: Boolean?,
         efficiencyEnabled: Boolean?,
@@ -644,12 +645,38 @@ fun EnergyScreen(
                         valueText = "${config.hwcPriorityNice}",
                         explanation = stringResource(R.string.energy_hwcprio_nice_desc),
                         value = config.hwcPriorityNice.toFloat(),
-                        valueRange = -15f..-1f,
-                        steps = 13,
+                        valueRange = -20f..-1f,
+                        steps = 18,
                         onValueChange = {
-                            onUpdateHwcPriority(true, it.roundToInt().coerceIn(-15, -1))
+                            onUpdateHwcPriority(true, it.roundToInt().coerceIn(-20, -1))
                         },
                         testTag = "slider_hwc_priority_nice"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingSwitchRow(
+                    title = stringResource(R.string.energy_sysuiprio_title),
+                    explanation = stringResource(R.string.energy_sysuiprio_desc),
+                    checked = config.systemUiPriorityEnabled,
+                    onCheckedChange = {
+                        onUpdateSystemUiPriority(it, config.systemUiPriorityNice)
+                    },
+                    testTag = "switch_sysui_priority"
+                )
+                if (config.systemUiPriorityEnabled) {
+                    SettingSliderRow(
+                        title = stringResource(R.string.energy_sysuiprio_nice),
+                        valueText = "${config.systemUiPriorityNice}",
+                        explanation = stringResource(R.string.energy_sysuiprio_nice_desc),
+                        value = config.systemUiPriorityNice.toFloat(),
+                        valueRange = -20f..-1f,
+                        steps = 18,
+                        onValueChange = {
+                            onUpdateSystemUiPriority(true, it.roundToInt().coerceIn(-20, -1))
+                        },
+                        testTag = "slider_sysui_priority_nice"
                     )
                 }
 

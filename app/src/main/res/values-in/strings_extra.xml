@@ -261,6 +261,10 @@
     <string name="scores_note">\"Kirim di Telegram\" menyalin postingan skor Anda dan membuka saluran skor. Tempelkan di obrolan di sana agar terdaftar.</string>
     <string name="energy_hwcprio_title">Prioritas Komposer Perangkat Keras</string>
     <string name="energy_hwcprio_desc">Memberi Android Hardware Composer (komposisi tampilan HAL) prioritas bagusnya yang lebih tinggi, tidak bergantung pada aplikasi latar depan. Ini mengungguli tingkatan latar depan dan latar belakang, tidak pernah menyentuh SurfaceFlinger, proses sistem inti, aplikasi prioritas atau game yang dikonfigurasi, dan memulihkan setiap nilai asli saat dimatikan, di layar mati, atau saat layanan berhenti.</string>
-    <string name="energy_hwcprio_nice">Nice Hardware Composernice Hardware Composer</string>
-    <string name="energy_hwcprio_nice_desc">nilai bagus untuk thread Komposer Perangkat Keras (-15 hingga -1, default -10; tidak pernah -20). Diterapkan kembali hanya ketika Android meresetnya atau proses dimulai ulang.</string>
+    <string name="energy_hwcprio_nice">Nice Hardware Composer</string>
+    <string name="energy_hwcprio_nice_desc">nilai bagus untuk thread Komposer Perangkat Keras (-20 hingga -1, default -10). Diterapkan kembali hanya ketika Android meresetnya atau proses dimulai ulang.</string>
+    <string name="energy_sysuiprio_title">Prioritas System UI</string>
+    <string name="energy_sysuiprio_desc">Memberi proses System UI (bilah status, notifikasi, aplikasi terbaru, dan animasinya) prioritas nice lebih tinggi. Thread latar belakang dan real-time tidak diubah. Nilai asli dipulihkan saat dimatikan, layar mati, atau layanan berhenti.</string>
+    <string name="energy_sysuiprio_nice">Nice System UI</string>
+    <string name="energy_sysuiprio_nice_desc">Nilai nice thread System UI (-20 hingga -1, default -10). -20 paling kuat dan bisa menyebabkan suara berderak atau sentuhan tertunda.</string>
 </resources>

@@ -1280,4 +1280,25 @@
     <string name="energy_bgdemote_desc">Eksperimental dan nonaktif secara bawaan. Menurunkan prioritas aplikasi pengguna biasa yang terpasang pengguna dan berjalan di latar belakang dengan oom_score_adj di atas 200 ke nilai nice lebih tinggi. Tidak pernah menyentuh aplikasi sistem, aplikasi yang berbagi UID dengan aplikasi sistem, aplikasi terisolasi, aplikasi latar depan, peluncur, papan ketik, layanan aksesibilitas, CoreGovernor, game, atau aplikasi prioritas App Control. Dipulihkan saat aplikasi latar depan berubah, saat tidak lagi memenuhi syarat, saat dinonaktifkan, layar mati, atau layanan berhenti.</string>
     <string name="energy_bgdemote_nice">nice aplikasi pengguna latar belakang</string>
     <string name="energy_bgdemote_nice_desc">nilai nice untuk aplikasi pengguna latar belakang yang memenuhi syarat (+1 hingga +19, bawaan +10). Tidak pernah menyentuh utas dengan nice negatif. Dipindai ulang setiap 6 detik dan segera saat aplikasi latar depan berubah.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">Governor dasar</string>
+    <string name="tuning_cpu_base_gov">Governor dasar CPU</string>
+    <string name="tuning_cpu_base_gov_desc">Auto mempertahankan perilaku normal performance/powersave. Pilihan spesifik ditulis dan ditegakkan secara ketat; batas frekuensi tetap berlaku di atasnya.</string>
+    <string name="tuning_gpu_base_gov">Governor dasar GPU</string>
+    <string name="tuning_gpu_base_gov_desc">Auto memakai performance bila tersedia dan dapat menjalankan satu uji stabilitas setelah override berulang. Pilihan spesifik dipertahankan secara ketat.</string>
+    <string name="tuning_base_gov_no_options">Tidak ada opsi governor CPU yang ditemukan di semua kebijakan.</string>
+    <string name="tuning_gpu_base_gov_unavailable">Node governor devfreq GPU tidak ditemukan; hanya kontrol fix-OPP.</string>
+    <string name="tuning_gpu_devfreq_node">Node devfreq: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">Governor saat ini: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">Tersedia: %1$s</string>
+    <string name="tuning_gov_status">Status: %1$s</string>
+    <string name="tuning_gpu_stability_result">Uji stabilitas GPU Auto: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">Kernel mengabaikan scaling_min_freq di bawah governor ini; hanya frekuensi maksimum yang ditulis.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave membuat CPU lambat; kontrol frekuensi tidak dapat menaikkannya di bawah governor ini.</string>
+    <string name="gov_warn_cpu_write_failed">Gagal menulis governor CPU. Pilihan dipertahankan dan dicoba lagi setelah 750 ms.</string>
+    <string name="gov_warn_gpu_write_failed">Gagal menulis governor GPU. Pilihan dipertahankan dan dicoba lagi setelah 750 ms.</string>
+    <string name="gov_warn_gpu_fallback">Governor GPU tidak mengikuti OPP yang diminta; Auto kembali ke governor sebelumnya.</string>
+    <string name="gov_warn_gpu_clock_mismatch">Clock GPU tidak mengikuti OPP yang diminta di bawah governor ini.</string>
+    <string name="gov_warn_gpu_test_none">GPU sering di-override, tetapi tidak ada governor yang dapat diuji ditawarkan.</string>
+    <string name="gov_warn_gpu_test_done">Uji stabilitas governor GPU Auto selesai.</string>
 </resources>

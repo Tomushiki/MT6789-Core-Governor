@@ -261,6 +261,10 @@
     <string name="scores_note">\"Enviar Telegram\" copia tu publicación de puntuación y abre el canal de puntuación. Pégalo en el chat allí para que aparezca en la lista.</string>
     <string name="energy_hwcprio_title">Prioridad del compositor de hardware</string>
     <string name="energy_hwcprio_desc">Le da a Android Hardware Composer (la composición de pantalla HAL) su propia prioridad elevada, independientemente de la aplicación en primer plano. Supera los niveles de primer plano y de fondo, nunca toca SurfaceFlinger, los procesos centrales del sistema, las aplicaciones prioritarias o los juegos configurados, y restaura todos los valores originales cuando se apaga, se apaga la pantalla o cuando se detiene el servicio.</string>
-    <string name="energy_hwcprio_nice">Nice de Hardware Composernice de Hardware Composer</string>
-    <string name="energy_hwcprio_nice_desc">Buen valor para los subprocesos de Hardware Composer (-15 a -1, predeterminado -10; nunca -20). Se vuelve a aplicar solo cuando Android lo restablece o se reinicia el proceso.</string>
+    <string name="energy_hwcprio_nice">Nice de Hardware Composer</string>
+    <string name="energy_hwcprio_nice_desc">Buen valor para los subprocesos de Hardware Composer (-20 a -1, predeterminado -10). Se vuelve a aplicar solo cuando Android lo restablece o se reinicia el proceso.</string>
+    <string name="energy_sysuiprio_title">Prioridad de System UI</string>
+    <string name="energy_sysuiprio_desc">Da prioridad nice elevada al proceso System UI (barra de estado, notificaciones, recientes y sus animaciones). No toca hilos en segundo plano ni de tiempo real. Restaura los valores al desactivar, apagar la pantalla o detener el servicio.</string>
+    <string name="energy_sysuiprio_nice">Nice de System UI</string>
+    <string name="energy_sysuiprio_nice_desc">Valor nice de los hilos de System UI (-20 a -1, predeterminado -10). -20 es el más fuerte y puede causar chasquidos de audio o retraso táctil.</string>
 </resources>

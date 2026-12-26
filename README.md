@@ -8,7 +8,7 @@
 
 ## What It Is
 
-CoreGovernor locks all discovered CPU cluster governors to `powersave` so the Linux kernel never scales CPU frequencies autonomously, and takes over as the single authoritative frequency controller for both CPU and GPU. Every `100–250 ms`, a foreground service reads live CPU/GPU load, thermal sensors, and battery wattage through a single persistent `su` root shell, then writes pinned frequencies directly to sysfs and `/proc/gpufreqv2/fix_target_opp_index`.
+CoreGovernor takes over as the single authoritative frequency controller for both CPU and GPU. By default (Auto base governor) it holds CPU clusters on `performance` when offered, falling back to `powersave`, or you can choose a specific CPU/GPU base governor in Tuning and it is re-asserted whenever the kernel changes it. Every `100–250 ms`, a foreground service reads live CPU/GPU load, thermal sensors, and battery wattage through a single persistent `su` root shell, then writes pinned frequencies directly to sysfs and `/proc/gpufreqv2/fix_target_opp_index`. GPU devfreq governors (`performance`/`simple_ondemand`/`dummy` etc.) are discovered and managed alongside the fix-OPP node.
 
 No external rule engine, profile daemon, or competing writer runs inside the app—only one controller loop owns the hardware nodes.
 
@@ -24,6 +24,7 @@ No external rule engine, profile daemon, or competing writer runs inside the app
   - Computes per-cluster CPU utilization from `/proc/stat` and GPU load from GED nodes (`/sys/kernel/ged/hal/gpu_utilization` or `/sys/module/ged/parameters/gpu_loading`, automatically selecting the first changing node).
   - Grades available frequencies (or sorted OPP positions) from `0` to `100` inside your configured range with configurable **headroom**, fast **ramp-up speed**, and smooth **ramp-down speed**.
   - Writes `scaling_min_freq = scaling_max_freq` only when the target changes.
+  - **Base governors (9.3.1):** Tuning > Control lets you choose Auto or any CPU governor offered by every cluster, and Auto or any GPU devfreq governor offered by the GPU node. Auto keeps the previous behavior (CPU: `performance` then `powersave`; GPU: `performance` when offered), while a specific choice is held strictly and frequency limits still apply on top. A GPU clock check verifies the chosen governor follows requested OPPs and Auto falls back to the previous governor if it does not. With repeated GPU overrides, Auto can run a one-per-boot 30 s-per-candidate stability test of `performance`, `dummy` and `simple_ondemand`, saving the best choice per kernel release. If a specific CPU governor ignores `scaling_min_freq`, CoreGovernor writes max only and shows a warning in Tuning.
 - **Per-Mode Frequency Ranges & App Detection**:
   - Separate **Normal** and **Game** mode profiles with independent CPU/GPU min-max ranges, headroom, and ramp speeds.
   - Configurable **Launch Burst** in Normal mode triggered by foreground app switches or sudden load spikes.
@@ -47,7 +48,7 @@ No external rule engine, profile daemon, or competing writer runs inside the app
   - Built-in and user-named presets with full **JSON export and import** via Storage Access Framework.
   - Dedicated **OPPs** screen showing every parsed GPU OPP entry and a copyable raw `/proc/gpufreqv2/gpufreq_status` debug readout.
   - Timestamped, filterable, copyable **Log** screen and optional boot auto-start.
-  - Automatic restore of original CPU governors, original `min`/`max` limits, and GPU `-1` unpin on stop, exit, or crash.
+  - Automatic restore of original CPU and GPU governors, original `min`/`max` limits, and GPU `-1` unpin on stop, exit, or crash.
 - **Languages**: English, Bahasa Indonesia, Español, Português (Brasil), Русский, Türkçe, हिन्दी, العربية, Français, Tiếng Việt and فارسی, with right-to-left layout for Arabic and Persian. Pick one under System › Appearance › Language.
 
 ---

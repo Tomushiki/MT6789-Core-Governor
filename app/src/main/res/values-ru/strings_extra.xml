@@ -261,6 +261,10 @@
     <string name="scores_note">«Отправить в Telegram» копирует вашу публикацию с результатами и открывает канал результатов. Вставьте его в чат, чтобы он появился в списке.</string>
     <string name="energy_hwcprio_title">Приоритет аппаратного композитора</string>
     <string name="energy_hwcprio_desc">Предоставляет Android Hardware Composer (состав дисплея HAL) собственный повышенный приоритет, независимый от приложения на переднем плане. Он превосходит уровни переднего плана и фона, никогда не затрагивает SurfaceFlinger, основные системные процессы, приоритетные приложения или настроенные игры и восстанавливает все исходные значения при выключении, выключении экрана или остановке службы.</string>
-    <string name="energy_hwcprio_nice">Nice Hardware Composernice Hardware Composer</string>
-    <string name="energy_hwcprio_nice_desc">хорошее значение для потоков Hardware Composer (от -15 до -1, по умолчанию -10; никогда -20). Повторно применяется только тогда, когда Android сбрасывает его или процесс перезапускается.</string>
+    <string name="energy_hwcprio_nice">Nice Hardware Composer</string>
+    <string name="energy_hwcprio_nice_desc">хорошее значение для потоков Hardware Composer (от -20 до -1, по умолчанию -10). Повторно применяется только тогда, когда Android сбрасывает его или процесс перезапускается.</string>
+    <string name="energy_sysuiprio_title">Приоритет System UI</string>
+    <string name="energy_sysuiprio_desc">Повышает nice-приоритет процесса System UI (строка состояния, уведомления, недавние приложения и анимации). Фоновые потоки и потоки реального времени не затрагиваются. Значения восстанавливаются при выключении, выключении экрана или остановке службы.</string>
+    <string name="energy_sysuiprio_nice">Nice для System UI</string>
+    <string name="energy_sysuiprio_nice_desc">Значение nice потоков System UI (от -20 до -1, по умолчанию -10). -20 — самое сильное, возможны треск звука или задержка касаний.</string>
 </resources>

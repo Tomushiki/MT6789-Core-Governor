@@ -1320,4 +1320,25 @@
     <string name="energy_bgdemote_desc">تجريبي ومعطّل افتراضياً. يخفض أولوية تطبيقات المستخدم العادية التي تعمل في الخلفية وقيمة oom_score_adj فيها أعلى من 200 إلى قيمة nice أعلى. لا يمس تطبيقات النظام، أو التطبيقات المشتركة في UID مع تطبيق نظام، أو التطبيقات المعزولة، أو تطبيق الواجهة الأمامية، أو المشغّل، أو لوحة المفاتيح، أو خدمات إمكانية الوصول، أو CoreGovernor، أو الألعاب، أو تطبيقات أولوية App Control. تُستعاد عند تغيّر تطبيق الواجهة الأمامية، أو عند فقدان الأهلية، أو عند الإيقاف، أو إطفاء الشاشة أو توقف الخدمة.</string>
     <string name="energy_bgdemote_nice">قيمة nice لتطبيقات المستخدم في الخلفية</string>
     <string name="energy_bgdemote_nice_desc">قيمة nice لتطبيقات المستخدم المؤهلة في الخلفية (من +1 إلى +19، الافتراضي +10). لا تمس الخيوط ذات قيمة nice سالبة. يُعاد الفحص كل 6 ثوانٍ وفوراً عند تغيّر تطبيق الواجهة الأمامية.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">المحكمات الأساسية</string>
+    <string name="tuning_cpu_base_gov">محكم CPU الأساسي</string>
+    <string name="tuning_cpu_base_gov_desc">تلقائي يحافظ على سلوك performance/powersave المعتاد. الاختيار المحدد يُكتب ويُثبَّت بصرامة، وتبقى حدود التردد مطبقة فوقه.</string>
+    <string name="tuning_gpu_base_gov">محكم GPU الأساسي</string>
+    <string name="tuning_gpu_base_gov_desc">تلقائي يستخدم performance إن كان متاحاً وقد يشغّل اختبار ثبات مرة واحدة بعد التجاوزات المتكررة. الاختيار المحدد يُحافظ عليه بصرامة.</string>
+    <string name="tuning_base_gov_no_options">لم تُوجد خيارات محكم CPU في كل السياسات.</string>
+    <string name="tuning_gpu_base_gov_unavailable">لم يُعثر على عقدة محكم devfreq للـ GPU؛ تحكم fix-OPP فقط.</string>
+    <string name="tuning_gpu_devfreq_node">عقدة devfreq: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">المحكم الحالي: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">المتاح: %1$s</string>
+    <string name="tuning_gov_status">الحالة: %1$s</string>
+    <string name="tuning_gpu_stability_result">اختبار ثبات GPU التلقائي: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">يتجاهل النواة scaling_min_freq تحت هذا المحكم؛ ستُكتب أقصى ترددات فقط.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave يبقي CPU بطيئاً؛ تحكم التردد لا يستطيع رفعه تحت هذا المحكم.</string>
+    <string name="gov_warn_cpu_write_failed">فشل كتابة محكم CPU. سيُحتفظ بالاختيار وإعادة المحاولة بعد 750 مللي ثانية.</string>
+    <string name="gov_warn_gpu_write_failed">فشل كتابة محكم GPU. سيُحتفظ بالاختيار وإعادة المحاولة بعد 750 مللي ثانية.</string>
+    <string name="gov_warn_gpu_fallback">لم يتبع محكم GPU الـ OPP المطلوب؛ عاد التلقائي إلى المحكم السابق.</string>
+    <string name="gov_warn_gpu_clock_mismatch">لم يتبع تردد GPU الـ OPP المطلوب تحت هذا المحكم.</string>
+    <string name="gov_warn_gpu_test_none">تم تجاوز GPU مراراً، لكن لم يُعرض أي محكم قابل للاختبار.</string>
+    <string name="gov_warn_gpu_test_done">انتهى اختبار ثبات محكم GPU التلقائي.</string>
 </resources>

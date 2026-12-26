@@ -1640,9 +1640,13 @@
     <string name="energy_bgdemote_nice">Background user app nice</string>
     <string name="energy_bgdemote_nice_desc">nice value for eligible background user apps (+1 to +19, default +10). Never touches threads with a negative nice value. Rescanned every 6 seconds and immediately when the foreground app changes.</string>
     <string name="energy_hwcprio_title">Hardware Composer priority</string>
-    <string name="energy_hwcprio_desc">Gives Android Hardware Composer (the display composition HAL) its own elevated nice priority, independent of the foreground app. It outranks the foreground and background-hog tiers, never touches SurfaceFlinger, core system processes, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
+    <string name="energy_hwcprio_desc">Gives Android Hardware Composer (the display composition HAL) its own elevated nice priority. It never touches SurfaceFlinger, real-time threads, priority apps or configured games, and restores every original value when turned off, on screen off or when the service stops.</string>
     <string name="energy_hwcprio_nice">Hardware Composer nice</string>
-    <string name="energy_hwcprio_nice_desc">nice value for Hardware Composer threads (-15 to -1, default -10; never -20). Re-applied only when Android resets it or the process restarts.</string>
+    <string name="energy_hwcprio_nice_desc">Nice value for Hardware Composer threads (-20 to -1, default -10). -20 is the strongest and can cause audio crackle or touch delay.</string>
+    <string name="energy_sysuiprio_title">System UI priority</string>
+    <string name="energy_sysuiprio_desc">Gives the System UI process (status bar, notification shade, recents and their animations) an elevated nice priority. Threads Android runs in the background and real-time threads are left alone. Original values are restored when turned off, on screen off or when the service stops.</string>
+    <string name="energy_sysuiprio_nice">System UI nice</string>
+    <string name="energy_sysuiprio_nice_desc">Nice value for System UI threads (-20 to -1, default -10). -20 is the strongest and can cause audio crackle or touch delay.</string>
     <string name="launcher_pin_title">Pin launcher to cores</string>
     <string name="launcher_pin_desc">Pins every thread of the default launcher to the selected cores (CPU0-CPU7). Re-applies when you return home and about 1 second later, or after wake; while home it checks affinity every few seconds and only runs taskset if it differs. Never moves the launcher between cpusets or online/offline cores. Released to all cores when switched off or when the governor stops.</string>
     <string name="launcher_pin_chip_cpu">CPU%1$d</string>
@@ -1716,4 +1720,25 @@
     <string name="frame_pacer_cooldown_desc">Time a restored or failed thread is skipped before it may be boosted again.</string>
     <string name="frame_pacer_duty_title">Duty budget</string>
     <string name="frame_pacer_duty_desc">Maximum share of each 10 s window spent boosting. Once used, no new boosts start and held boosts expire.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">Base governors</string>
+    <string name="tuning_cpu_base_gov">CPU base governor</string>
+    <string name="tuning_cpu_base_gov_desc">Auto keeps the normal performance/powersave behavior. A specific choice is written and re-asserted strictly; frequency limits still apply on top.</string>
+    <string name="tuning_gpu_base_gov">GPU base governor</string>
+    <string name="tuning_gpu_base_gov_desc">Auto uses performance when offered and may run a one-time stability test after repeated overrides. A specific choice is kept strictly.</string>
+    <string name="tuning_base_gov_no_options">No CPU governor options were found on every policy.</string>
+    <string name="tuning_gpu_base_gov_unavailable">GPU devfreq governor node not found; fix-OPP control only.</string>
+    <string name="tuning_gpu_devfreq_node">Devfreq node: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">Current governor: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">Available: %1$s</string>
+    <string name="tuning_gov_status">Status: %1$s</string>
+    <string name="tuning_gpu_stability_result">Auto GPU stability test: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">The kernel ignores scaling_min_freq under this governor; writing max frequency only.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave keeps the CPU slow; frequency control cannot raise it under this governor.</string>
+    <string name="gov_warn_cpu_write_failed">CPU governor write failed. Keeping the choice and retrying after 750 ms.</string>
+    <string name="gov_warn_gpu_write_failed">GPU governor write failed. Keeping the choice and retrying after 750 ms.</string>
+    <string name="gov_warn_gpu_fallback">The GPU governor did not follow the requested OPP; Auto fell back to the previous governor.</string>
+    <string name="gov_warn_gpu_clock_mismatch">The GPU clock did not follow the requested OPP under this governor.</string>
+    <string name="gov_warn_gpu_test_none">The GPU was overridden repeatedly, but no testable governor was offered.</string>
+    <string name="gov_warn_gpu_test_done">The Auto GPU governor stability test finished.</string>
 </resources>

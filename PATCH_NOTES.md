@@ -1,3 +1,47 @@
+# 9.3.1 - touch wake, GPU spikes/overrides/governor, base governors
+
+Not fully built locally (no Android SDK/Gradle cache in the working environment); pure policy/object files and
+their checks compile and pass, and all source files are included in `CoreGovernor-9_3_1-full-source.zip`. See
+`CHANGELOG.md` 9.3.1 for the full behavior list. Device-only sysfs paths need checking on the phone.
+
+## Files
+
+- `governor/StretchWakePolicy.kt`, `GpuSpikeDetector.kt`, `GpuOverrideVerifier.kt`, `WriteRetryPolicy.kt`,
+  `GovernorSelectionPolicy.kt` (BaseGovernorPolicy/GpuGovernorPolicy/ForegroundQueryPolicy),
+  `GpuGovernorStabilityTest.kt`: new small pure decision objects.
+- `governor/InteractionSignal.kt`: adaptive-polling touch need, immediate stretched-sleep wake channel, additive
+  listeners, direct IRQ -> blocking event stream -> dedicated-shell fallback, 50 ms callback throttle, restart.
+- `governor/ForegroundDetector.kt`: 250 ms UsageStats gap for 1.5 s after a touch; root fallback unchanged.
+- `governor/GovernorEngine.kt`: integrated all 8 sections (stretch probe via fast reader, GPU early read/reuse,
+  GPU-only burst, override verification/rewrites, 750 ms GPU retry with throttled failure logs, GPU devfreq
+  governor auto/specific, startup/stop/crash/sleep restore, Auto stability test, CPU/GPU base governor settings,
+  warnings/resolved telemetry).
+- `governor/HardwareDiscovery.kt`, `governor/GovernorModels.kt`, `governor/SysfsParsers.kt`: GPU devfreq
+  discovery (never DDR/dvfsrc), CPU available governors, exact OPP index parsing, new model/telemetry fields.
+- `data/ConfigStorage.kt`: `cpuBaseGovernor`/`gpuBaseGovernor` defaults/export/import and hardware backup GPU
+  governor fields.
+- `ui/TuningScreen.kt`, `ui/CoreGovernorViewModel.kt`, `MainActivity.kt`: base governor dropdowns, warnings,
+  resolved status, GPU devfreq info and stability result.
+- `res/values*/strings.xml` (all 11 languages): 20 new strings.
+- `app/build.gradle.kts`: 9.3.1 / 184.
+- Tests: `GpuOverrideVerifierTest`, `GpuSpikeDetectorTest`, `StretchWakeDecisionTest`, `BaseGovernorPolicyTest`,
+  `GovernorConfigBaseFieldsTest`.
+
+## Check on device
+
+- Touch wakes a stretched adaptive-poll sleep immediately in the Log; touch listener source line appears once.
+- A GPU-only load jump triggers the GPU burst without a CPU burst; clock drops do not self-retrigger it.
+- `gpufreq_status` OPP overrides are rewritten (max once per 400 ms, summary once a minute), backing off 5 s after
+  3 failed rewrites.
+- GPU devfreq node/current/available show in Tuning; Auto sets/restores `performance`; sleep reaches lowest GPU
+  clock and wake restores; stop/crash restores original governors.
+- With >= 5 GPU overrides/30 s under Auto, stability test logs each 30 s candidate and final choice; saved choice
+  is reused until the kernel release changes.
+- CPU/GPU base governor changes while running apply immediately; specific CPU governor warnings appear when the
+  kernel ignores `scaling_min_freq` or writes fail; choice survives config export/import and old configs load Auto.
+
+---
+
 # 5.5.1 - process monitor moved to Apps
 
 NOT compiled or tested yet (UI change; no Android SDK in the working environment). See `CHANGELOG.md` 5.5.1.

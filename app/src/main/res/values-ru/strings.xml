@@ -1304,4 +1304,25 @@
     <string name="energy_bgdemote_desc">Экспериментально и отключено по умолчанию. Понижает приоритет обычных пользовательских приложений в фоне с oom_score_adj выше 200 до более высокого значения nice. Никогда не затрагивает системные приложения, приложения с общим UID с системным, изолированные приложения, приложение на переднем плане, лаунчер, клавиатуру, службы специальных возможностей, CoreGovernor, игры и приоритетные приложения App Control. Восстанавливается при смене приложения на переднем плане, потере права, отключении, выключении экрана или остановке службы.</string>
     <string name="energy_bgdemote_nice">nice фоновых пользовательских приложений</string>
     <string name="energy_bgdemote_nice_desc">значение nice для подходящих фоновых пользовательских приложений (от +1 до +19, по умолчанию +10). Никогда не затрагивает потоки с отрицательным nice. Сканируется заново каждые 6 секунд и сразу при смене приложения на переднем плане.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">Базовые губернаторы</string>
+    <string name="tuning_cpu_base_gov">Базовый губернатор CPU</string>
+    <string name="tuning_cpu_base_gov_desc">Авто сохраняет обычное поведение performance/powersave. Конкретный выбор записывается и строго поддерживается; ограничения частоты продолжают действовать.</string>
+    <string name="tuning_gpu_base_gov">Базовый губернатор GPU</string>
+    <string name="tuning_gpu_base_gov_desc">Авто использует performance, если он доступен, и может запустить однократный тест стабильности после повторных переопределений. Конкретный выбор строго сохраняется.</string>
+    <string name="tuning_base_gov_no_options">Ни на одной политике не найдено вариантов губернатора CPU.</string>
+    <string name="tuning_gpu_base_gov_unavailable">Узел devfreq губернатора GPU не найден; только управление fix-OPP.</string>
+    <string name="tuning_gpu_devfreq_node">Узел devfreq: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">Текущий губернатор: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">Доступно: %1$s</string>
+    <string name="tuning_gov_status">Статус: %1$s</string>
+    <string name="tuning_gpu_stability_result">Авто-тест стабильности GPU: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">Ядро игнорирует scaling_min_freq при этом губернаторе; записывается только максимальная частота.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave оставляет CPU медленным; управление частотой не может поднять его при этом губернаторе.</string>
+    <string name="gov_warn_cpu_write_failed">Не удалось записать губернатор CPU. Выбор сохранён, повтор через 750 мс.</string>
+    <string name="gov_warn_gpu_write_failed">Не удалось записать губернатор GPU. Выбор сохранён, повтор через 750 мс.</string>
+    <string name="gov_warn_gpu_fallback">Губернатор GPU не следовал запрошенному OPP; Авто вернулось к предыдущему губернатору.</string>
+    <string name="gov_warn_gpu_clock_mismatch">Частота GPU не следовала запрошенному OPP при этом губернаторе.</string>
+    <string name="gov_warn_gpu_test_none">GPU часто переопределялся, но ни одного тестируемого губернатора не предложено.</string>
+    <string name="gov_warn_gpu_test_done">Авто-тест стабильности губернатора GPU завершён.</string>
 </resources>

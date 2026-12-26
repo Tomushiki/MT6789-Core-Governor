@@ -261,6 +261,10 @@
     <string name="scores_note">\"Envoyer dans Telegram\" copie votre message de partition et ouvre le canal de partition. Collez-le dans le chat pour qu\'il soit répertorié.</string>
     <string name="energy_hwcprio_title">Priorité du compositeur matériel</string>
     <string name="energy_hwcprio_desc">Donne à Android Hardware Composer (la composition d\'affichage HAL) sa propre priorité élevée, indépendante de l\'application de premier plan. Il surpasse les niveaux de premier plan et d\'arrière-plan, ne touche jamais SurfaceFlinger, les processus de base du système, les applications prioritaires ou les jeux configurés, et restaure chaque valeur d\'origine lorsqu\'il est éteint, à l\'écran ou lorsque le service s\'arrête.</string>
-    <string name="energy_hwcprio_nice">Nice de Hardware Composernice de Hardware Composer</string>
-    <string name="energy_hwcprio_nice_desc">belle valeur pour les threads Hardware Composer (-15 à -1, par défaut -10 ; jamais -20). Réappliqué uniquement lorsque Android le réinitialise ou que le processus redémarre.</string>
+    <string name="energy_hwcprio_nice">Nice de Hardware Composer</string>
+    <string name="energy_hwcprio_nice_desc">belle valeur pour les threads Hardware Composer (-20 à -1, par défaut -10). Réappliqué uniquement lorsque Android le réinitialise ou que le processus redémarre.</string>
+    <string name="energy_sysuiprio_title">Priorité de System UI</string>
+    <string name="energy_sysuiprio_desc">Donne une priorité nice élevée au processus System UI (barre d\'état, notifications, applications récentes et animations). Les threads d\'arrière-plan et temps réel ne sont pas modifiés. Les valeurs sont restaurées à la désactivation, écran éteint ou à l\'arrêt du service.</string>
+    <string name="energy_sysuiprio_nice">Nice de System UI</string>
+    <string name="energy_sysuiprio_nice_desc">Valeur nice des threads System UI (-20 à -1, par défaut -10). -20 est la plus forte et peut causer des craquements audio ou un retard tactile.</string>
 </resources>

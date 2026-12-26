@@ -30,7 +30,9 @@ private val DUMPSYS_FOCUS_PKG_REGEX = Regex("""([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)
 
 class ForegroundDetector(
     private val context: Context,
-    private val rootShell: RootShell
+    private val rootShell: RootShell,
+    /** v9.3.1: wall-clock time of the last touch (0 = none), used for the 250 ms usage gap. */
+    private val touchTimeProvider: () -> Long = { 0L }
 ) {
     private val detectLock = Mutex()
     @Volatile private var lastKnownPackage: String = ""
@@ -92,7 +94,7 @@ class ForegroundDetector(
         val usagePermitted = hasUsageStatsPermission()
         val burst = lastKnownPackage.isBlank() || (lastForegroundChangeMs > 0L &&
             nowMs >= lastForegroundChangeMs && nowMs - lastForegroundChangeMs < CHANGE_BURST_WINDOW_MS)
-        val usageGapMs = if (burst) USAGE_QUERY_BURST_GAP_MS else USAGE_QUERY_STEADY_GAP_MS
+        val usageGapMs = ForegroundQueryPolicy.usageGapMs(nowMs, burst, touchTimeProvider())
         // v5.0.2: a usage-stats query is a binder call; faster control ticks reuse the last answer.
         if (usagePermitted && lastKnownPackage.isNotBlank() &&
             lastUsageQueryEndMs > 0L && nowMs >= lastUsageQueryEndMs && nowMs - lastUsageQueryEndMs < usageGapMs

@@ -57,6 +57,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import com.example.governor.BaseGovernorPolicy
+import com.example.governor.GpuGovernorPolicy
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -71,7 +73,10 @@ data class OriginalCpuBackup(
 
 data class OriginalHardwareBackup(
     val cpus: List<OriginalCpuBackup>,
-    val fixOppPath: String?
+    val fixOppPath: String?,
+    /** v9.3.1: original GPU devfreq governor restored on stop/crash/startup. */
+    val gpuGovernorPath: String? = null,
+    val gpuOriginalGovernor: String? = null
 )
 
 class ConfigStorage(private val context: Context) {
@@ -189,10 +194,22 @@ class ConfigStorage(private val context: Context) {
     }
 
     fun saveOriginalHardwareBackup(backup: OriginalHardwareBackup) {
-        if (backupFile.exists()) return
+        // Keep the first backup of a boot (it holds the real pre-CoreGovernor state), but if it was written by
+        // an older build without the GPU governor fields, fill those two fields in without touching the CPUs.
+        var toSave = backup
+        if (backupFile.exists()) {
+            val existing = loadOriginalHardwareBackup() ?: return
+            val merged = existing.copy(
+                gpuGovernorPath = existing.gpuGovernorPath ?: backup.gpuGovernorPath,
+                gpuOriginalGovernor = existing.gpuOriginalGovernor ?: backup.gpuOriginalGovernor
+            )
+            if (merged == existing) return
+            toSave = merged
+        }
+        val record = toSave
         val obj = JSONObject().apply {
             val cpuArr = JSONArray()
-            backup.cpus.forEach { cpu ->
+            record.cpus.forEach { cpu ->
                 cpuArr.put(JSONObject().apply {
                     put("policyPath", cpu.policyPath)
                     put("governor", cpu.governor)
@@ -201,7 +218,9 @@ class ConfigStorage(private val context: Context) {
                 })
             }
             put("cpus", cpuArr)
-            put("fixOppPath", backup.fixOppPath ?: "")
+            put("fixOppPath", record.fixOppPath ?: "")
+            put("gpuGovernorPath", record.gpuGovernorPath ?: "")
+            put("gpuOriginalGovernor", record.gpuOriginalGovernor ?: "")
         }
         try {
             backupFile.writeText(obj.toString())
@@ -229,7 +248,9 @@ class ConfigStorage(private val context: Context) {
             }
             OriginalHardwareBackup(
                 cpus = cpus,
-                fixOppPath = obj.optString("fixOppPath").ifBlank { null }
+                fixOppPath = obj.optString("fixOppPath").ifBlank { null },
+                gpuGovernorPath = obj.optString("gpuGovernorPath").ifBlank { null },
+                gpuOriginalGovernor = obj.optString("gpuOriginalGovernor").ifBlank { null }
             )
         } catch (_: Throwable) {
             null
@@ -387,7 +408,18 @@ class ConfigStorage(private val context: Context) {
             FreqRange(gpuFreqs[minIdx], gpuFreqs.last())
         } else null
 
+        // v9.3.1: base governor choices must be offered by this hardware (unknown/stale values load as auto).
+        val cpuAvailPerPolicy = hw.cpuPolicies.map { it.availableGovernors }
+        val cpuOptions = if (cpuAvailPerPolicy.any { it.isNotEmpty() }) {
+            BaseGovernorPolicy.cpuOptions(cpuAvailPerPolicy)
+        } else emptyList()
+        val gpuOptions = GpuGovernorPolicy.options(hw.gpu.availableGovernors)
+        val cpuChoice = BaseGovernorPolicy.sanitize(updated.cpuBaseGovernor, cpuOptions)
+        val gpuChoice = GpuGovernorPolicy.sanitize(updated.gpuBaseGovernor, gpuOptions)
+
         return updated.copy(
+            cpuBaseGovernor = cpuChoice,
+            gpuBaseGovernor = gpuChoice,
             normalMode = updated.normalMode.copy(cpuRangesKhz = normalCpu, gpuRangeKhz = normalGpu),
             gameMode = updated.gameMode.copy(cpuRangesKhz = gameCpu, gpuRangeKhz = gameGpu)
         )
@@ -475,6 +507,8 @@ class ConfigStorage(private val context: Context) {
         return JSONObject().apply {
             put("pollIntervalMs", c.pollIntervalMs)
             put("adaptivePollingEnabled", c.adaptivePollingEnabled)
+            put("cpuBaseGovernor", c.cpuBaseGovernor)
+            put("gpuBaseGovernor", c.gpuBaseGovernor)
             put("adaptivePollMaxMs", c.adaptivePollMaxMs)
             put("uiFeedIntervalMs", c.uiFeedIntervalMs)
             put("startOnBoot", c.startOnBoot)
@@ -584,6 +618,8 @@ class ConfigStorage(private val context: Context) {
             put("bgUserDemoteNice", c.bgUserDemoteNice)
             put("hwcPriorityEnabled", c.hwcPriorityEnabled)
             put("hwcPriorityNice", c.hwcPriorityNice)
+            put("systemUiPriorityEnabled", c.systemUiPriorityEnabled)
+            put("systemUiPriorityNice", c.systemUiPriorityNice)
             put("framePacerEnabled", c.framePacerEnabled)
             put("framePacerNice", c.framePacerNice)
             put("framePacerNiceStep", c.framePacerNiceStep)
@@ -906,6 +942,8 @@ class ConfigStorage(private val context: Context) {
         return GovernorConfig(
             pollIntervalMs = obj.optLong("pollIntervalMs", default.pollIntervalMs).coerceIn(50L, 1000L),
             adaptivePollingEnabled = obj.optBoolean("adaptivePollingEnabled", default.adaptivePollingEnabled),
+            cpuBaseGovernor = obj.optString("cpuBaseGovernor", default.cpuBaseGovernor).trim().ifBlank { "auto" },
+            gpuBaseGovernor = obj.optString("gpuBaseGovernor", default.gpuBaseGovernor).trim().ifBlank { "auto" },
             adaptivePollMaxMs = obj.optLong("adaptivePollMaxMs", default.adaptivePollMaxMs)
                 .coerceIn(PollPolicy.MIN_STRETCH_MS, PollPolicy.MAX_STRETCH_LIMIT_MS),
             uiFeedIntervalMs = obj.optInt("uiFeedIntervalMs", default.uiFeedIntervalMs).coerceIn(100, 2000),
@@ -1036,7 +1074,9 @@ class ConfigStorage(private val context: Context) {
             bgUserDemoteEnabled = obj.optBoolean("bgUserDemoteEnabled", default.bgUserDemoteEnabled),
             bgUserDemoteNice = obj.optInt("bgUserDemoteNice", default.bgUserDemoteNice).coerceIn(1, 19),
             hwcPriorityEnabled = obj.optBoolean("hwcPriorityEnabled", default.hwcPriorityEnabled),
-            hwcPriorityNice = obj.optInt("hwcPriorityNice", default.hwcPriorityNice).coerceIn(-15, -1),
+            hwcPriorityNice = obj.optInt("hwcPriorityNice", default.hwcPriorityNice).coerceIn(-20, -1),
+            systemUiPriorityEnabled = obj.optBoolean("systemUiPriorityEnabled", default.systemUiPriorityEnabled),
+            systemUiPriorityNice = obj.optInt("systemUiPriorityNice", default.systemUiPriorityNice).coerceIn(-20, -1),
             framePacerEnabled = obj.optBoolean("framePacerEnabled", default.framePacerEnabled),
             framePacerNice = obj.optInt("framePacerNice", default.framePacerNice).coerceIn(-10, -1),
             framePacerNiceStep = obj.optInt("framePacerNiceStep", default.framePacerNiceStep).coerceIn(1, 4),

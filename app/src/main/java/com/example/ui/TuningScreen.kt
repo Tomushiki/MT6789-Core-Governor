@@ -112,7 +112,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.governor.BaseGovernorPolicy
 import com.example.governor.GameThreadInspectionResult
+import com.example.governor.GpuGovernorPolicy
 import com.example.governor.SensorPinner
 import com.example.governor.ThermalSensorSelector
 import com.example.model.FreqRange
@@ -210,7 +212,15 @@ private data class TuningTelemetryInfo(
     val ddrSupported: Boolean,
     val isRunning: Boolean,
     val clusterCount: Int,
-    val clusterCpuCount: Int
+    val clusterCpuCount: Int,
+    val gpuDevfreqNode: String = "",
+    val gpuDevfreqGovernor: String = "",
+    val gpuAvailableGovernors: List<String> = emptyList(),
+    val cpuGovernorWarning: String = "",
+    val gpuGovernorWarning: String = "",
+    val cpuGovernorResolved: String = "",
+    val gpuGovernorResolved: String = "",
+    val gpuStabilityResult: String = ""
 )
 
 @Composable
@@ -226,6 +236,8 @@ fun TuningScreen(
     onUpdateSafetyFloor: (Float) -> Unit,
     onUpdateStartOnBoot: (Boolean) -> Unit,
     onUpdateCpuLoadUsesBusiestCore: (Boolean) -> Unit,
+    onUpdateCpuBaseGovernor: (String) -> Unit = {},
+    onUpdateGpuBaseGovernor: (String) -> Unit = {},
     onUpdateScreenOffSaving: (
         enabled: Boolean?,
         delaySec: Int?,
@@ -376,7 +388,15 @@ fun TuningScreen(
                     ddrSupported = t.ddrSupported,
                     isRunning = t.isRunning,
                     clusterCount = t.clusters.size,
-                    clusterCpuCount = t.clusters.sumOf { it.relatedCpus.size }
+                    clusterCpuCount = t.clusters.sumOf { it.relatedCpus.size },
+                    gpuDevfreqNode = t.gpu.devfreqNodePath,
+                    gpuDevfreqGovernor = t.gpu.devfreqGovernor,
+                    gpuAvailableGovernors = t.gpu.availableGovernors,
+                    cpuGovernorWarning = t.cpuGovernorWarning,
+                    gpuGovernorWarning = t.gpuGovernorWarning,
+                    cpuGovernorResolved = t.cpuGovernorResolved,
+                    gpuGovernorResolved = t.gpuGovernorResolved,
+                    gpuStabilityResult = t.gpuStabilityResult
                 )
             }
             .distinctUntilChanged()
@@ -386,7 +406,15 @@ fun TuningScreen(
                 ddrSupported = t.ddrSupported,
                 isRunning = t.isRunning,
                 clusterCount = t.clusters.size,
-                clusterCpuCount = t.clusters.sumOf { it.relatedCpus.size }
+                clusterCpuCount = t.clusters.sumOf { it.relatedCpus.size },
+                gpuDevfreqNode = t.gpu.devfreqNodePath,
+                gpuDevfreqGovernor = t.gpu.devfreqGovernor,
+                gpuAvailableGovernors = t.gpu.availableGovernors,
+                cpuGovernorWarning = t.cpuGovernorWarning,
+                gpuGovernorWarning = t.gpuGovernorWarning,
+                cpuGovernorResolved = t.cpuGovernorResolved,
+                gpuGovernorResolved = t.gpuGovernorResolved,
+                gpuStabilityResult = t.gpuStabilityResult
             )
         }
     )
@@ -887,6 +915,138 @@ fun TuningScreen(
                         if (guardAt > 0L) {
                             Text(
                                 text = stringResource(R.string.tuning_boot_guard_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // v9.3.1 (Sections 6/7): CPU/GPU base governors, GPU devfreq info and governor warnings.
+            if (selectedCategory == TuningCategory.CONTROL) {
+                item(key = "base_governors_card") {
+                    val cpuOptions = remember(hardwareSpec.cpuPolicies) {
+                        BaseGovernorPolicy.cpuOptions(hardwareSpec.cpuPolicies.map { it.availableGovernors })
+                    }
+                    val gpuNode = tuningInfo.gpuDevfreqNode.ifBlank { hardwareSpec.gpu.devfreqNodePath.orEmpty() }
+                    val gpuAvailable = tuningInfo.gpuAvailableGovernors.ifEmpty { hardwareSpec.gpu.availableGovernors }
+                    val gpuCurrent = tuningInfo.gpuDevfreqGovernor.ifBlank { hardwareSpec.gpu.devfreqGovernor.orEmpty() }
+                    val autoText = stringResource(R.string.common_auto)
+                    val noneText = stringResource(R.string.common_none)
+                    EcuCard {
+                        Text(
+                            text = stringResource(R.string.tuning_base_gov_header),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        GovernorChoiceDropdown(
+                            title = stringResource(R.string.tuning_cpu_base_gov),
+                            selected = config.cpuBaseGovernor.ifBlank { BaseGovernorPolicy.AUTO },
+                            options = listOf(BaseGovernorPolicy.AUTO) + cpuOptions,
+                            autoText = autoText,
+                            enabled = cpuOptions.isNotEmpty(),
+                            testTag = "cpu_base_governor_dropdown",
+                            onSelect = onUpdateCpuBaseGovernor
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.tuning_cpu_base_gov_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (cpuOptions.isEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.tuning_base_gov_no_options),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (tuningInfo.cpuGovernorResolved.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.tuning_gov_status, tuningInfo.cpuGovernorResolved),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (tuningInfo.cpuGovernorWarning.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = governorWarningText(tuningInfo.cpuGovernorWarning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        if (gpuNode.isNotBlank() && gpuAvailable.isNotEmpty()) {
+                            GovernorChoiceDropdown(
+                                title = stringResource(R.string.tuning_gpu_base_gov),
+                                selected = config.gpuBaseGovernor.ifBlank { GpuGovernorPolicy.AUTO },
+                                options = listOf(GpuGovernorPolicy.AUTO) + GpuGovernorPolicy.options(gpuAvailable),
+                                autoText = autoText,
+                                enabled = true,
+                                testTag = "gpu_base_governor_dropdown",
+                                onSelect = onUpdateGpuBaseGovernor
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.tuning_gpu_base_gov_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.tuning_gpu_devfreq_node, gpuNode),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.tuning_gpu_devfreq_governor,
+                                    gpuCurrent.ifBlank { noneText }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.tuning_gpu_devfreq_available,
+                                    gpuAvailable.joinToString().ifBlank { noneText }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.tuning_gpu_base_gov_unavailable),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (tuningInfo.gpuGovernorResolved.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.tuning_gov_status, tuningInfo.gpuGovernorResolved),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (tuningInfo.gpuGovernorWarning.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = governorWarningText(tuningInfo.gpuGovernorWarning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        if (tuningInfo.gpuStabilityResult.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.tuning_gpu_stability_result, tuningInfo.gpuStabilityResult),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2066,4 +2226,63 @@ private fun OverlayTempSensorDropdown(
             }
         }
     }
+}
+
+
+@Composable
+private fun GovernorChoiceDropdown(
+    title: String,
+    selected: String,
+    options: List<String>,
+    autoText: String,
+    enabled: Boolean,
+    testTag: String,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val label = if (selected.equals("auto", ignoreCase = true)) autoText else selected
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(testTag)
+        ) {
+            Text(text = label, maxLines = 1)
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(if (option.equals("auto", ignoreCase = true)) autoText else option) },
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun governorWarningText(code: String): String = when (code) {
+    BaseGovernorPolicy.WARN_CPU_MIN_IGNORED -> stringResource(R.string.gov_warn_cpu_min_ignored)
+    BaseGovernorPolicy.WARN_CPU_POWERSAVE_SLOW -> stringResource(R.string.gov_warn_cpu_powersave_slow)
+    BaseGovernorPolicy.WARN_CPU_WRITE_FAILED -> stringResource(R.string.gov_warn_cpu_write_failed)
+    BaseGovernorPolicy.WARN_GPU_WRITE_FAILED -> stringResource(R.string.gov_warn_gpu_write_failed)
+    BaseGovernorPolicy.WARN_GPU_FALLBACK -> stringResource(R.string.gov_warn_gpu_fallback)
+    BaseGovernorPolicy.WARN_GPU_CLOCK_MISMATCH -> stringResource(R.string.gov_warn_gpu_clock_mismatch)
+    BaseGovernorPolicy.WARN_GPU_TEST_NONE -> stringResource(R.string.gov_warn_gpu_test_none)
+    BaseGovernorPolicy.WARN_GPU_TEST_DONE -> stringResource(R.string.gov_warn_gpu_test_done)
+    else -> code
 }

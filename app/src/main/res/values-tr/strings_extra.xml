@@ -261,6 +261,10 @@
     <string name="scores_note">\"Send in Telegram\" copies your score post and opens the score channel. Listelenmesi için sohbete yapıştırın.</string>
     <string name="energy_hwcprio_title">Donanım Oluşturucu önceliği</string>
     <string name="energy_hwcprio_desc">Ön plandaki uygulamadan bağımsız olarak Android Hardware Composer\'a (ekran kompozisyonu HAL) kendi yükseltilmiş güzel önceliğini verir. Ön plan ve arka plandaki domuz katmanlarını geride bırakır, SurfaceFlinger\'a, çekirdek sistem işlemlerine, öncelikli uygulamalara veya yapılandırılmış oyunlara asla dokunmaz ve kapatıldığında, ekran kapatıldığında veya hizmet durduğunda her orijinal değeri geri yükler.</string>
-    <string name="energy_hwcprio_nice">Hardware Composer nice değeriHardware Composer nice değeri</string>
-    <string name="energy_hwcprio_nice_desc">Hardware Composer iş parçacıkları için hoş bir değer (-15 ila -1, varsayılan -10; hiçbir zaman -20). Yalnızca Android onu sıfırladığında veya işlem yeniden başlatıldığında yeniden uygulanır.</string>
+    <string name="energy_hwcprio_nice">Hardware Composer nice değeri</string>
+    <string name="energy_hwcprio_nice_desc">Hardware Composer iş parçacıkları için hoş bir değer (-20 ila -1, varsayılan -10). Yalnızca Android onu sıfırladığında veya işlem yeniden başlatıldığında yeniden uygulanır.</string>
+    <string name="energy_sysuiprio_title">System UI önceliği</string>
+    <string name="energy_sysuiprio_desc">System UI işlemine (durum çubuğu, bildirimler, son uygulamalar ve animasyonlar) yüksek nice önceliği verir. Arka plan ve gerçek zamanlı iş parçacıklarına dokunulmaz. Kapatıldığında, ekran kapandığında veya hizmet durduğunda değerler geri yüklenir.</string>
+    <string name="energy_sysuiprio_nice">System UI nice değeri</string>
+    <string name="energy_sysuiprio_nice_desc">System UI iş parçacıklarının nice değeri (-20 ile -1, varsayılan -10). -20 en güçlüsüdür; ses cızırtısı veya dokunma gecikmesi yapabilir.</string>
 </resources>

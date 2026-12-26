@@ -261,6 +261,10 @@
     <string name="scores_note">\"Telegram में भेजें\" आपके स्कोर पोस्ट की प्रतिलिपि बनाता है और स्कोर चैनल खोलता है। इसे सूचीबद्ध करने के लिए इसे चैट में पेस्ट करें।</string>
     <string name="energy_hwcprio_title">हार्डवेयर संगीतकार प्राथमिकता</string>
     <string name="energy_hwcprio_desc">एंड्रॉइड हार्डवेयर कंपोजर (डिस्प्ले संरचना एचएएल) को अग्रभूमि ऐप से स्वतंत्र, अपनी उच्च प्राथमिकता देता है। यह अग्रभूमि और पृष्ठभूमि-हॉग स्तरों से आगे निकल जाता है, सरफेसफ्लिंगर, कोर सिस्टम प्रक्रियाओं, प्राथमिकता वाले ऐप्स या कॉन्फ़िगर किए गए गेम को कभी नहीं छूता है, और बंद होने पर, स्क्रीन बंद होने पर या सेवा बंद होने पर हर मूल मान को पुनर्स्थापित करता है।</string>
-    <string name="energy_hwcprio_nice">Hardware Composer का niceHardware Composer का nice</string>
-    <string name="energy_hwcprio_nice_desc">हार्डवेयर कंपोज़र थ्रेड्स के लिए अच्छा मूल्य (-15 से -1, डिफ़ॉल्ट -10; कभी नहीं -20)। इसे दोबारा तभी लागू किया जाता है जब एंड्रॉइड इसे रीसेट करता है या प्रक्रिया फिर से शुरू होती है।</string>
+    <string name="energy_hwcprio_nice">Hardware Composer का nice</string>
+    <string name="energy_hwcprio_nice_desc">हार्डवेयर कंपोज़र थ्रेड्स के लिए अच्छा मूल्य (-20 से -1, डिफ़ॉल्ट -10)। इसे दोबारा तभी लागू किया जाता है जब एंड्रॉइड इसे रीसेट करता है या प्रक्रिया फिर से शुरू होती है।</string>
+    <string name="energy_sysuiprio_title">System UI प्राथमिकता</string>
+    <string name="energy_sysuiprio_desc">System UI प्रोसेस (स्टेटस बार, नोटिफ़िकेशन, रीसेंट और एनिमेशन) को ऊँची nice प्राथमिकता देता है। बैकग्राउंड और रियल-टाइम थ्रेड नहीं बदले जाते। बंद करने, स्क्रीन बंद होने या सेवा रुकने पर मूल मान लौट आते हैं।</string>
+    <string name="energy_sysuiprio_nice">System UI nice</string>
+    <string name="energy_sysuiprio_nice_desc">System UI थ्रेड का nice मान (-20 से -1, डिफ़ॉल्ट -10)। -20 सबसे तेज़ है और ऑडियो में खरखराहट या टच में देरी कर सकता है।</string>
 </resources>

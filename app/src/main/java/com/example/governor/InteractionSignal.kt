@@ -17,12 +17,15 @@ package com.example.governor
 
 import com.example.model.LogLevel
 import com.example.root.RootShell
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.CopyOnWriteArrayList
 
 private val INTERACTION_NAME_REGEX = Regex("N: Name=\"([^\"]*)\"")
 private val INTERACTION_PROP_REGEX = Regex("B: PROP=([0-9a-fA-F]+)")
@@ -31,13 +34,19 @@ private val INTERACTION_NON_ALNUM_REGEX = Regex("[^a-z0-9]+")
 private val INTERACTION_LEADING_NUM_REGEX = Regex("^\\s*(\\d+):")
 
 /**
- * Shared touch "interaction signal" (Smart app profiles + Adaptive refresh rate).
- * Primary: delta of the touchscreen IRQ counter in /proc/interrupts, polled ~10 Hz.
- * Fallback: a lightweight root `cat` of the touch input node (any bytes = touch).
- * Runs only while a feature needs it AND the screen is on.
+ * Shared touch "interaction signal" (Smart app profiles, Adaptive refresh rate, adaptive polling wake).
+ *
+ * v9.3.1 source order:
+ *  1. direct /proc/interrupts IRQ counter polling (app reads the file itself, no shell),
+ *  2. blocking event stream `su -c exec cat /dev/input/eventN` (auto-restarted if it dies),
+ *  3. dedicated-shell polled root read of /proc/interrupts only when no event node exists
+ *     (its own RootShell; never the control loop's shell).
+ *
+ * Callbacks are throttled to at most one per 50 ms while [lastTouchMs] is updated on every event.
+ * Listeners are additive and never replace the RefreshRateController's [onTouch] slot.
  */
 class InteractionSignal(
-    private val rootShell: RootShell,
+    @Suppress("unused") private val rootShell: RootShell,
     private val scope: CoroutineScope,
     private val log: (LogLevel, String, String) -> Unit
 ) {
@@ -45,7 +54,11 @@ class InteractionSignal(
         private set
     @Volatile var source: String = "not started"
         private set
+
+    /** Legacy single-slot callback used by RefreshRateController; never overwritten by additive listeners. */
     @Volatile var onTouch: (() -> Unit)? = null
+
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
     private val guard = Any()
     private var job: Job? = null
@@ -53,14 +66,32 @@ class InteractionSignal(
     private var eventNode: String? = null
     private var lastCount = -1L
     private val buf = ByteArray(32768)
-    private var useRoot = false
     private var raf: RandomAccessFile? = null
     private var eventProc: Process? = null
+    private var readerThread: Thread? = null
+    @Volatile private var readerDone = false
+    private var sourceLogged = false
+    private val callbackLock = Any()
+    private var lastCallbackAtMs = 0L
+
+    /** Dedicated shell for rare discovery fallback and the no-event-node poll; never the control shell. */
+    private val dedicatedShell: RootShell by lazy {
+        RootShell().apply { onLog = { msg -> log(LogLevel.INFO, "TouchShell", msg) } }
+    }
+
+    fun addOnTouchListener(listener: () -> Unit) {
+        listeners.addIfAbsent(listener)
+    }
+
+    fun removeOnTouchListener(listener: () -> Unit) {
+        listeners.remove(listener)
+    }
 
     fun setActive(needed: Boolean, screenOn: Boolean) {
         val want = needed && screenOn
         synchronized(guard) {
             if (want && job == null) {
+                sourceLogged = false
                 job = scope.launch { run() }
             } else if (!want && job != null) {
                 job?.cancel(); job = null
@@ -75,37 +106,123 @@ class InteractionSignal(
         raf = null
         try { eventProc?.destroy() } catch (_: Throwable) {}
         eventProc = null
+        readerThread = null
+        readerDone = true
+    }
+
+    private fun logSourceOnce() {
+        if (sourceLogged) return
+        sourceLogged = true
+        log(LogLevel.INFO, "Touch", "Touch signal source: $source")
+    }
+
+    private fun onTouchEvent() {
+        val now = System.currentTimeMillis()
+        lastTouchMs = now
+        synchronized(callbackLock) {
+            if (lastCallbackAtMs > 0L && now >= lastCallbackAtMs && now - lastCallbackAtMs < 50L) return
+            lastCallbackAtMs = now
+        }
+        try { onTouch?.invoke() } catch (_: Throwable) {}
+        for (l in listeners) {
+            try { l() } catch (_: Throwable) {}
+        }
     }
 
     private suspend fun run() {
-        if (irq == -2) discover()
-        if (irq >= 0) {
-            while (true) {
-                val c = readCount()
+        try {
+            if (irq == -2) discover()
+            val node = eventNode
+            // 1. Direct /proc/interrupts polling. Log the source only after the first real read succeeds,
+            // so a denied /proc/interrupts does not name "direct" when the event stream/fallback is used.
+            if (irq >= 0) {
+                val directWorked = pollDirectIrq {
+                    source = "IRQ $irq (direct)"
+                    logSourceOnce()
+                }
+                if (directWorked) return
+                // Direct read unavailable: fall through to event stream or dedicated-shell polling.
+            }
+            // 2. Blocking event stream (preferred over any root polling).
+            if (node != null) {
+                source = "input events ($node)"
+                logSourceOnce()
+                runEventStream(node)
+                return
+            }
+            // 3. No event node: polled read through a dedicated shell only (never the control shell).
+            if (irq >= 0) {
+                source = "IRQ $irq (dedicated shell poll)"
+                logSourceOnce()
+                runDedicatedRootPoll()
+                return
+            }
+            source = "unavailable"
+            logSourceOnce()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            source = "unavailable"
+            logSourceOnce()
+        } finally {
+            closeIo()
+        }
+    }
+
+    /** Direct app read of /proc/interrupts. Returns false when the app cannot read it (switch source). */
+    private suspend fun pollDirectIrq(onFirstRead: () -> Unit): Boolean {
+        return try {
+            var announced = false
+            while (scope.isActive) {
+                val c = readDirectCount()
+                if (c == null) return false
+                if (!announced) {
+                    announced = true
+                    onFirstRead()
+                }
                 if (c >= 0L) {
-                    if (lastCount >= 0L && c != lastCount) {
-                        lastTouchMs = System.currentTimeMillis()
-                        onTouch?.invoke()
-                    }
+                    if (lastCount >= 0L && c != lastCount) onTouchEvent()
                     lastCount = c
                 }
                 delay(100)
             }
-        } else {
-            val node = eventNode
-            if (node == null) {
-                source = "unavailable"
-                return
-            }
-            startEventReader(node)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
         }
     }
 
-    private fun startEventReader(node: String) {
+    private fun readDirectCount(): Long? {
         try {
+            var r = raf
+            if (r == null) {
+                r = RandomAccessFile("/proc/interrupts", "r")
+                raf = r
+            }
+            r.seek(0)
+            var total = 0
+            while (total < buf.size) {
+                val n = r.read(buf, total, buf.size - total)
+                if (n <= 0) break
+                total += n
+            }
+            if (total <= 0) return null
+            return parseCount(total)
+        } catch (_: Throwable) {
+            try { raf?.close() } catch (_: Throwable) {}
+            raf = null
+            return null
+        }
+    }
+
+    private fun startEventReader(node: String): Boolean {
+        try {
+            closeEventReaderOnly()
             val p = ProcessBuilder("su", "-c", "exec cat $node").redirectErrorStream(true).start()
             eventProc = p
-            source = "input events"
+            readerDone = false
             val t = Thread {
                 val b = ByteArray(4096)
                 try {
@@ -113,19 +230,66 @@ class InteractionSignal(
                     while (true) {
                         val n = ins.read(b)
                         if (n < 0) break
-                        if (n > 0) {
-                            lastTouchMs = System.currentTimeMillis()
-                            onTouch?.invoke()
-                        }
+                        if (n > 0) onTouchEvent()
                     }
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) {
+                } finally {
+                    readerDone = true
+                }
             }
             t.isDaemon = true
             t.name = "CoreGov-TouchEvt"
             t.start()
+            readerThread = t
+            return true
         } catch (e: Throwable) {
-            source = "unavailable"
             log(LogLevel.WARN, "Touch", "Touch event reader failed: ${e.message}")
+            return false
+        }
+    }
+
+    private fun closeEventReaderOnly() {
+        try { eventProc?.destroy() } catch (_: Throwable) {}
+        eventProc = null
+        readerThread = null
+        readerDone = true
+    }
+
+    private suspend fun runEventStream(node: String) {
+        while (scope.isActive) {
+            val proc = eventProc
+            val alive = proc != null && proc.isAlive && !readerDone
+            if (!alive) {
+                closeEventReaderOnly()
+                if (!startEventReader(node)) {
+                    // Cannot start the stream: if there is no IRQ fallback, mark unavailable once.
+                    source = "unavailable"
+                    return
+                }
+            }
+            delay(250)
+        }
+    }
+
+    /** Dedicated-shell polled root read used only when the touchscreen has no event node. */
+    private suspend fun runDedicatedRootPoll() {
+        if (!dedicatedShell.ensureSession()) {
+            source = "unavailable"
+            return
+        }
+        while (scope.isActive) {
+            val text = dedicatedShell.readFile("/proc/interrupts")
+            if (text != null) {
+                val bytes = text.toByteArray()
+                val len = minOf(bytes.size, buf.size)
+                System.arraycopy(bytes, 0, buf, 0, len)
+                val c = parseCount(len)
+                if (c >= 0L) {
+                    if (lastCount >= 0L && c != lastCount) onTouchEvent()
+                    lastCount = c
+                }
+            }
+            delay(100)
         }
     }
 
@@ -170,11 +334,8 @@ class InteractionSignal(
             }
             irq = findLine(tokens)
             if (irq < 0) irq = findLine(generic)
-            source = if (irq >= 0) "IRQ $irq" else if (eventNode != null) "input events" else "unavailable"
-            log(LogLevel.INFO, "Touch", "Touch signal source: $source")
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             irq = -1
-            source = "unavailable"
         }
     }
 
@@ -183,41 +344,11 @@ class InteractionSignal(
             val t = File(path).readText()
             if (t.isNotBlank()) return t
         } catch (_: Throwable) {}
-        return rootShell.readFile(path)
-    }
-
-    private suspend fun readCount(): Long {
-        var len = -1
-        if (!useRoot) {
-            try {
-                var r = raf
-                if (r == null) { r = RandomAccessFile("/proc/interrupts", "r"); raf = r }
-                r.seek(0)
-                var total = 0
-                while (total < buf.size) {
-                    val n = r.read(buf, total, buf.size - total)
-                    if (n <= 0) break
-                    total += n
-                }
-                len = total
-            } catch (_: Throwable) {
-                useRoot = true
-                closeRaf()
-            }
-            if (len <= 0 && !useRoot) { useRoot = true; closeRaf() }
+        return try {
+            dedicatedShell.readFile(path)
+        } catch (_: Throwable) {
+            null
         }
-        if (useRoot) {
-            val s = rootShell.readFile("/proc/interrupts") ?: return -1L
-            val bytes = s.toByteArray()
-            len = minOf(bytes.size, buf.size)
-            System.arraycopy(bytes, 0, buf, 0, len)
-        }
-        return parseCount(len)
-    }
-
-    private fun closeRaf() {
-        try { raf?.close() } catch (_: Throwable) {}
-        raf = null
     }
 
     /** Allocation-free scan: find the line for [irq] and sum its per-CPU counters. */

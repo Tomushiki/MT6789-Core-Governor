@@ -1288,4 +1288,25 @@
     <string name="energy_bgdemote_desc">Experimental e desativado por padrão. Rebaixa apps comuns instalados pelo usuário em segundo plano com oom_score_adj acima de 200 para um valor nice maior. Nunca toca em apps do sistema, apps que compartilham UID com um app do sistema, apps isolados, o app em primeiro plano, o launcher, o teclado, serviços de acessibilidade, o CoreGovernor, jogos ou apps prioritários do App Control. Restaurado quando o app em primeiro plano muda, quando deixa de ser elegível, ao desativar, com a tela desligada ou ao parar o serviço.</string>
     <string name="energy_bgdemote_nice">nice de apps de usuário em segundo plano</string>
     <string name="energy_bgdemote_nice_desc">valor nice para apps de usuário em segundo plano elegíveis (+1 a +19, padrão +10). Nunca toca em threads com nice negativo. Reescaneado a cada 6 segundos e imediatamente quando o app em primeiro plano muda.</string>
+    <!-- v9.3.1 base governors and GPU devfreq -->
+    <string name="tuning_base_gov_header">Governadores base</string>
+    <string name="tuning_cpu_base_gov">Governador base da CPU</string>
+    <string name="tuning_cpu_base_gov_desc">Auto mantém o comportamento normal performance/powersave. Uma escolha específica é escrita e reafirmada estritamente; os limites de frequência continuam aplicados.</string>
+    <string name="tuning_gpu_base_gov">Governador base da GPU</string>
+    <string name="tuning_gpu_base_gov_desc">Auto usa performance quando disponível e pode executar um teste de estabilidade único após substituições repetidas. Uma escolha específica é mantida estritamente.</string>
+    <string name="tuning_base_gov_no_options">Nenhuma opção de governador de CPU foi encontrada em todas as políticas.</string>
+    <string name="tuning_gpu_base_gov_unavailable">Nó devfreq do governador da GPU não encontrado; apenas controle fix-OPP.</string>
+    <string name="tuning_gpu_devfreq_node">Nó devfreq: %1$s</string>
+    <string name="tuning_gpu_devfreq_governor">Governador atual: %1$s</string>
+    <string name="tuning_gpu_devfreq_available">Disponíveis: %1$s</string>
+    <string name="tuning_gov_status">Status: %1$s</string>
+    <string name="tuning_gpu_stability_result">Teste de estabilidade GPU Auto: %1$s</string>
+    <string name="gov_warn_cpu_min_ignored">O kernel ignora scaling_min_freq sob este governador; apenas a frequência máxima será escrita.</string>
+    <string name="gov_warn_cpu_powersave_slow">powersave mantém a CPU lenta; o controle de frequência não pode aumentá-la sob este governador.</string>
+    <string name="gov_warn_cpu_write_failed">Falha ao escrever o governador da CPU. A escolha é mantida e tentada novamente após 750 ms.</string>
+    <string name="gov_warn_gpu_write_failed">Falha ao escrever o governador da GPU. A escolha é mantida e tentada novamente após 750 ms.</string>
+    <string name="gov_warn_gpu_fallback">O governador da GPU não seguiu o OPP solicitado; o Auto voltou ao governador anterior.</string>
+    <string name="gov_warn_gpu_clock_mismatch">O clock da GPU não seguiu o OPP solicitado sob este governador.</string>
+    <string name="gov_warn_gpu_test_none">A GPU foi substituída repetidamente, mas nenhum governador testável foi oferecido.</string>
+    <string name="gov_warn_gpu_test_done">O teste de estabilidade do governador GPU Auto terminou.</string>
 </resources>
