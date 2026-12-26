@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.BatteryState
 import com.example.model.ClusterLiveState
@@ -177,9 +178,9 @@ fun MonitorScreen(
                     onClick = onToggleGovernor,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(54.dp)
                         .testTag("governor_toggle_button"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (telemetry.isRunning) ext.throttle else MaterialTheme.colorScheme.primary,
                         contentColor = if (telemetry.isRunning) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
@@ -194,50 +195,64 @@ fun MonitorScreen(
                         text = stringResource(
                             if (telemetry.isRunning) R.string.monitor_stop_restore else R.string.monitor_start_gov
                         ),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
-
                 Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val activeModeLabel = stringResource(
-                        if (telemetry.activeMode == GovernorMode.GAME) R.string.mode_game else R.string.mode_normal
-                    )
-                    ModeOverride.entries.forEach { modeOpt ->
-                        val selected = telemetry.modeOverride == modeOpt
-                        val label = when (modeOpt) {
+                val activeModeLabel = stringResource(
+                    if (telemetry.activeMode == GovernorMode.GAME) R.string.mode_game else R.string.mode_normal
+                )
+                val modes = ModeOverride.entries
+                com.example.ui.components.PhoenixSegmentedBar(
+                    labels = modes.map { modeOpt ->
+                        when (modeOpt) {
                             ModeOverride.AUTO -> stringResource(R.string.monitor_mode_auto, activeModeLabel)
                             ModeOverride.FORCE_NORMAL -> stringResource(R.string.mode_normal)
                             ModeOverride.FORCE_GAME -> stringResource(R.string.mode_game)
                         }
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectModeOverride(modeOpt) },
-                            label = {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("mode_chip_${modeOpt.name.lowercase()}")
-                        )
-                    }
-                }
-
+                    },
+                    selectedIndex = modes.indexOf(telemetry.modeOverride).coerceAtLeast(0),
+                    onSelect = { idx -> onSelectModeOverride(modes[idx]) },
+                    testTags = modes.map { "mode_chip_${it.name.lowercase()}" }
+                )
                 if (telemetry.burstActive) {
                     Spacer(modifier = Modifier.height(8.dp))
                     StatusPill(
                         label = stringResource(R.string.monitor_burst_active, telemetry.burstRemainingMs.toInt()),
                         color = ext.warning,
                         containerColor = ext.warningContainer
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                val avgCpuLoad = if (telemetry.clusters.isNotEmpty()) {
+                    telemetry.clusters.map { it.loadPct }.average().toFloat()
+                } else 0f
+                val tempColor = ext.tempColor(telemetry.temperatureC, MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.example.ui.components.PhoenixArcGauge(
+                        fraction = (avgCpuLoad / 100f).coerceIn(0f, 1f),
+                        valueText = "${avgCpuLoad.toInt()}",
+                        unitText = "%",
+                        label = stringResource(R.string.telemetry_legend_cpu),
+                        accentColor = MaterialTheme.colorScheme.primary
+                    )
+                    com.example.ui.components.PhoenixArcGauge(
+                        fraction = (telemetry.gpu.loadPct / 100f).coerceIn(0f, 1f),
+                        valueText = "${telemetry.gpu.loadPct.toInt()}",
+                        unitText = "%",
+                        label = stringResource(R.string.telemetry_legend_gpu),
+                        accentColor = ext.gpuAccent
+                    )
+                    com.example.ui.components.PhoenixArcGauge(
+                        fraction = ((telemetry.temperatureC - 25f) / 30f).coerceIn(0f, 1f),
+                        valueText = "%.1f".format(Locale.US, telemetry.temperatureC),
+                        unitText = "°C",
+                        label = stringResource(R.string.telemetry_legend_temp),
+                        accentColor = tempColor
                     )
                 }
             }
@@ -293,10 +308,14 @@ fun MonitorScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    val liveTempTint = ext.tempColor(
+                        telemetry.temperatureC,
+                        MaterialTheme.colorScheme.onSurface
+                    )
                     Text(
                         text = "${"%.1f".format(Locale.US, telemetry.temperatureC)} °C",
-                        style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize),
-                        color = if (telemetry.tempThrottleActive) ext.throttle else MaterialTheme.colorScheme.onSurface
+                        style = com.example.ui.theme.MonoHeroStyle.copy(fontSize = 28.sp, lineHeight = 32.sp),
+                        color = liveTempTint
                     )
                     Text(
                         text = telemetry.tempSensorLabel,

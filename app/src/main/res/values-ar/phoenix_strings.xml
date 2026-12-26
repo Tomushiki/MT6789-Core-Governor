@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_more">المزيد</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">الإصدار %1$s · البناء %2$d</string>
+    <string name="phoenix_about_desc">إعادة تصميم Material 3 Expressive بأسطح جرافيت هادئة وشريط تنقل عائم من 5 تبويبات وحاويات مجمعة وتنبيهات حرارة هادئة.</string>
+    <string name="tuning_search_hint">ابحث في فئات الضبط…</string>
+    <string name="tuning_search_empty">لا توجد فئة ضبط تطابق \"%1$s\".</string>
+    <string name="tuning_group_common">شائع</string>
+    <string name="tuning_group_advanced">متقدم</string>
+    <string name="tuning_group_advanced_desc">حلقة الاستطلاع والحكام الأساسيون وميزات التعزيز وتثبيت خيوط الألعاب.</string>
+</resources>

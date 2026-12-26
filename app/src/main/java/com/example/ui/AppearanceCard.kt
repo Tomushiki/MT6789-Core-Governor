@@ -83,6 +83,7 @@ private val BorderSwatches = listOf(
 )
 
 private val AccentSwatches = listOf(
+    Color(0xFFE8602C),
     Color(0xFF7FD6E2),
     Color(0xFF7AA8F0),
     Color(0xFF6FD39A),
@@ -271,7 +272,7 @@ fun AppearanceCard() {
             TextButton(onClick = { showHue = !showHue }) { Text(stringResource(R.string.common_custom)) }
         }
         if (showHue) {
-            Slider(
+            com.example.ui.components.PhoenixExpressiveSlider(
                 value = hue,
                 onValueChange = {
                     hue = it

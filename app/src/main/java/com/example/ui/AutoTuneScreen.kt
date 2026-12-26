@@ -245,7 +245,7 @@ fun AutoTuneScreen(
                         color = primary
                     )
                 }
-                Slider(
+                com.example.ui.components.PhoenixExpressiveSlider(
                     value = state.minSessionMinutes.toFloat().coerceIn(3f, 20f),
                     onValueChange = { onSetMinMinutes(it.roundToInt()) },
                     valueRange = 3f..20f,
@@ -395,7 +395,7 @@ fun AutoTuneScreen(
                             color = primary
                         )
                     }
-                    Slider(
+                    com.example.ui.components.PhoenixExpressiveSlider(
                         value = pLim.coerceIn(3f, config.powerThrottle.limitWatts.coerceAtLeast(3f)),
                         onValueChange = { v ->
                             val snapped = ((v * 2f).roundToInt() / 2f).coerceIn(3f, config.powerThrottle.limitWatts.coerceAtLeast(3f))
@@ -403,7 +403,6 @@ fun AutoTuneScreen(
                         },
                         valueRange = 3f..config.powerThrottle.limitWatts.coerceAtLeast(3.5f)
                     )
-
                     val tStart = profile.tempStartC ?: config.tempThrottle.startTempC
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(stringResource(R.string.autotune_param_temp_start), style = MaterialTheme.typography.bodySmall)
@@ -413,7 +412,7 @@ fun AutoTuneScreen(
                             color = primary
                         )
                     }
-                    Slider(
+                    com.example.ui.components.PhoenixExpressiveSlider(
                         value = tStart.coerceIn(36f, config.tempThrottle.startTempC.coerceAtLeast(36f)),
                         onValueChange = { v ->
                             val snapped = ((v * 2f).roundToInt() / 2f).coerceIn(36f, config.tempThrottle.startTempC.coerceAtLeast(36f))

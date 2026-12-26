@@ -229,7 +229,7 @@ fun AppsScreen(
 
         if (isLoadingApps) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                com.example.ui.components.PhoenixWavySpinner()
             }
         } else if (filteredApps.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

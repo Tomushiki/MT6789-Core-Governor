@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_more">Thêm</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">Phiên bản %1$s · Bản dựng %2$d</string>
+    <string name="phoenix_about_desc">Thiết kế lại Material 3 Expressive với nền than chì dịu mắt, thanh điều hướng nổi 5 thẻ, nhóm thẻ bo tròn và cảnh báo nhiệt tinh tế.</string>
+    <string name="tuning_search_hint">Tìm danh mục tinh chỉnh…</string>
+    <string name="tuning_search_empty">Không có danh mục nào khớp với \"%1$s\".</string>
+    <string name="tuning_group_common">Thông dụng</string>
+    <string name="tuning_group_advanced">Nâng cao</string>
+    <string name="tuning_group_advanced_desc">Vòng lặp lấy mẫu, governor gốc, tùy chọn tăng tốc và luồng trò chơi.</string>
+</resources>

@@ -90,37 +90,22 @@ fun MonitorHomeScreen(
         }
     }
     androidx.compose.runtime.LaunchedEffect(page) { onPageChanged(page) }
+    val pageOrder = listOf(0, 3, 1, 2)
+    val selectedIdx = pageOrder.indexOf(page).coerceAtLeast(0)
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = page == 0,
-                onClick = { page = 0 },
-                label = { Text(stringResource(R.string.home_sub_live), maxLines = 1) },
-                modifier = Modifier.weight(1f).testTag("home_sub_live")
-            )
-            FilterChip(
-                selected = page == 3,
-                onClick = { page = 3 },
-                label = { Text(stringResource(R.string.nav_metrics), maxLines = 1) },
-                modifier = Modifier.weight(1f).testTag("home_sub_metrics")
-            )
-            FilterChip(
-                selected = page == 1,
-                onClick = { page = 1 },
-                label = { Text(stringResource(R.string.home_sub_presets), maxLines = 1) },
-                modifier = Modifier.weight(1f).testTag("home_sub_presets")
-            )
-            FilterChip(
-                selected = page == 2,
-                onClick = { page = 2 },
-                label = { Text(stringResource(R.string.home_sub_hud), maxLines = 1) },
-                modifier = Modifier.weight(1f).testTag("home_sub_hud")
-            )
-        }
-        Box(modifier = Modifier.fillMaxSize()) {
+        com.example.ui.components.PhoenixSegmentedBar(
+            labels = listOf(
+                stringResource(R.string.home_sub_live),
+                stringResource(R.string.nav_metrics),
+                stringResource(R.string.home_sub_presets),
+                stringResource(R.string.home_sub_hud)
+            ),
+            selectedIndex = selectedIdx,
+            onSelect = { idx -> page = pageOrder.getOrElse(idx) { 0 } },
+            testTags = listOf("home_sub_live", "home_sub_metrics", "home_sub_presets", "home_sub_hud"),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
             when (page) {
                 1 -> presetsContent()
                 2 -> hudContent()

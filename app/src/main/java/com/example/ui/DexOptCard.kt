@@ -304,7 +304,10 @@ private fun ProgressPanel(st: DexOptState, onClear: () -> Unit) {
 
         // whole queue
         Text(stringResource(R.string.dex_overall), style = MaterialTheme.typography.labelLarge)
-        LinearProgressIndicator(progress = { overall }, modifier = Modifier.fillMaxWidth().testTag("dex_overall"))
+        com.example.ui.components.PhoenixWavyProgress(
+            progress = overall,
+            modifier = Modifier.testTag("dex_overall")
+        )
         Text(
             stringResource(
                 R.string.dex_overall_val, (overall * 100f).toInt(),
@@ -318,9 +321,15 @@ private fun ProgressPanel(st: DexOptState, onClear: () -> Unit) {
             Text(cur.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(cur.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (cur.fraction >= 0f) {
-                LinearProgressIndicator(progress = { cur.fraction }, modifier = Modifier.fillMaxWidth().testTag("dex_current"))
+                com.example.ui.components.PhoenixWavyProgress(
+                    progress = cur.fraction,
+                    modifier = Modifier.testTag("dex_current")
+                )
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("dex_current"))
+                com.example.ui.components.PhoenixWavyProgress(
+                    progress = null,
+                    modifier = Modifier.testTag("dex_current")
+                )
             }
             val pctText = if (cur.fraction >= 0f) {
                 stringResource(R.string.dex_current_pct, (cur.fraction * 100f).toInt())

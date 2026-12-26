@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_more">Plus</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">Version %1$s · Build %2$d</string>
+    <string name="phoenix_about_desc">Refonte Material 3 Expressive avec surfaces graphite calmes, barre flottante à 5 onglets, conteneurs groupés et alertes thermiques sobres.</string>
+    <string name="tuning_search_hint">Rechercher des catégories…</string>
+    <string name="tuning_search_empty">Aucune catégorie ne correspond à \"%1$s\".</string>
+    <string name="tuning_group_common">Courant</string>
+    <string name="tuning_group_advanced">Avancé</string>
+    <string name="tuning_group_advanced_desc">Boucle de sondage, gouverneurs de base, options boost et threads de jeu.</string>
+</resources>

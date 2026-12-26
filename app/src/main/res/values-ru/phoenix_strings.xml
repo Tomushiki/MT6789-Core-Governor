@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Главная</string>
+    <string name="nav_more">Ещё</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">Версия %1$s · Сборка %2$d</string>
+    <string name="phoenix_about_desc">Редизайн Material 3 Expressive: спокойный графит, плавающая панель из 5 вкладок, сгруппированные контейнеры и сдержанные индикаторы температуры.</string>
+    <string name="tuning_search_hint">Поиск категорий настройки…</string>
+    <string name="tuning_search_empty">Нет категорий, соответствующих «%1$s».</string>
+    <string name="tuning_group_common">Основное</string>
+    <string name="tuning_group_advanced">Расширенное</string>
+    <string name="tuning_group_advanced_desc">Цикл опроса, базовые губернаторы, доп. ускорение и потоки игр.</string>
+</resources>

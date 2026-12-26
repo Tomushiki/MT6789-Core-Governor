@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Ana Sayfa</string>
+    <string name="nav_more">Diğer</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">Sürüm %1$s · Yapı %2$d</string>
+    <string name="phoenix_about_desc">Sakin grafit yüzeyler, yüzen 5 sekmeli gezinme çubuğu, gruplanmış kapsayıcılar ve sade ısı uyarılarıyla Material 3 Expressive tasarımı.</string>
+    <string name="tuning_search_hint">Ayar kategorilerini ara…</string>
+    <string name="tuning_search_empty">\"%1$s\" ile eşleşen kategori yok.</string>
+    <string name="tuning_group_common">Genel</string>
+    <string name="tuning_group_advanced">Gelişmiş</string>
+    <string name="tuning_group_advanced_desc">Yoklama döngüsü, temel yöneticiler, ekstra hızlandırma ve oyun iş parçacıkları.</string>
+</resources>

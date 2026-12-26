@@ -153,7 +153,7 @@ fun AppControlScreen(
         if (isLoadingApps) {
             item(key = "loading") {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    com.example.ui.components.PhoenixWavySpinner()
                 }
             }
         } else if (filtered.isEmpty()) {

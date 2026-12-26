@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Home</string>
+    <string name="nav_more">More</string>
+    <string name="phoenix_edition_tag" translatable="false">PHOENIX</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">Version %1$s · Build %2$d</string>
+    <string name="phoenix_about_desc">Material 3 Expressive redesign with calm graphite surfaces, floating rounded 5-tab navigation, grouped containers, searchable tuning, and restrained thermal cues (38 / 41 / 43 °C).</string>
+    <string name="tuning_search_hint">Search tuning categories…</string>
+    <string name="tuning_search_empty">No tuning category matches \"%1$s\".</string>
+    <string name="tuning_group_common">Common</string>
+    <string name="tuning_group_advanced">Advanced</string>
+    <string name="tuning_group_advanced_desc">Polling loop, base governors, boost extras, and per-game thread pinning.</string>
+</resources>

@@ -905,7 +905,7 @@ private fun WeightSliderRow(label: String, pct: Int, onChange: (Int) -> Unit) {
             Text(label, style = MaterialTheme.typography.bodySmall)
             Text("$pct%", style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize))
         }
-        Slider(
+        com.example.ui.components.PhoenixExpressiveSlider(
             value = pct.toFloat().coerceIn(0f, 100f),
             onValueChange = { onChange(it.roundToInt()) },
             valueRange = 0f..100f

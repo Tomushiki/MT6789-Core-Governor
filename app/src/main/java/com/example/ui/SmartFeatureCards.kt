@@ -300,7 +300,7 @@ fun AdaptiveRefreshCard(
                     stringResource(R.string.refresh_idle_delay, String.format(Locale.US, "%.1f", config.adaptiveIdleDelayMs / 1000f)),
                     style = MaterialTheme.typography.labelMedium
                 )
-                Slider(
+                com.example.ui.components.PhoenixExpressiveSlider(
                     value = config.adaptiveIdleDelayMs / 1000f,
                     onValueChange = { onHz(null, null, ((it * 10f).roundToInt() * 100).coerceIn(500, 5000)) },
                     valueRange = 0.5f..5f

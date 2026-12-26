@@ -1,6 +1,12 @@
-# Changelog
-
-All notable changes to **CoreGovernor** will be documented in this file.
+## 10.0.0 — CoreGovernor: Phoenix (versionCode 185)
+- **Material 3 Expressive + HyperOS 4 polish:** migrated to `MaterialExpressiveTheme` with `MotionScheme.expressive()` spring physics, calm neutral graphite surfaces (`#101114` canvas, `#191B1F` cards, `#22252A` elevated surfaces), and no wallpaper dynamic color by default. Single Ember accent (`#E8602C`) applies only when the user has not chosen a custom accent.
+- **Build upgrade:** upgraded Compose BOM to `2026.11.01` (stable `material3 1.5.0`, no alpha libraries) and `compileSdk` to `37.1` (`release(37) { minorApiLevel = 1 }`). Kept `targetSdk 36`, `minSdk 24`, `applicationId`, `namespace`, signing setup, preference keys, and config format unchanged.
+- **`SliderState` migration:** migrated all `Slider` usages across shared components and screens (`GovernorComponents`, `AppearanceCard`, `AutoTuneScreen`, `BatteryWearCard`, `PerformanceScreen`, `SmartFeatureCards`, `TuningScreen`) to Material 3 1.5.0 `SliderState` via `PhoenixExpressiveSlider` with safe external state sync.
+- **Thermal & error cues:** muted semantic severity colors at 38 C (warm), 41 C (hot), and 43 C (very hot / errors).
+- **Large collapsing header & floating soft-glass nav bar:** `LargeTopAppBar` with `exitUntilCollapsedScrollBehavior` showing `CoreGovernor` + `Phoenix` badge and clickable update line; floating translucent rounded 5-tab navigation bar (**Home**, **Tune**, **Energy**, **Apps**, **More** hosting **Memory**, **System**, **Log**) with no expensive live blur. Launcher label (`CoreGovernor`), adaptive phoenix icon, `NavTab` enum, and all HUD/notification deep links remain unchanged.
+- **Expressive components:** connected `ButtonGroup`/`ToggleButton` switchers for modes and sub-pages, grouped rounded containers (large outer corners, small inner corners) on Tune, expressive switches with thumb checks, bold hero metrics and pill primary toggle on Home, and wavy progress indicators strictly for real running/loading tasks (`DexOptCard`, app-list loading, leaderboard loading).
+- **System / About:** added the **CoreGovernor: Phoenix** edition card (`10.0.0 · Build 185`).
+- **Localization:** updated `phoenix_strings.xml` across English and all 10 existing locales (`ar`, `es`, `fa`, `fr`, `hi`, `in`, `pt-rBR`, `ru`, `tr`, `vi`).
 
 ## 9.3.1 (versionCode 184)
 

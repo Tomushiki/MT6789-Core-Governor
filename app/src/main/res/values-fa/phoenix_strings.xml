@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">خانه</string>
+    <string name="nav_more">بیشتر</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">نسخه %1$s · ساخت %2$d</string>
+    <string name="phoenix_about_desc">بازطراحی Material 3 Expressive با سطوح گرافیتی آرام، نوار ناوبری شناور ۵ تب، بخش‌های گروه‌بندی‌شده و هشدارهای دمای ملایم.</string>
+    <string name="tuning_search_hint">جستجو در دسته‌های تنظیم…</string>
+    <string name="tuning_search_empty">هیچ دسته‌ای با \"%1$s\" مطابقت ندارد.</string>
+    <string name="tuning_group_common">رایج</string>
+    <string name="tuning_group_advanced">پیشرفته</string>
+    <string name="tuning_group_advanced_desc">حلقه نمونه‌برداری، گاورنرهای پایه، قابلیت‌های تقویتی و سنجاق‌کردن ترد بازی‌ها.</string>
+</resources>

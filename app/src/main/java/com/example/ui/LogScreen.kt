@@ -287,24 +287,17 @@ fun LogOpsScreen(
 ) {
     var showOpps by rememberSaveable { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = !showOpps,
-                onClick = { showOpps = false },
-                label = { Text(stringResource(R.string.log_sub_log)) },
-                modifier = Modifier.weight(1f).testTag("log_sub_log")
-            )
-            FilterChip(
-                selected = showOpps,
-                onClick = { showOpps = true },
-                label = { Text(stringResource(R.string.log_sub_opps)) },
-                modifier = Modifier.weight(1f).testTag("log_sub_opps")
-            )
-        }
-        Box(modifier = Modifier.fillMaxSize()) {
+        com.example.ui.components.PhoenixSegmentedBar(
+            labels = listOf(
+                stringResource(R.string.log_sub_log),
+                stringResource(R.string.log_sub_opps)
+            ),
+            selectedIndex = if (showOpps) 1 else 0,
+            onSelect = { showOpps = it == 1 },
+            testTags = listOf("log_sub_log", "log_sub_opps"),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
             if (showOpps) oppsContent() else LogScreen(logs = logs, onClearLogs = onClearLogs, profiler = profiler)
         }
     }

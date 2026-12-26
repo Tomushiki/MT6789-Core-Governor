@@ -777,7 +777,7 @@ private fun WhatIfSlider(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Slider(
+        com.example.ui.components.PhoenixExpressiveSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = range,

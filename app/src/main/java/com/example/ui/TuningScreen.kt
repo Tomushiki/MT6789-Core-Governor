@@ -60,6 +60,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -172,19 +173,51 @@ private enum class TuningCategory(
     PRESETS(R.string.tuning_cat_presets, R.string.tuning_hub_presets, R.string.tuning_hub_presets_d, Icons.Filled.Save)
 }
 
-/** One row on the Tuning home page: icon, title, one-line description, an On/Off badge where it applies. */
+/** One row on the Tuning home page rendered inside a grouped rounded container. */
 @Composable
-private fun TuningHubTile(cat: TuningCategory, status: Boolean?, onClick: () -> Unit) {
-    EcuCard(modifier = Modifier.clickable(onClick = onClick).testTag("tuning_tile_${cat.name.lowercase()}")) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(
-                imageVector = cat.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
+private fun TuningHubTile(
+    cat: TuningCategory,
+    status: Boolean?,
+    onClick: () -> Unit,
+    index: Int = 0,
+    count: Int = 1
+) {
+    val active = status == true
+    com.example.ui.components.PhoenixGroupedRow(
+        index = index,
+        count = count,
+        onClick = onClick,
+        modifier = Modifier.testTag("tuning_tile_${cat.name.lowercase()}")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = cat.icon,
+                    contentDescription = null,
+                    tint = if (active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(cat.hubTitleRes), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(cat.hubTitleRes),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Text(
                     stringResource(cat.hubDescRes),
                     style = MaterialTheme.typography.bodySmall,
@@ -194,14 +227,16 @@ private fun TuningHubTile(cat: TuningCategory, status: Boolean?, onClick: () -> 
             if (status != null) {
                 Text(
                     stringResource(if (status) R.string.tuning_hub_on else R.string.tuning_hub_off),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (status) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    style = com.example.ui.theme.InstrumentLabelStyle,
+                    color = if (status) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -420,6 +455,8 @@ fun TuningScreen(
     )
     var selectedCategory by rememberSaveable { mutableStateOf(TuningCategory.ALL) }
     var editingMode by rememberSaveable { mutableStateOf(GovernorMode.NORMAL) }
+    var tuneSearchQuery by rememberSaveable { mutableStateOf("") }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var presetNameInput by remember { mutableStateOf("") }
     var fineOverlayControl by rememberSaveable { mutableStateOf(false) }
 
@@ -498,16 +535,9 @@ fun TuningScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (selectedCategory == TuningCategory.ALL) {
-                item(key = "tuning_hub_intro") {
-                    Text(
-                        text = stringResource(R.string.tuning_hub_intro),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
-                    )
-                }
-                items(TuningCategory.entries.filter { it != TuningCategory.ALL }, key = { "hub_${it.name}" }) { cat ->
-                    val status: Boolean? = when (cat) {
+                val q = tuneSearchQuery.trim().lowercase(Locale.getDefault())
+                val statusFor: (TuningCategory) -> Boolean? = { cat ->
+                    when (cat) {
                         TuningCategory.THERMAL -> config.tempThrottle.enabled
                         TuningCategory.POWER -> config.powerThrottle.enabled
                         TuningCategory.SCREEN_OFF -> config.screenOffSavingEnabled
@@ -516,7 +546,112 @@ fun TuningScreen(
                         TuningCategory.GAME_THREADS -> config.gameThreadController.enabled
                         else -> null
                     }
-                    TuningHubTile(cat = cat, status = status, onClick = { selectedCategory = cat })
+                }
+                val commonOrder = listOf(
+                    TuningCategory.RANGES,
+                    TuningCategory.THERMAL,
+                    TuningCategory.POWER,
+                    TuningCategory.SCREEN_OFF,
+                    TuningCategory.OVERLAY,
+                    TuningCategory.PRESETS
+                )
+                val advancedOrder = listOf(
+                    TuningCategory.CONTROL,
+                    TuningCategory.NIFTY,
+                    TuningCategory.GAME_THREADS
+                )
+                item(key = "tuning_hub_search") {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    com.example.ui.components.PhoenixSearchBar(
+                        query = tuneSearchQuery,
+                        onQueryChange = { tuneSearchQuery = it },
+                        placeholder = stringResource(R.string.tuning_search_hint)
+                    )
+                }
+                item(key = "tuning_hub_intro") {
+                    Text(
+                        text = stringResource(R.string.tuning_hub_intro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                if (q.isEmpty()) {
+                    item(key = "tuning_common_header") {
+                        Text(
+                            text = stringResource(R.string.tuning_group_common),
+                            style = com.example.ui.theme.InstrumentLabelStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp)
+                        )
+                    }
+                    item(key = "tuning_common_group") {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            commonOrder.forEachIndexed { idx, cat ->
+                                TuningHubTile(
+                                    cat = cat,
+                                    status = statusFor(cat),
+                                    onClick = { selectedCategory = cat },
+                                    index = idx,
+                                    count = commonOrder.size
+                                )
+                            }
+                        }
+                    }
+                    item(key = "tuning_advanced_section") {
+                        com.example.ui.components.PhoenixCollapsibleSection(
+                            title = stringResource(R.string.tuning_group_advanced),
+                            subtitle = stringResource(R.string.tuning_group_advanced_desc),
+                            badge = "${advancedOrder.size}",
+                            expanded = advancedExpanded,
+                            onToggle = { advancedExpanded = !advancedExpanded }
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                advancedOrder.forEachIndexed { idx, cat ->
+                                    TuningHubTile(
+                                        cat = cat,
+                                        status = statusFor(cat),
+                                        onClick = { selectedCategory = cat },
+                                        index = idx,
+                                        count = advancedOrder.size
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val allCats = commonOrder + advancedOrder
+                    val matched = allCats.filter { cat ->
+                        val title = context.getString(cat.hubTitleRes).lowercase(Locale.getDefault())
+                        val desc = context.getString(cat.hubDescRes).lowercase(Locale.getDefault())
+                        val short = context.getString(cat.labelRes).lowercase(Locale.getDefault())
+                        title.contains(q) || desc.contains(q) || short.contains(q)
+                    }
+                    if (matched.isEmpty()) {
+                        item(key = "tuning_search_empty") {
+                            EcuCard {
+                                Text(
+                                    text = stringResource(R.string.tuning_search_empty, tuneSearchQuery),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        item(key = "tuning_search_group") {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                matched.forEachIndexed { idx, cat ->
+                                    TuningHubTile(
+                                        cat = cat,
+                                        status = statusFor(cat),
+                                        onClick = { selectedCategory = cat },
+                                        index = idx,
+                                        count = matched.size
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             // 1. Frequency Ranges (Normal vs Game Mode)
@@ -1963,7 +2098,7 @@ private fun OverlayFineSliderRow(
                 color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha)
             )
         }
-        Slider(
+        com.example.ui.components.PhoenixExpressiveSlider(
             value = sliderVal,
             onValueChange = { raw ->
                 isDragging = true
@@ -1979,11 +2114,7 @@ private fun OverlayFineSliderRow(
             valueRange = sliderStart..sliderEnd,
             steps = 0,
             enabled = enabled && hasSpan,
-            modifier = if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier,
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary
-            )
+            modifier = if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

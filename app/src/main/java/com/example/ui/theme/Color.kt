@@ -17,37 +17,73 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Minimal dark palette: flat, neutral, one soft accent
-val ObsCanvas = Color(0xFF0E0F11)
-val CarbonSurface = Color(0xFF16181B)
-val CarbonSurfaceHigh = Color(0xFF1C1F23)
-val CarbonSurfaceHighest = Color(0xFF24282D)
-val HairlineBorder = Color(0xFF2A2E34)
+// CoreGovernor: Phoenix (v10.0.0) — Material 3 Expressive + HyperOS 4 neutral graphite palette
+// Dark graphite surfaces (calm, adult, no neon or wallpaper dynamic color by default)
+val ObsCanvas = Color(0xFF101114)
+val CarbonSurface = Color(0xFF191B1F)
+val CarbonSurfaceHigh = Color(0xFF22252A)
+val CarbonSurfaceHighest = Color(0xFF2B2F36)
+val HairlineBorder = Color(0xFF2E3239)
+val HairlineBorderStrong = Color(0xFF3C424B)
 
-val CyanAccent = Color(0xFF7FD6E2)
-val CyanMuted = Color(0xFF1D3D44)
-val AmberAccent = Color(0xFFE9B459)
-val AmberMuted = Color(0xFF3F3220)
-val EmeraldAccent = Color(0xFF6FD39A)
-val EmeraldMuted = Color(0xFF1D3A2B)
-val CoralThrottle = Color(0xFFEC7272)
-val CoralMuted = Color(0xFF45232A)
+// Single primary accent: Ember (used only if the user has not chosen a custom accent)
+val EmberAccent = Color(0xFFE8602C)
+val EmberMuted = Color(0xFF332018)
 
-val TextPrimaryDark = Color(0xFFECEEF0)
-val TextSecondaryDark = Color(0xFF8E959E)
+// Restrained semantic colors (only for temperature thresholds 38/41/43 C and errors)
+val SlateOptimal = Color(0xFF70A882)
+val SlateOptimalMuted = Color(0xFF1B2B20)
+val ThermalWarm = Color(0xFFC49D52)       // >= 38 C
+val ThermalWarmMuted = Color(0xFF2E2514)
+val ThermalHot = Color(0xFFD17A3A)        // >= 41 C
+val ThermalHotMuted = Color(0xFF332013)
+val ThermalVeryHot = Color(0xFFC95555)    // >= 43 C & errors
+val ThermalVeryHotMuted = Color(0xFF311919)
 
-// Minimal light palette
-val LabCanvas = Color(0xFFF7F8F9)
+// Secondary neutral ink for GPU / secondary series
+val SecondarySeriesDark = Color(0xFFA6ADB8)
+val SecondarySeriesLight = Color(0xFF565E69)
+
+// Typography inks (Dark)
+val TextPrimaryDark = Color(0xFFECEEF2)
+val TextSecondaryDark = Color(0xFF939AA5)
+val TextTertiaryDark = Color(0xFF666E79)
+
+// Backward-compatible semantic aliases
+val CyanAccent = EmberAccent
+val CyanMuted = EmberMuted
+val AmberAccent = ThermalWarm
+val AmberMuted = ThermalWarmMuted
+val EmeraldAccent = SlateOptimal
+val EmeraldMuted = SlateOptimalMuted
+val CoralThrottle = ThermalVeryHot
+val CoralMuted = ThermalVeryHotMuted
+
+// Light theme surfaces (calm neutral ceramic white)
+val LabCanvas = Color(0xFFF3F4F6)
 val LabSurface = Color(0xFFFFFFFF)
-val LabSurfaceHigh = Color(0xFFEEF0F2)
-val LabBorder = Color(0xFFDADDE1)
+val LabSurfaceHigh = Color(0xFFECEEF2)
+val LabSurfaceHighest = Color(0xFFE2E6EC)
+val LabBorder = Color(0xFFD8DCE3)
 
-val CyanDark = Color(0xFF1F7886)
-val CyanContainerLight = Color(0xFFD0F4FA)
-val AmberDark = Color(0xFF945700)
-val AmberContainerLight = Color(0xFFFFE7C2)
-val EmeraldDark = Color(0xFF006D3B)
-val CoralDark = Color(0xFFC62828)
+val EmberDark = Color(0xFFC54B1D)
+val EmberContainerLight = Color(0xFFFDEAE2)
+val ThermalWarmDark = Color(0xFF8C691F)
+val ThermalWarmContainerLight = Color(0xFFF8F0DD)
+val ThermalHotDark = Color(0xFFA3521B)
+val ThermalHotContainerLight = Color(0xFFF9E8DC)
+val SlateOptimalDark = Color(0xFF2D6B42)
+val SlateOptimalContainerLight = Color(0xFFE2F1E7)
+val ThermalVeryHotDark = Color(0xFF9A2F2F)
+val ThermalVeryHotContainerLight = Color(0xFFF9E2E2)
 
-val TextPrimaryLight = Color(0xFF101820)
-val TextSecondaryLight = Color(0xFF5B6570)
+val CyanDark = EmberDark
+val CyanContainerLight = EmberContainerLight
+val AmberDark = ThermalWarmDark
+val AmberContainerLight = ThermalWarmContainerLight
+val EmeraldDark = SlateOptimalDark
+val CoralDark = ThermalVeryHotDark
+
+val TextPrimaryLight = Color(0xFF14161A)
+val TextSecondaryLight = Color(0xFF5B636E)
+val TextTertiaryLight = Color(0xFF848C98)

@@ -70,6 +70,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -115,6 +116,9 @@ import com.example.ui.OppTableScreen
 import com.example.ui.ProcessMonitorScreen
 import com.example.ui.SystemScreen
 import com.example.ui.PerformanceScreen
+import com.example.ui.PhoenixBottomBar
+import com.example.ui.PhoenixDestination
+import com.example.ui.PhoenixTopHeader
 import com.example.ui.SessionComparisonScreen
 import com.example.ui.SessionDetailScreen
 import com.example.ui.TuningScreen
@@ -230,6 +234,7 @@ fun CoreGovernorRootScreen(
     val smartControls by vm.appControls.collectAsStateWithLifecycle()
     val appControlSettings by vm.appControlSettings.collectAsStateWithLifecycle()
     var currentTab by rememberSaveable { mutableStateOf(NavTab.MONITOR) }
+    var lastMoreTab by rememberSaveable { mutableStateOf(NavTab.MEMORY) }
     var monitorRequestedPage by rememberSaveable { mutableStateOf<Int?>(null) }
     var monitorRequestedNonce by rememberSaveable { mutableStateOf(0) }
     var monitorPage by rememberSaveable { mutableStateOf(0) }
@@ -254,6 +259,9 @@ fun CoreGovernorRootScreen(
         detailSessionFileName = null
         compareSessionFiles = emptyList()
         currentTab = targetTab
+        if (targetTab == NavTab.MEMORY || targetTab == NavTab.SYSTEM || targetTab == NavTab.LOG) {
+            lastMoreTab = targetTab
+        }
         val page = when {
             legacyMetrics -> 3
             targetTab == NavTab.MONITOR -> req.monitorPage
@@ -340,101 +348,61 @@ fun CoreGovernorRootScreen(
     }
 
     val hasBackground = com.example.ui.theme.Appearance.background != null
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = if (hasBackground) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (hasBackground) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background
-                ),
-                title = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineSmall
-                            )
-                            val versionSummary = when (val u = updateState) {
-                                is UpdateState.Checking -> stringResource(R.string.update_status_checking, vm.currentVersion)
-                                is UpdateState.UpToDate -> stringResource(R.string.update_status_up_to_date, vm.currentVersion)
-                                is UpdateState.Available -> stringResource(R.string.update_status_available, vm.currentVersion, u.latest)
-                                is UpdateState.Failed.RateLimited -> stringResource(
-                                    R.string.update_status_rate_limited,
-                                    vm.currentVersion,
-                                    com.example.governor.UpdateChecker.formatRetryTime(u.retryAtMs)
-                                )
-                                is UpdateState.Failed.Offline -> stringResource(R.string.update_status_offline, vm.currentVersion)
-                                is UpdateState.Failed.NoRelease -> stringResource(R.string.update_status_no_release, vm.currentVersion)
-                                is UpdateState.Failed.Http -> stringResource(R.string.update_status_http, vm.currentVersion, u.code)
-                                is UpdateState.Failed -> stringResource(R.string.update_status_failed, vm.currentVersion)
-                                else -> stringResource(R.string.update_status_idle, vm.currentVersion)
-                            }
-                            Text(
-                                text = versionSummary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clickable {
-                                        showUpdatePanel = true
-                                        vm.checkForUpdate()
-                                    }
-                                    .testTag("version_line")
-                            )
-                        }
-                        val isGame = activeMode == GovernorMode.GAME
-                        StatusPill(
-                            label = stringResource(if (isGame) R.string.mode_game else R.string.mode_normal),
-                            color = if (isGame) ext.warning else MaterialTheme.colorScheme.primary,
-                            containerColor = if (isGame) ext.warningContainer else MaterialTheme.colorScheme.primaryContainer
-                        )
-                    }
+            val versionSummary = when (val u = updateState) {
+                is UpdateState.Checking -> stringResource(R.string.update_status_checking, vm.currentVersion)
+                is UpdateState.UpToDate -> stringResource(R.string.update_status_up_to_date, vm.currentVersion)
+                is UpdateState.Available -> stringResource(R.string.update_status_available, vm.currentVersion, u.latest)
+                is UpdateState.Failed.RateLimited -> stringResource(
+                    R.string.update_status_rate_limited,
+                    vm.currentVersion,
+                    com.example.governor.UpdateChecker.formatRetryTime(u.retryAtMs)
+                )
+                is UpdateState.Failed.Offline -> stringResource(R.string.update_status_offline, vm.currentVersion)
+                is UpdateState.Failed.NoRelease -> stringResource(R.string.update_status_no_release, vm.currentVersion)
+                is UpdateState.Failed.Http -> stringResource(R.string.update_status_http, vm.currentVersion, u.code)
+                is UpdateState.Failed -> stringResource(R.string.update_status_failed, vm.currentVersion)
+                else -> stringResource(R.string.update_status_idle, vm.currentVersion)
+            }
+            PhoenixTopHeader(
+                versionSummary = versionSummary,
+                isGameMode = activeMode == GovernorMode.GAME,
+                hasBackground = hasBackground,
+                scrollBehavior = scrollBehavior,
+                onCheckUpdate = {
+                    showUpdatePanel = true
+                    vm.checkForUpdate()
                 }
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = if (hasBackground) MaterialTheme.colorScheme.background.copy(alpha = 0.85f) else MaterialTheme.colorScheme.background,
-                tonalElevation = 0.dp
-            ) {
-                NavTab.entries.forEach { tab ->
-                    val selected = currentTab == tab
-                    val tabLabel = stringResource(tab.labelRes)
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (currentTab != tab) {
-                                autoTunePkg = null
-                                detailSessionFileName = null
-                                compareSessionFiles = emptyList()
-                            }
-                            currentTab = tab
-                            if (tab == NavTab.APPS) vm.refreshUsageStatsPermission()
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = tabLabel
-                            )
-                        },
-                        label = { Text(tabLabel, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
-                        alwaysShowLabel = false,
-                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
-                    )
+            PhoenixBottomBar(
+                currentDestination = PhoenixDestination.fromTab(currentTab),
+                hasBackground = hasBackground,
+                onSelect = { dest ->
+                    val nextTab = when (dest) {
+                        PhoenixDestination.HOME -> NavTab.MONITOR
+                        PhoenixDestination.TUNE -> NavTab.TUNING
+                        PhoenixDestination.ENERGY -> NavTab.ENERGY
+                        PhoenixDestination.APPS -> NavTab.APPS
+                        PhoenixDestination.MORE -> lastMoreTab
+                    }
+                    if (currentTab != nextTab) {
+                        autoTunePkg = null
+                        detailSessionFileName = null
+                        compareSessionFiles = emptyList()
+                    }
+                    currentTab = nextTab
+                    if (nextTab == NavTab.APPS) vm.refreshUsageStatsPermission()
                 }
-            }
+            )
         }
     ) { innerPadding ->
         Column(Modifier.padding(innerPadding)) {
@@ -876,6 +844,13 @@ fun CoreGovernorRootScreen(
                 modifier = Modifier
             )
             NavTab.MEMORY -> {
+                PhoenixSegmentedBarHost(
+                    activeTab = currentTab,
+                    onSelect = { sub ->
+                        lastMoreTab = sub
+                        currentTab = sub
+                    }
+                ) {
                 val memSnap by vm.memSnapshot.collectAsStateWithLifecycle()
                 val memBusy by vm.memBusy.collectAsStateWithLifecycle()
                 val memNote by vm.memNote.collectAsStateWithLifecycle()
@@ -943,6 +918,7 @@ fun CoreGovernorRootScreen(
                     onPage = { memoryPage = it },
                     modifier = Modifier
                 )
+                }
             }
             NavTab.APPS -> {
                 // v5.5.1: the process monitor lives here now (Apps > Process monitor), not under the rating.
@@ -1045,6 +1021,13 @@ fun CoreGovernorRootScreen(
                 )
             }
             NavTab.SYSTEM -> {
+                PhoenixSegmentedBarHost(
+                    activeTab = currentTab,
+                    onSelect = { sub ->
+                        lastMoreTab = sub
+                        currentTab = sub
+                    }
+                ) {
                 val rating by vm.deviceRating.collectAsStateWithLifecycle()
                 val history by vm.ratingHistory.collectAsStateWithLifecycle()
                 val channel by vm.channelScores.collectAsStateWithLifecycle()
@@ -1057,8 +1040,16 @@ fun CoreGovernorRootScreen(
                     onResetRating = vm::resetRating,
                     modifier = Modifier
                 )
+                }
             }
             NavTab.LOG -> {
+                PhoenixSegmentedBarHost(
+                    activeTab = currentTab,
+                    onSelect = { sub ->
+                        lastMoreTab = sub
+                        currentTab = sub
+                    }
+                ) {
                 // v6.1.8: logs are only read while the Log tab is open, so the root does not recompose on log bursts.
                 val logs by vm.logs.collectAsStateWithLifecycle()
                 // v6.0.0: the self-profiler updates about once a second, independent of the screen feed.
@@ -1077,9 +1068,47 @@ fun CoreGovernorRootScreen(
                     },
                     modifier = Modifier
                 )
+                }
             }
         }
         }
+        }
+    }
+}
+
+@Composable
+private fun PhoenixSegmentedBarHost(
+    activeTab: NavTab,
+    onSelect: (NavTab) -> Unit,
+    content: @Composable () -> Unit
+) {
+    val selectedIndex = when (activeTab) {
+        NavTab.SYSTEM -> 1
+        NavTab.LOG -> 2
+        else -> 0
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        com.example.ui.components.PhoenixSegmentedBar(
+            labels = listOf(
+                stringResource(R.string.nav_memory),
+                stringResource(R.string.nav_system),
+                stringResource(R.string.nav_log)
+            ),
+            selectedIndex = selectedIndex,
+            onSelect = { idx ->
+                onSelect(
+                    when (idx) {
+                        1 -> NavTab.SYSTEM
+                        2 -> NavTab.LOG
+                        else -> NavTab.MEMORY
+                    }
+                )
+            },
+            testTags = listOf("nav_memory", "nav_system", "nav_log"),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            content()
         }
     }
 }

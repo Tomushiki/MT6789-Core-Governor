@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">होम</string>
+    <string name="nav_more">अधिक</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">संस्करण %1$s · बिल्ड %2$d</string>
+    <string name="phoenix_about_desc">शांत ग्रेफाइट सतहों, फ्लोटिंग 5-टैब नेविगेशन, समूहीकृत कंटेनरों और सटीक थर्मल संकेतों के साथ Material 3 Expressive डिज़ाइन।</string>
+    <string name="tuning_search_hint">ट्यूनिंग श्रेणियाँ खोजें…</string>
+    <string name="tuning_search_empty">\"%1$s\" से कोई श्रेणी मेल नहीं खाती।</string>
+    <string name="tuning_group_common">सामान्य</string>
+    <string name="tuning_group_advanced">उन्नत</string>
+    <string name="tuning_group_advanced_desc">पोलिंग लूप, बेस गवर्नर, बूस्ट एक्स्ट्रा और प्रति-गेम थ्रेड पिनिंग।</string>
+</resources>

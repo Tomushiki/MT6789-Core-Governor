@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_more">Lainnya</string>
+    <string name="phoenix_about_title">CoreGovernor: Phoenix</string>
+    <string name="phoenix_about_version">Versi %1$s · Build %2$d</string>
+    <string name="phoenix_about_desc">Desain ulang Material 3 Expressive dengan permukaan grafit tenang, bilah navigasi mengambang 5 tab, wadah berkelompok, dan penanda suhu halus.</string>
+    <string name="tuning_search_hint">Cari kategori penyetelan…</string>
+    <string name="tuning_search_empty">Tidak ada kategori yang cocok dengan \"%1$s\".</string>
+    <string name="tuning_group_common">Umum</string>
+    <string name="tuning_group_advanced">Lanjutan</string>
+    <string name="tuning_group_advanced_desc">Loop polling, governor dasar, fitur boost tambahan, dan thread game.</string>
+</resources>

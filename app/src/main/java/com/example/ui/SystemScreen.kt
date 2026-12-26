@@ -186,6 +186,12 @@ fun SystemScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            com.example.ui.components.PhoenixAboutCard(
+                versionName = com.example.BuildConfig.VERSION_NAME,
+                versionCode = com.example.BuildConfig.VERSION_CODE
+            )
+        }
+        item {
             EcuCard {
                 Text(stringResource(R.string.system_rating_header), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(6.dp))
@@ -303,7 +309,7 @@ private fun ChannelCompareCard(
             is ChannelState.Idle, is ChannelState.Loading -> {
                 Text(stringResource(R.string.scores_loading), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                com.example.ui.components.PhoenixWavyProgress(progress = null)
             }
             is ChannelState.Failed -> Text(
                 stringResource(R.string.scores_failed, channel.reason),
