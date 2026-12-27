@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU + GPU cùng lúc</string>
     <string name="bench_gpu_score">Điểm GPU: %1$s</string>
     <string name="bench_total">Tổng điểm hệ thống: %1$s</string>
+    <string name="bench_gpu_unsupported">Không điều khiển được xung GPU nên đây không phải kết quả đỉnh đã xác minh.</string>
+    <string name="bench_gpu_failed">GPU không đạt đỉnh (cần %1$d MHz, được %2$d MHz); đừng so sánh điểm này.</string>
+    <string name="bench_power_samples">Số lần đọc công suất: %1$d, trong đó %2$d lần thay đổi</string>
+    <string name="bench_no_total">Không có tổng điểm: ít nhất một bài kiểm tra không xác minh được.</string>
 </resources>

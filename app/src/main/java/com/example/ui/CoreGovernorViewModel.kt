@@ -107,6 +107,8 @@ import com.example.service.OverlayStyle
 import com.example.model.withOverlayPositionsReset
 import com.example.model.withOverlayScalePct
 import com.example.service.GovernorService
+import com.example.service.BootState
+import com.example.service.BootPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -214,7 +216,27 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     val currentVersion: String = com.example.BuildConfig.VERSION_NAME
 
+    /** After an update, do not wait for Android's late "package replaced" broadcast. */
+    private fun resumeAfterUpdate() {
+        val ctx = getApplication<Application>()
+        val start = BootPolicy.shouldStartOnOpen(
+            BootState.restoreEnabled(ctx),
+            BootState.wasRunning(ctx),
+            GovernorService.isRunning(),
+            BootState.installTime(ctx),
+            BootState.startedInstallTime(ctx)
+        )
+        if (!start) return
+        try {
+            GovernorService.start(ctx)
+            engine.log(LogLevel.INFO, "Boot", "Restarted on app open after an update.")
+        } catch (e: Exception) {
+            engine.log(LogLevel.WARN, "Boot", "Restart on app open failed: ${e.message}")
+        }
+    }
+
     init {
+        resumeAfterUpdate()
         viewModelScope.launch(Dispatchers.IO) {
             engine.discoverHardware(forceRefresh = false)
         }

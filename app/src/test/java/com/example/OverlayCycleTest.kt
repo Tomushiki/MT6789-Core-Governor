@@ -41,14 +41,14 @@ class OverlayCycleTest {
     }
 
     @Test
-    fun fourTapsGoAroundAndBackToOff() {
+    fun fiveTapsGoAroundAndBackToOff() {
         var cfg = GovernorConfig(overlayEnabled = false)
         val seen = mutableListOf<Step>()
-        repeat(4) {
+        repeat(5) {
             cfg = OverlayCycle.advance(cfg)
             seen += OverlayCycle.current(cfg)
         }
-        assertEquals(listOf(Step.COMPACT, Step.EXPANDED, Step.DETAILED, Step.OFF), seen)
+        assertEquals(listOf(Step.COMPACT, Step.EXPANDED, Step.DETAILED, Step.MINIMAL, Step.OFF), seen)
     }
 
     @Test

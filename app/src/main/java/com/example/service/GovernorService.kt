@@ -65,6 +65,8 @@ class GovernorService : Service() {
     private var screenInteractiveFlag: Boolean = true
     private lateinit var engine: GovernorEngine
     private lateinit var overlayController: OverlayController
+    private lateinit var minimalOverlay: MinimalOverlayController
+    private lateinit var fpsPill: FpsPillController
     private lateinit var gameHudController: GameHudController
     private lateinit var quickPanelController: QuickPanelController
     private lateinit var colorMatrixController: ColorMatrixController
@@ -134,6 +136,8 @@ class GovernorService : Service() {
                     screenInteractiveFlag = false
                     engine.onScreenOff()
                     overlayController.setScreenInteractive(false)
+                    minimalOverlay.setScreenInteractive(false)
+                    fpsPill.setScreenInteractive(false)
                     gameHudController.setScreenInteractive(false)
                     quickPanelController.setScreenInteractive(false)
                     colorMatrixController.setScreenInteractive(false)
@@ -144,6 +148,8 @@ class GovernorService : Service() {
                     screenInteractiveFlag = true
                     engine.onScreenOn()
                     overlayController.setScreenInteractive(true)
+                    minimalOverlay.setScreenInteractive(true)
+                    fpsPill.setScreenInteractive(true)
                     gameHudController.setScreenInteractive(true)
                     quickPanelController.setScreenInteractive(true)
                     colorMatrixController.setScreenInteractive(true)
@@ -173,6 +179,12 @@ class GovernorService : Service() {
         overlayController = OverlayController(this, engine, serviceScope, pingMonitor = gamePingMonitor)
         overlayController.setScreenInteractive(interactive)
         overlayController.start()
+        minimalOverlay = MinimalOverlayController(this, engine, serviceScope)
+        minimalOverlay.setScreenInteractive(interactive)
+        minimalOverlay.start()
+        fpsPill = FpsPillController(this, engine, serviceScope)
+        fpsPill.setScreenInteractive(interactive)
+        fpsPill.start()
         gameHudController = GameHudController(this, engine, serviceScope)
         gameHudController.setScreenInteractive(interactive)
         gameHudController.start()
@@ -253,6 +265,7 @@ class GovernorService : Service() {
             else -> {
                 // Remember that it should be running, so it is restored after a reboot.
                 BootState.setRunning(this, true)
+                BootState.recordStartedInstall(this)
                 // A start by hand (not from the boot receiver) clears the boot guard right away.
                 if (intent != null && !intent.getBooleanExtra(EXTRA_FROM_BOOT, false)) BootState.clearGuard(this)
                 stableJob?.cancel()
@@ -579,6 +592,8 @@ class GovernorService : Service() {
             screenReceiverRegistered = false
         }
         overlayController.stop()
+        minimalOverlay.stop()
+        fpsPill.stop()
         gameHudController.stop()
         quickPanelController.stop()
         colorMatrixController.stop()

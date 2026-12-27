@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="minimal_tab_classic" translatable="false">Classic</string>
+    <string name="minimal_tab_minimal" translatable="false">Minimal</string>
+    <string name="minimal_enable" translatable="false">Minimal overlay</string>
+    <string name="minimal_enable_desc" translatable="false">A bar per CPU core and one for the GPU. Height is the clock, colour is the load. Base strip: blue small cores, violet big, cyan GPU.</string>
+    <string name="minimal_own_peak" translatable="false">Scale to own peak</string>
+    <string name="minimal_own_peak_desc" translatable="false">On: a full bar means that cluster is at its top clock. Off: bars compare real clocks, so little cores stay shorter.</string>
+    <string name="minimal_size" translatable="false">Size</string>
+    <string name="minimal_x" translatable="false">Horizontal position</string>
+    <string name="minimal_y" translatable="false">Vertical position</string>
+    <string name="minimal_bg" translatable="false">Background</string>
+    <string name="tile_overlay_minimal" translatable="false">Minimal</string>
+    <string name="minimal_orientation">Size and position in %1$s (rotate to set the other)</string>
+    <string name="fps_pill_enable" translatable="false">Mini FPS overlay</string>
+    <string name="fps_pill_enable_desc" translatable="false">A tiny FPS number you can drag anywhere. Works with any other overlay or alone.</string>
+    <string name="fps_pill_lock" translatable="false">Lock in place</string>
+    <string name="fps_pill_lock_desc" translatable="false">Touches pass through to the game. Turn off to drag it.</string>
+    <string name="fps_pill_snap" translatable="false">Snap to edges</string>
+    <string name="fps_pill_snap_desc" translatable="false">When you let go it moves to the nearest screen edge.</string>
+    <string name="fps_pill_fade" translatable="false">Dim after</string>
+    <string name="fps_pill_never" translatable="false">Never</string>
+    <string name="fps_pill_dim" translatable="false">Visibility when dimmed</string>
+    <string name="fps_pill_game_only" translatable="false">Only in games</string>
+    <string name="fps_pill_game_only_desc" translatable="false">Shows the FPS pill while game mode is active and hides it everywhere else.</string>
+</resources>

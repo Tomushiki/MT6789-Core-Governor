@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU + GPU एक साथ</string>
     <string name="bench_gpu_score">GPU स्कोर: %1$s</string>
     <string name="bench_total">कुल सिस्टम स्कोर: %1$s</string>
+    <string name="bench_gpu_unsupported">GPU क्लॉक नियंत्रण उपलब्ध नहीं है, इसलिए यह स्कोर सत्यापित पीक नतीजा नहीं है।</string>
+    <string name="bench_gpu_failed">GPU पीक तक नहीं पहुँचा (चाहिए %1$d MHz, मिला %2$d MHz); इस स्कोर की तुलना न करें।</string>
+    <string name="bench_power_samples">पावर रीडिंग: %1$d, जिनमें %2$d बदलीं</string>
+    <string name="bench_no_total">कुल स्कोर नहीं: कम से कम एक टेस्ट सत्यापित नहीं हो सका।</string>
 </resources>

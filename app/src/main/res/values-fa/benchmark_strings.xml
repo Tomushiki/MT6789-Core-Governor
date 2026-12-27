@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU و GPU با هم</string>
     <string name="bench_gpu_score">امتیاز GPU: %1$s</string>
     <string name="bench_total">امتیاز کل سیستم: %1$s</string>
+    <string name="bench_gpu_unsupported">کنترل فرکانس GPU در دسترس نیست، پس این امتیاز اوج تأییدشده نیست.</string>
+    <string name="bench_gpu_failed">GPU به اوج نرسید (هدف %1$d MHz، واقعی %2$d MHz)؛ این امتیاز را مقایسه نکنید.</string>
+    <string name="bench_power_samples">خوانش‌های توان: %1$d، که %2$d تای آن تغییر کرد</string>
+    <string name="bench_no_total">امتیاز کل ندارد: دست‌کم یک آزمون تأیید نشد.</string>
 </resources>

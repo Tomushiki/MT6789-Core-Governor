@@ -39,6 +39,13 @@ data class BenchEnv(
 data class BenchLimits(val cpuMaxC: Float, val gpuMaxC: Float, val ignoreThermal: Boolean)
 
 object BenchmarkRules {
+    /** [written] is null without a GPU control path. A clock within 3% of [targetMhz] counts as reached. */
+    fun gpuPeak(written: Boolean?, targetMhz: Int, achievedMhz: Int?): GpuPeak = when {
+        written == null -> GpuPeak.UNSUPPORTED
+        !written || targetMhz <= 0 || achievedMhz == null || achievedMhz < targetMhz * 0.97f -> GpuPeak.FAILED
+        else -> GpuPeak.VERIFIED
+    }
+
     const val BATTERY_ABORT_C = 45f
     const val BATTERY_START_C = 38f
     const val MIN_BATTERY_PCT = 30

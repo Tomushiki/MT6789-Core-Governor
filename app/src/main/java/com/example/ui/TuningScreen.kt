@@ -459,6 +459,7 @@ fun TuningScreen(
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var presetNameInput by remember { mutableStateOf("") }
     var fineOverlayControl by rememberSaveable { mutableStateOf(false) }
+    var minimalTab by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(selectedCategory) {
         if (selectedCategory == TuningCategory.GAME_THREADS) {
@@ -1309,6 +1310,23 @@ fun TuningScreen(
             // 2c. Overlay
             if (selectedCategory == TuningCategory.OVERLAY) {
                 item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !minimalTab,
+                            onClick = { minimalTab = false },
+                            label = { Text(stringResource(R.string.minimal_tab_classic)) }
+                        )
+                        FilterChip(
+                            selected = minimalTab,
+                            onClick = { minimalTab = true },
+                            label = { Text(stringResource(R.string.minimal_tab_minimal)) },
+                            modifier = Modifier.testTag("overlay_minimal_tab")
+                        )
+                    }
+                }
+                if (minimalTab) item { FpsPillCard(config) }
+                if (minimalTab) item { MinimalOverlayCard(config) }
+                if (!minimalTab) item {
                     EcuCard {
                         Text(
                             text = stringResource(R.string.tuning_overlay_header),

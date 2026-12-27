@@ -1,3 +1,31 @@
+## 11.2.0 (versionCode 190) — Minimal overlay and Mini FPS overlay
+- New overlay: one bar per CPU core and one for the GPU. Height follows the clock, colour follows the load (green, yellow, red).
+- It is the fourth style on the Quick Settings tile (before Off) and has its own tab in Tuning > Overlay: size, position, background, scaling.
+- Big cores on the left, then little cores, then the GPU.
+- Touches pass through it.
+- Fix: after an app update, opening the app restarts the governor at once instead of waiting for Android.
+- The log now shows how long each start step took.
+- Fix: the Minimal overlay now shows in landscape, with its own size and position there.
+- Startup no longer scans the hardware twice when the app is opened.
+- Fix: Scheduler card choices are now included in autosave, restore and JSON export.
+- New in Tuning > Overlay > Minimal: a tiny FPS pill with a dark background.
+- Drag it anywhere; optional snap to the nearest edge. Portrait and landscape positions are separate.
+- Dims after 2, 3, 5 or 10 s to a visibility you choose, or stays clear. Touching it brings it back.
+- Lock option lets touches pass through to the game.
+- Only in games option: the pill appears in game mode and hides elsewhere.
+- Loading a preset keeps the pill's settings.
+
+## 11.1.0 (versionCode 189) — Scheduler card
+- New on the System tab: force CASS (needs a kernel with cass_force), foreground minimum boost (up to 75%).
+- Saved choices are re-applied after a reboot; all are off by default.
+
+## 11.0.1 (versionCode 188) — Benchmark integrity
+- A CPU test whose threads left their cores no longer counts: the run gets no total score.
+- GPU peak is checked against the clock actually reached. Unsupported or failed control is shown, and the run gets no total score.
+- Total score is now the geometric mean of all scores times 10, so CPU and GPU units cannot outweigh each other. Totals differ from 11.0.0.
+- Each result shows how many power readings were taken and how many changed.
+- Custom accent colours pick black or white text by contrast.
+
 ## 11.0.0 (versionCode 187) — Benchmark and Calibration
 
 ### Benchmark

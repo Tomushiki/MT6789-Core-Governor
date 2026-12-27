@@ -523,6 +523,27 @@ class ConfigStorage(private val context: Context) {
             put("overlayGameOnly", c.overlayGameOnly)
             put("overlayExpanded", c.overlayExpanded && !c.overlayDetailed)
             put("overlayDetailed", c.overlayDetailed)
+            put("overlayMinimal", c.overlayMinimal)
+            put("minimalOwnPeak", c.minimalOwnPeak)
+            put("minimalSizePct", c.minimalSizePct)
+            put("minimalXPm", c.minimalXPm)
+            put("minimalYPm", c.minimalYPm)
+            put("minimalSizePctL", c.minimalSizePctL)
+            put("minimalXPmL", c.minimalXPmL)
+            put("minimalYPmL", c.minimalYPmL)
+            put("minimalBgPct", c.minimalBgPct)
+            put("fpsPill", c.fpsPill)
+            put("fpsPillGameOnly", c.fpsPillGameOnly)
+            put("fpsPillLocked", c.fpsPillLocked)
+            put("fpsPillSnap", c.fpsPillSnap)
+            put("fpsPillSizePct", c.fpsPillSizePct)
+            put("fpsPillBgPct", c.fpsPillBgPct)
+            put("fpsPillFadeSec", c.fpsPillFadeSec)
+            put("fpsPillDimPct", c.fpsPillDimPct)
+            put("fpsPillXPm", c.fpsPillXPm)
+            put("fpsPillYPm", c.fpsPillYPm)
+            put("fpsPillXPmL", c.fpsPillXPmL)
+            put("fpsPillYPmL", c.fpsPillYPmL)
             put("overlayShowCpuGpuTemps", c.overlayShowCpuGpuTemps)
             put("overlayShowPing", c.overlayShowPing)
             put("overlayShowRam", c.overlayShowRam)
@@ -959,6 +980,27 @@ class ConfigStorage(private val context: Context) {
             overlayGameOnly = obj.optBoolean("overlayGameOnly", default.overlayGameOnly),
             overlayExpanded = loadedExpanded,
             overlayDetailed = loadedDetailed,
+            overlayMinimal = obj.optBoolean("overlayMinimal", default.overlayMinimal),
+            minimalOwnPeak = obj.optBoolean("minimalOwnPeak", default.minimalOwnPeak),
+            minimalSizePct = obj.optInt("minimalSizePct", default.minimalSizePct).coerceIn(50, 250),
+            minimalXPm = obj.optInt("minimalXPm", default.minimalXPm).coerceIn(0, 1000),
+            minimalYPm = obj.optInt("minimalYPm", default.minimalYPm).coerceIn(0, 1000),
+            minimalSizePctL = obj.optInt("minimalSizePctL", -1).let { if (it < 0) -1 else it.coerceIn(50, 250) },
+            minimalXPmL = obj.optInt("minimalXPmL", -1).coerceIn(-1, 1000),
+            minimalYPmL = obj.optInt("minimalYPmL", -1).coerceIn(-1, 1000),
+            minimalBgPct = obj.optInt("minimalBgPct", default.minimalBgPct).coerceIn(0, 100),
+            fpsPill = obj.optBoolean("fpsPill", default.fpsPill),
+            fpsPillGameOnly = obj.optBoolean("fpsPillGameOnly", default.fpsPillGameOnly),
+            fpsPillLocked = obj.optBoolean("fpsPillLocked", default.fpsPillLocked),
+            fpsPillSnap = obj.optBoolean("fpsPillSnap", default.fpsPillSnap),
+            fpsPillSizePct = obj.optInt("fpsPillSizePct", default.fpsPillSizePct).coerceIn(60, 250),
+            fpsPillBgPct = obj.optInt("fpsPillBgPct", default.fpsPillBgPct).coerceIn(0, 100),
+            fpsPillFadeSec = obj.optInt("fpsPillFadeSec", default.fpsPillFadeSec).coerceIn(0, 60),
+            fpsPillDimPct = obj.optInt("fpsPillDimPct", default.fpsPillDimPct).coerceIn(10, 90),
+            fpsPillXPm = obj.optInt("fpsPillXPm", default.fpsPillXPm).coerceIn(0, 1000),
+            fpsPillYPm = obj.optInt("fpsPillYPm", default.fpsPillYPm).coerceIn(0, 1000),
+            fpsPillXPmL = obj.optInt("fpsPillXPmL", default.fpsPillXPmL).coerceIn(0, 1000),
+            fpsPillYPmL = obj.optInt("fpsPillYPmL", default.fpsPillYPmL).coerceIn(0, 1000),
             overlayShowCpuGpuTemps = obj.optBoolean("overlayShowCpuGpuTemps", default.overlayShowCpuGpuTemps),
             overlayShowPing = obj.optBoolean("overlayShowPing", default.overlayShowPing),
             overlayShowRam = obj.optBoolean("overlayShowRam", default.overlayShowRam),

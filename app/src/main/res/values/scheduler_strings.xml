@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sched_title" translatable="false">Scheduler</string>
+    <string name="sched_cass" translatable="false">Force CASS scheduler</string>
+    <string name="sched_no_cass" translatable="false">This kernel has no CASS switch.</string>
+    <string name="sched_hooks_yes" translatable="false">Vendor hooks active: off means CASS is bypassed for apps.</string>
+    <string name="sched_hooks_no" translatable="false">No vendor hooks: CASS already handles apps, so this changes nothing.</string>
+    <string name="sched_boost" translatable="false">Foreground minimum boost (now %1$s%%)</string>
+    <string name="sched_off" translatable="false">Off</string>
+    <string name="sched_refresh" translatable="false">Refresh</string>
+</resources>

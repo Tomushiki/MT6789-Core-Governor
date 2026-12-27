@@ -30,6 +30,7 @@ object BootState {
     private const val KEY_PENDING = "guard_pending"
     private const val KEY_FAILS = "guard_fails"
     private const val KEY_TRIPPED_AT = "guard_tripped_at"
+    private const val KEY_STARTED_INSTALL = "started_install_time"
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -44,6 +45,22 @@ object BootState {
 
     fun setRestoreEnabled(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_RESTORE, enabled).apply()
+    }
+
+    // ---- Restart after an update, see BootPolicy.shouldStartOnOpen ----
+
+    /** When the installed APK was last updated, or 0 if it cannot be read. */
+    fun installTime(ctx: Context): Long = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
+    } catch (_: Exception) {
+        0L
+    }
+
+    /** The install the service last started under. */
+    fun startedInstallTime(ctx: Context): Long = prefs(ctx).getLong(KEY_STARTED_INSTALL, 0L)
+
+    fun recordStartedInstall(ctx: Context) {
+        prefs(ctx).edit().putLong(KEY_STARTED_INSTALL, installTime(ctx)).apply()
     }
 
     // ---- Boot guard (crash-loop protection), see BootGuard ----

@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU + GPU ensemble</string>
     <string name="bench_gpu_score">Score GPU: %1$s</string>
     <string name="bench_total">Score total du système: %1$s</string>
+    <string name="bench_gpu_unsupported">Le contrôle de fréquence du GPU est indisponible ; ce score n’est pas un pic vérifié.</string>
+    <string name="bench_gpu_failed">Le GPU n’a pas atteint le pic (%1$d MHz demandés, %2$d MHz obtenus) ; ne comparez pas ce score.</string>
+    <string name="bench_power_samples">Relevés de puissance : %1$d, dont %2$d différents</string>
+    <string name="bench_no_total">Pas de score total : au moins un test n’a pas pu être vérifié.</string>
 </resources>

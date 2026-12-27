@@ -102,6 +102,8 @@ object AutoBackup {
         "rating_history" to null,
         "hud_color" to null,
         "hud_touch" to null,
+        // v11.2.0: Scheduler card choices. The "apply did not settle" guard flag stays behind.
+        "sched_tunables_v1" to setOf("cass", "boost"),
         // v8.4: these two were missing, so VM tunables and Charge sleep guard were never autosaved.
         "vm_tunables_v2" to null,
         "charge_guard" to null,

@@ -62,7 +62,19 @@ class BenchmarkHistoryTest {
         val run = com.example.benchmark.BenchRun(
             1L, com.example.benchmark.BenchMode.UNTHROTTLED, false, null, "k", "d", "11.0.0", 2, listOf(r)
         )
-        org.junit.Assert.assertEquals(350f, run.totalScore, 0.01f)
+        org.junit.Assert.assertEquals(1581.14f, run.totalScore, 0.1f)
         org.junit.Assert.assertTrue(run.copy(results = emptyList()).totalScore.isNaN())
+    }
+
+    @Test
+    fun unverifiedTestsAreRejected() {
+        val rules = com.example.benchmark.BenchmarkRules
+        val peak = com.example.benchmark.GpuPeak.values()
+        org.junit.Assert.assertEquals(peak[2], rules.gpuPeak(null, 1000, 1000))
+        org.junit.Assert.assertEquals(peak[3], rules.gpuPeak(false, 1000, 1000))
+        org.junit.Assert.assertEquals(peak[3], rules.gpuPeak(true, 1000, 800))
+        org.junit.Assert.assertEquals(peak[1], rules.gpuPeak(true, 1000, 990))
+        val loose = TestResult("combined", BenchKind.CPU_GPU, "0,1", 100f, emptyMap(), 5f, 70f, 65f, false, 250f)
+        org.junit.Assert.assertTrue(!loose.verified)
     }
 }

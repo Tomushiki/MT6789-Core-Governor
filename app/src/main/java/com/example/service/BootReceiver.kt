@@ -67,7 +67,8 @@ class BootReceiver : BroadcastReceiver() {
             val why = if (isBoot) {
                 if (startOnBoot) "start-on-boot is on" else "it was running before the reboot"
             } else {
-                "it was running before the app update"
+                val late = (System.currentTimeMillis() - BootState.installTime(context)) / 1000L
+                "it was running before the app update; notice arrived ${late}s after install"
             }
             app.engine.log(LogLevel.INFO, "Boot", "$action received; starting GovernorService ($why).")
             GovernorService.start(context, fromBoot = isBoot)

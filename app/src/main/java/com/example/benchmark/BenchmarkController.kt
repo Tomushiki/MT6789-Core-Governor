@@ -290,23 +290,29 @@ class BenchmarkController(context: Context, private val host: BenchmarkHost) {
     /** Peak only while a test runs; the cool-down is left to the kernel. */
     private suspend fun atPeak(hw: HardwareSpec, test: suspend () -> TestResult?): TestResult? {
         try {
-            if (!pinPeak(hw)) return fail()
-            return test()
+            if (!pinPeakCpu(hw)) return fail()
+            val top = hw.gpu.oppTable.maxByOrNull { it.freqKhz }
+            val path = hw.gpu.gpufreqFixOppPath
+            // No GPU control is not a crash: the test still runs and is marked unverified.
+            val written = if (path == null || top == null) null else host.writeSysfs(path, top.oppIndex.toString())
+            val result = test() ?: return null
+            if (result.kind != BenchKind.GPU && result.kind != BenchKind.CPU_GPU) return result
+            val target = ((top?.freqKhz ?: 0L) / 1000L).toInt()
+            val state = BenchmarkRules.gpuPeak(written, target, result.clocksMhz["gpu"])
+            return result.copy(gpuPeak = state, gpuTargetMhz = target)
         } finally {
             withContext(NonCancellable) { unpin(hw) }
         }
     }
 
-    private suspend fun pinPeak(hw: HardwareSpec): Boolean {
+    private suspend fun pinPeakCpu(hw: HardwareSpec): Boolean {
         for (p in hw.cpuPolicies) {
             val top = p.availableFreqsKhz.maxOrNull() ?: continue
             if (!host.writeSysfs("${p.path}/scaling_max_freq", top.toString())) return false
             // Some governors refuse a raised minimum; the score row shows the clock really reached.
             host.writeSysfs("${p.path}/scaling_min_freq", top.toString())
         }
-        val path = hw.gpu.gpufreqFixOppPath ?: return true
-        val top = hw.gpu.oppTable.maxByOrNull { it.freqKhz } ?: return true
-        return host.writeSysfs(path, top.oppIndex.toString())
+        return true
     }
 
     private suspend fun unpin(hw: HardwareSpec) {
@@ -428,6 +434,9 @@ private class Meter(private val testedClocks: Set<String>) {
     var gpuUnits = 0L
     var seconds = 0.0
     private val watts = Stat()
+    private var lastWatts = Float.NaN
+    private var powerSamples = 0
+    private var freshSamples = 0
     private val cpu = Stat()
     private val gpu = Stat()
     private val clocks = LinkedHashMap<String, Stat>()
@@ -440,6 +449,11 @@ private class Meter(private val testedClocks: Set<String>) {
 
     fun add(s: BenchSample) {
         watts.add(s.watts)
+        if (!s.watts.isNaN()) {
+            powerSamples++
+            if (s.watts != lastWatts) freshSamples++
+            lastWatts = s.watts
+        }
         s.clocksMhz.forEach { (k, v) -> clocks.getOrPut(k) { Stat() }.add(v.toFloat()) }
     }
 
@@ -451,7 +465,8 @@ private class Meter(private val testedClocks: Set<String>) {
             step.key, step.kind, step.cpus.joinToString(","),
             if (step.kind == BenchKind.GPU) rate * 10f else rate,
             shown.mapValues { it.value.mean().toInt() }, watts.mean(), cpu.max, gpu.max, pinned,
-            if (step.kind == BenchKind.CPU_GPU) (gpuUnits / seconds).toFloat() * 10f else Float.NaN
+            if (step.kind == BenchKind.CPU_GPU) (gpuUnits / seconds).toFloat() * 10f else Float.NaN,
+            powerSamples = powerSamples, freshSamples = freshSamples
         )
     }
 }

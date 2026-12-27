@@ -31,6 +31,7 @@ import com.example.data.withoutThreadHistory
 import com.example.data.ConfigStorage
 import com.example.data.OriginalCpuBackup
 import com.example.data.OriginalHardwareBackup
+import com.example.model.withFpsPillOf
 import com.example.model.BatteryState
 import com.example.model.ClusterLiveState
 import com.example.model.CpuPolicySpec
@@ -1849,10 +1850,23 @@ class GovernorEngine(context: Context) {
 
     fun hasUsageStatsPermission(): Boolean = foregroundDetector.hasUsageStatsPermission(forceRefresh = true)
 
+    private val discoveryMutex = Mutex()
+
+    /**
+     * Only one hardware scan at a time. Opening the app and starting the governor both ask for one, so a
+     * caller that had to wait takes the result of the scan that finished meanwhile.
+     */
     suspend fun discoverHardware(forceRefresh: Boolean = false): HardwareSpec {
-        if (!forceRefresh && _hardwareSpec.value.discoveredAtMs > 0L) {
-            return _hardwareSpec.value
+        val askedMs = System.currentTimeMillis()
+        return discoveryMutex.withLock {
+            val known = _hardwareSpec.value
+            val usable = known.discoveredAtMs > 0L &&
+                (!forceRefresh || (known.rootGranted && known.discoveredAtMs >= askedMs))
+            if (usable) known else scanHardware()
         }
+    }
+
+    private suspend fun scanHardware(): HardwareSpec {
         _telemetry.update { it.copy(isDiscovering = true) }
         log(LogLevel.INFO, "Discovery", "Probing CPU policies, gpufreqv2 OPP table, GED loading nodes, thermals, and battery...")
 
@@ -1943,8 +1957,13 @@ class GovernorEngine(context: Context) {
         }
         if (controlJob?.isActive == true) return
         controlJob = engineScope.launch {
+            val startedMs = android.os.SystemClock.elapsedRealtime()
+            rootShell.ensureSession()
+            val suMs = android.os.SystemClock.elapsedRealtime() - startedMs
             // Always re-read hardware & real OPP table on startup so custom/boot-image OPPs are fresh
             val hw = discoverHardware(forceRefresh = true)
+
+            val discoveryMs = android.os.SystemClock.elapsedRealtime() - startedMs
 
             if (!hw.rootGranted) {
                 log(LogLevel.ERROR, "Start", "Cannot start governor: root (su) access denied.")
@@ -1958,6 +1977,7 @@ class GovernorEngine(context: Context) {
             }
             // v9.2.0: finish restoring saved nice records (9.1.0/9.0.0 same-boot upgrades included)
             // before the control loop or any new priority work starts, even when every priority switch is off.
+            val priorityStartMs = android.os.SystemClock.elapsedRealtime()
             try {
                 foregroundPriority.restoreAll()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1965,6 +1985,7 @@ class GovernorEngine(context: Context) {
             } catch (e: Throwable) {
                 log(LogLevel.WARN, "Priority", "Startup priority restore failed: ${e.message ?: e.javaClass.simpleName}")
             }
+            val priorityMs = android.os.SystemClock.elapsedRealtime() - priorityStartMs
             refreshCtl.start()
             screenOff.begin(isScreenInteractive)
             // v4.3: root helper that keeps the frequency/GPU files open for the fast switcher (falls back to the shell).
@@ -2019,7 +2040,8 @@ class GovernorEngine(context: Context) {
             applyGpuGovernorOnStart(hw, _config.value)
 
             _telemetry.update { it.copy(isRunning = true, rootGranted = true) }
-            log(LogLevel.INFO, "Engine", "Control loop started (poll=${_config.value.pollIntervalMs}ms).")
+            val readyMs = android.os.SystemClock.elapsedRealtime() - startedMs
+            log(LogLevel.INFO, "Engine", "Control loop started (poll=${_config.value.pollIntervalMs}ms) after ${readyMs}ms: su ${suMs}ms, hardware discovery ${discoveryMs - suMs}ms, priority restore ${priorityMs}ms, setup ${readyMs - discoveryMs - priorityMs}ms. App process age ${android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()}ms.")
 
             if (!isScreenInteractive && _config.value.screenOffSavingEnabled) {
                 scheduleScreenOffWatcher()
@@ -5397,7 +5419,7 @@ class GovernorEngine(context: Context) {
                 screenInteractive = isScreenInteractive,
                 foregroundChanged = fgPkg.isNotBlank() && prevFg.isNotBlank() && fgPkg != prevFg,
                 // v3.8.1: a visible overlay wants live watts, so the loop is never stretched while it is on.
-                overlayLive = cfg.overlayEnabled,
+                overlayLive = cfg.overlayEnabled || cfg.overlayMinimal,
                 // v6.0.0: the calm sleep may grow up to this (user setting: 200-1500 ms).
                 maxStretchMs = cfg.adaptivePollMaxMs,
                 // v6.4.2: do not stretch while the draw is near the watt limit (keeps the base poll responsive).
@@ -5702,7 +5724,9 @@ class GovernorEngine(context: Context) {
         while (engineScope.isActive && controlJob?.isActive == true) {
             val cfg = _config.value
             // All three overlay styles show FPS now (the compact one too), so measure whenever the overlay is on.
-            val active = (cfg.overlayEnabled || hudFpsWanted) && isScreenInteractive
+            val pillWanted = cfg.fpsPill &&
+                (!cfg.fpsPillGameOnly || _telemetry.value.activeMode == GovernorMode.GAME)
+            val active = (cfg.overlayEnabled || pillWanted || hudFpsWanted) && isScreenInteractive
             if (!active) {
                 if (!inactivePublished) {
                     _telemetry.update { it.copy(fps = -1f) }
@@ -6601,7 +6625,8 @@ class GovernorEngine(context: Context) {
         val next: GovernorConfig
         synchronized(configUpdateLock) {
             prev = _config.value
-            next = transform(prev)
+            // The classic overlay replaces the Minimal one, however it was switched on.
+            next = transform(prev).let { if (it.overlayEnabled && it.overlayMinimal) it.copy(overlayMinimal = false) else it }
             if (prev == next) return
             _config.value = next
             storage.saveConfigDebounced(next)
@@ -6772,7 +6797,7 @@ class GovernorEngine(context: Context) {
 
     fun loadPreset(preset: PresetItem) {
         val previous = _config.value
-        val populated = storage.populateDefaultsForHardware(preset.config.copy(gameHud = _config.value.gameHud).withThreadHistoryOf(_config.value), _hardwareSpec.value)
+        val populated = storage.populateDefaultsForHardware(preset.config.copy(gameHud = _config.value.gameHud).withFpsPillOf(_config.value).withThreadHistoryOf(_config.value), _hardwareSpec.value)
         val prevMode = _config.value.modeOverride
         _config.value = populated
         storage.saveConfig(populated)

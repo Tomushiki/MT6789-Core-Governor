@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.benchmark.AbortReason
 import com.example.benchmark.BenchKind
+import com.example.benchmark.GpuPeak
 import com.example.benchmark.BenchMode
 import com.example.benchmark.BenchRun
 import com.example.benchmark.BenchUiState
@@ -228,6 +229,7 @@ private fun ResultCard(run: BenchRun, selected: Boolean, onClick: () -> Unit) {
             if (run.ignoredSafety) Warning(stringResource(R.string.bench_marked_unsafe))
             run.abort?.let { Warning(stringResource(R.string.bench_stopped, stringResource(abortText(it)))) }
             run.results.forEach { ResultRow(it) }
+            if (run.abort == null && run.results.any { !it.verified }) Warning(stringResource(R.string.bench_no_total))
             if (!run.totalScore.isNaN()) Title(stringResource(R.string.bench_total, number(run.totalScore, "%.0f")))
         }
     }
@@ -245,6 +247,11 @@ private fun ResultRow(r: TestResult) {
         )
     )
     if (!r.pinned && r.kind != BenchKind.GPU) Warning(stringResource(R.string.bench_not_pinned))
+    if (r.gpuPeak == GpuPeak.UNSUPPORTED) Warning(stringResource(R.string.bench_gpu_unsupported))
+    if (r.gpuPeak == GpuPeak.FAILED) {
+        Warning(stringResource(R.string.bench_gpu_failed, r.gpuTargetMhz, r.clocksMhz["gpu"] ?: 0))
+    }
+    if (r.powerSamples > 0) Body(stringResource(R.string.bench_power_samples, r.powerSamples, r.freshSamples))
 }
 
 /** Change from the older selected run to the newer one, test by test. */

@@ -27,4 +27,18 @@ object BootPolicy {
     /** After an app update the system stops the service, so bring it back if it was running. */
     fun shouldStartAfterUpdate(restoreEnabled: Boolean, lastRunning: Boolean): Boolean =
         restoreEnabled && lastRunning
+
+    /**
+     * When the app is opened: bring the governor back at once if an update stopped it and Android has not
+     * delivered the "package replaced" broadcast yet. Only for a new install, so a governor that keeps
+     * crashing is not restarted by every app open.
+     */
+    fun shouldStartOnOpen(
+        restoreEnabled: Boolean,
+        lastRunning: Boolean,
+        serviceRunning: Boolean,
+        installTime: Long,
+        startedInstallTime: Long
+    ): Boolean =
+        !serviceRunning && installTime != startedInstallTime && shouldStartAfterUpdate(restoreEnabled, lastRunning)
 }

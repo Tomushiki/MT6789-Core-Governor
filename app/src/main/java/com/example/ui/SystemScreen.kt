@@ -268,6 +268,8 @@ fun SystemScreen(
             ChannelCompareCard(rating, channel, onRefreshChannel, deviceInfo)
         }
 
+        item { SchedulerCard() }
+
         item { AppearanceCard() }
     }
 

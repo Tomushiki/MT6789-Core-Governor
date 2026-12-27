@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU + GPU bersamaan</string>
     <string name="bench_gpu_score">Skor GPU: %1$s</string>
     <string name="bench_total">Skor total sistem: %1$s</string>
+    <string name="bench_gpu_unsupported">Kontrol clock GPU tidak tersedia, jadi skor ini bukan hasil puncak terverifikasi.</string>
+    <string name="bench_gpu_failed">GPU tidak mencapai puncak (target %1$d MHz, didapat %2$d MHz); jangan bandingkan skor ini.</string>
+    <string name="bench_power_samples">Pembacaan daya: %1$d, %2$d di antaranya berubah</string>
+    <string name="bench_no_total">Tidak ada skor total: setidaknya satu tes tidak dapat diverifikasi.</string>
 </resources>

@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU + GPU вместе</string>
     <string name="bench_gpu_score">Оценка GPU: %1$s</string>
     <string name="bench_total">Общая оценка системы: %1$s</string>
+    <string name="bench_gpu_unsupported">Управление частотой GPU недоступно, поэтому это не подтверждённый пиковый результат.</string>
+    <string name="bench_gpu_failed">GPU не достиг пика (нужно %1$d МГц, получено %2$d МГц); не сравнивайте эту оценку.</string>
+    <string name="bench_power_samples">Замеров мощности: %1$d, из них изменившихся: %2$d</string>
+    <string name="bench_no_total">Общей оценки нет: хотя бы один тест не удалось проверить.</string>
 </resources>

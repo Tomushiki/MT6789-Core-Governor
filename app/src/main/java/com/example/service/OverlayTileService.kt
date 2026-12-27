@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 
 /**
  * v3.8.1 Quick Settings tile for the overlay. Each tap goes to the next step:
- * Off -> Compact -> Expanded -> Detailed -> Off. It also keeps up when the overlay itself is tapped.
+ * Off -> Compact -> Expanded -> Detailed -> Minimal -> Off. It also keeps up when the overlay itself is tapped.
  */
 class OverlayTileService : TileService() {
 
@@ -136,6 +136,7 @@ class OverlayTileService : TileService() {
                 OverlayCycle.Step.COMPACT -> R.string.tile_overlay_compact
                 OverlayCycle.Step.EXPANDED -> R.string.tile_overlay_expanded
                 OverlayCycle.Step.DETAILED -> R.string.tile_overlay_detailed
+                OverlayCycle.Step.MINIMAL -> R.string.tile_overlay_minimal
             }
         )
         val label = getString(R.string.tile_overlay_label)

@@ -496,6 +496,33 @@ data class GovernorConfig(
     val overlayGameOnly: Boolean = false,
     val overlayExpanded: Boolean = false,
     val overlayDetailed: Boolean = false,
+    // v11.2.0: Minimal overlay (per-core + GPU bars). Shown only while the classic overlay is off.
+    val overlayMinimal: Boolean = false,
+    val minimalOwnPeak: Boolean = false,
+    val minimalSizePct: Int = 100,
+    val minimalXPm: Int = 500,
+    val minimalYPm: Int = 0,
+    // Landscape Minimal overlay (-1 = same as portrait until changed).
+    val minimalSizePctL: Int = -1,
+    val minimalXPmL: Int = -1,
+    val minimalYPmL: Int = -1,
+    val minimalBgPct: Int = 35,
+    // v11.2.0: tiny draggable FPS pill. Independent of the other overlays.
+    val fpsPill: Boolean = false,
+    /** Show the pill only while the governor is in game mode. */
+    val fpsPillGameOnly: Boolean = false,
+    val fpsPillLocked: Boolean = false,
+    val fpsPillSnap: Boolean = true,
+    val fpsPillSizePct: Int = 100,
+    val fpsPillBgPct: Int = 60,
+    /** Seconds before the pill dims; 0 = always clear. */
+    val fpsPillFadeSec: Int = 3,
+    /** How visible the pill stays once dimmed. */
+    val fpsPillDimPct: Int = 40,
+    val fpsPillXPm: Int = 1000,
+    val fpsPillYPm: Int = 100,
+    val fpsPillXPmL: Int = 0,
+    val fpsPillYPmL: Int = 0,
     // v4.4.0: CPU and GPU (or SoC fallback) temperatures shown across Compact, Expanded and Detailed overlay styles.
     val overlayShowCpuGpuTemps: Boolean = true,
     // v5.1.0 Phase 2: optional overlay extras (all OFF by default).
@@ -1132,3 +1159,30 @@ fun GovernorConfig.withBoostStrengthFor(packageName: String, strength: BoostStre
     if (strength == null) next.remove(packageName) else next[packageName] = strength
     return copy(boostStrengthByPkg = next)
 }
+
+fun GovernorConfig.minimalSizeFor(landscape: Boolean): Int =
+    if (landscape && minimalSizePctL >= 0) minimalSizePctL else minimalSizePct
+
+fun GovernorConfig.minimalXFor(landscape: Boolean): Int =
+    if (landscape && minimalXPmL >= 0) minimalXPmL else minimalXPm
+
+fun GovernorConfig.minimalYFor(landscape: Boolean): Int =
+    if (landscape && minimalYPmL >= 0) minimalYPmL else minimalYPm
+
+fun GovernorConfig.fpsPillPosFor(landscape: Boolean): Pair<Int, Int> =
+    if (landscape) fpsPillXPmL to fpsPillYPmL else fpsPillXPm to fpsPillYPm
+
+fun GovernorConfig.withFpsPillPos(landscape: Boolean, xPm: Int, yPm: Int): GovernorConfig {
+    val x = xPm.coerceIn(0, 1000)
+    val y = yPm.coerceIn(0, 1000)
+    return if (landscape) copy(fpsPillXPmL = x, fpsPillYPmL = y) else copy(fpsPillXPm = x, fpsPillYPm = y)
+}
+
+/** Presets do not own the FPS pill: loading one keeps how the user set it up. */
+fun GovernorConfig.withFpsPillOf(o: GovernorConfig): GovernorConfig = copy(
+    fpsPill = o.fpsPill, fpsPillGameOnly = o.fpsPillGameOnly, fpsPillLocked = o.fpsPillLocked, fpsPillSnap = o.fpsPillSnap,
+    fpsPillSizePct = o.fpsPillSizePct, fpsPillBgPct = o.fpsPillBgPct,
+    fpsPillFadeSec = o.fpsPillFadeSec, fpsPillDimPct = o.fpsPillDimPct,
+    fpsPillXPm = o.fpsPillXPm, fpsPillYPm = o.fpsPillYPm,
+    fpsPillXPmL = o.fpsPillXPmL, fpsPillYPmL = o.fpsPillYPmL
+)

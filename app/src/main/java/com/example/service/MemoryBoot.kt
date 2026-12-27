@@ -18,6 +18,7 @@ import com.example.governor.LmkPrefs
 import com.example.governor.LmkSettings
 import com.example.governor.MemSetup
 import com.example.governor.MemoryTuning
+import com.example.governor.SchedTunables
 import com.example.governor.VmTunables
 import com.example.governor.SwapPriorityMode
 import com.example.governor.ZramWbHistory
@@ -312,9 +313,38 @@ object MemoryBoot {
         }.start()
     }
 
+    /** Scheduler knobs reset on reboot; re-apply the saved ones. Skips one boot if the last apply never settled. */
+    private fun applySched(context: Context, log: (String) -> Unit) {
+        val prefs = context.getSharedPreferences(SchedTunables.PREF, Context.MODE_PRIVATE)
+        val script = SchedTunables.bootScript(
+            prefs.getBoolean(SchedTunables.CASS, false),
+            prefs.getInt(SchedTunables.BOOST, 0)
+        )
+        if (script.isEmpty()) return
+        if (prefs.getBoolean(SchedTunables.PENDING, false)) {
+            prefs.edit().putBoolean(SchedTunables.PENDING, false).commit()
+            log("Scheduler: the last boot apply did not settle, skipped this once.")
+            return
+        }
+        Thread {
+            try {
+                Thread.sleep(25_000L)
+                prefs.edit().putBoolean(SchedTunables.PENDING, true).commit()
+                val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+                p.inputStream.bufferedReader().readText()
+                log("Scheduler: saved settings applied at boot, exit ${p.waitFor()}.")
+                Thread.sleep(60_000L)
+                prefs.edit().putBoolean(SchedTunables.PENDING, false).commit()
+            } catch (t: Throwable) {
+                log("Scheduler: boot apply failed: ${t.message}")
+            }
+        }.start()
+    }
+
     /** Called from BootReceiver on a real boot. Runs on its own thread with its own `su`, never blocks the receiver. */
     fun maybeApply(context: Context, log: (String) -> Unit) {
         applyVmTunables(context, log)
+        applySched(context, log)
         if (!MemoryStore.applyOnBoot(context)) return
         val setup = MemoryStore.load(context)
         val script = if (setup.isEmpty) null else MemoryTuning.bootScript(setup)

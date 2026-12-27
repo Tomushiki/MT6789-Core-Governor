@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU + GPU a la vez</string>
     <string name="bench_gpu_score">Puntuación GPU: %1$s</string>
     <string name="bench_total">Puntuación total del sistema: %1$s</string>
+    <string name="bench_gpu_unsupported">No hay control del reloj de la GPU; esta puntuación no es un pico verificado.</string>
+    <string name="bench_gpu_failed">La GPU no llegó al pico (se pedían %1$d MHz, se obtuvieron %2$d MHz); no compares esta puntuación.</string>
+    <string name="bench_power_samples">Lecturas de potencia: %1$d, de ellas %2$d cambiaron</string>
+    <string name="bench_no_total">Sin puntuación total: al menos una prueba no se pudo verificar.</string>
 </resources>

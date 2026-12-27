@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 data class GovernorExtendedColors(
@@ -179,7 +180,8 @@ fun CoreGovernorTheme(
         )
         colorScheme = colorScheme.copy(
             primary = resolved,
-            onPrimary = if (dark) Color(0xFF101114) else Color.White,
+            // Black or white, whichever contrasts more with this accent (crossover luminance 0.179).
+            onPrimary = if (resolved.luminance() > 0.179f) Color.Black else Color.White,
             primaryContainer = lerp(colorScheme.surface, resolved, 0.24f)
         )
     }

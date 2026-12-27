@@ -57,4 +57,8 @@
     <string name="bench_combined">CPU + GPU together</string>
     <string name="bench_gpu_score">GPU score: %1$s</string>
     <string name="bench_total">Total system score: %1$s</string>
+    <string name="bench_gpu_unsupported">GPU clock control is not available, so this GPU score is not a verified peak result.</string>
+    <string name="bench_gpu_failed">GPU did not reach peak (wanted %1$d MHz, got %2$d MHz); do not compare this score.</string>
+    <string name="bench_power_samples">Power readings: %1$d, of which %2$d changed</string>
+    <string name="bench_no_total">No total score: at least one test could not be verified.</string>
 </resources>

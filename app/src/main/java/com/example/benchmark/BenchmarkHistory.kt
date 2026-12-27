@@ -19,6 +19,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** Whether the GPU really ran at its top clock during a test that loads it. */
+enum class GpuPeak { NOT_APPLICABLE, VERIFIED, UNSUPPORTED, FAILED }
+
 data class TestResult(
     val key: String,
     val kind: BenchKind,
@@ -32,8 +35,16 @@ data class TestResult(
     /** False when the threads could not be kept on the requested cores. */
     val pinned: Boolean,
     /** GPU score of the combined test ([score] is then the CPU score). NaN otherwise. */
-    val gpuScore: Float = Float.NaN
+    val gpuScore: Float = Float.NaN,
+    val gpuPeak: GpuPeak = GpuPeak.NOT_APPLICABLE,
+    val gpuTargetMhz: Int = 0,
+    /** Power readings taken, and how many differed from the one before (gauges can repeat a value). */
+    val powerSamples: Int = 0,
+    val freshSamples: Int = 0
 ) {
+    /** False when the test did not run as intended, so it must not count towards a total. */
+    val verified: Boolean get() =
+        (pinned || kind == BenchKind.GPU) && gpuPeak != GpuPeak.UNSUPPORTED && gpuPeak != GpuPeak.FAILED
     /** NaN for the combined test: CPU and GPU share one power reading. */
     val perWatt: Float get() = if (kind == BenchKind.CPU_GPU || watts.isNaN() || watts <= 0f) Float.NaN else score / watts
 }
@@ -49,10 +60,17 @@ data class BenchRun(
     val workload: Int,
     val results: List<TestResult>
 ) {
-    /** Every score of a finished run added up, both halves of the combined tests included. NaN for a partial run. */
-    val totalScore: Float get() =
-        if (abort != null || results.none { it.key == "combined" }) Float.NaN
-        else results.sumOf { (it.score + if (it.gpuScore.isNaN()) 0f else it.gpuScore).toDouble() }.toFloat()
+    /**
+     * Geometric mean of every score of a finished run, times 10. CPU and GPU scores use different units, so a
+     * sum would let the biggest numbers dominate; here the same percentage change in any test counts equally.
+     * NaN for a partial run or when any test could not be verified.
+     */
+    val totalScore: Float get() {
+        if (abort != null || results.none { it.key == "combined" } || !results.all { it.verified }) return Float.NaN
+        val scores = results.flatMap { listOf(it.score) + if (it.gpuScore.isNaN()) emptyList() else listOf(it.gpuScore) }
+        if (scores.any { !(it > 0f) }) return Float.NaN
+        return (kotlin.math.exp(scores.map { kotlin.math.ln(it.toDouble()) }.average()) * 10.0).toFloat()
+    }
 }
 
 /** Newest-first store with hard limits on runs, results, text length and file size. */
@@ -95,6 +113,8 @@ class BenchmarkHistory(private val file: File) {
         private fun resultJson(t: TestResult) = JSONObject().apply {
             put("key", clip(t.key)); put("kind", t.kind.name); put("cpus", clip(t.cpus)); put("pinned", t.pinned)
             num("score", t.score); num("w", t.watts); num("cpuC", t.peakCpuC); num("gpuC", t.peakGpuC); num("gpuScore", t.gpuScore)
+                put("gpuPeak", t.gpuPeak.name); put("gpuTarget", t.gpuTargetMhz)
+                put("power", t.powerSamples); put("fresh", t.freshSamples)
             put("mhz", JSONObject().apply { t.clocksMhz.entries.take(9).forEach { put(it.key, it.value) } })
         }
 
@@ -119,7 +139,9 @@ class BenchmarkHistory(private val file: File) {
             mhz?.keys()?.forEach { clocks[it] = mhz.getInt(it) }
             return TestResult(
                 o.getString("key"), BenchKind.valueOf(o.getString("kind")), o.optString("cpus"), o.getDouble("score").toFloat(),
-                clocks, o.readNum("w"), o.readNum("cpuC"), o.readNum("gpuC"), o.getBoolean("pinned"), o.readNum("gpuScore")
+                clocks, o.readNum("w"), o.readNum("cpuC"), o.readNum("gpuC"), o.getBoolean("pinned"), o.readNum("gpuScore"),
+                GpuPeak.values().firstOrNull { it.name == o.optString("gpuPeak") } ?: GpuPeak.NOT_APPLICABLE,
+                o.optInt("gpuTarget", 0), o.optInt("power", 0), o.optInt("fresh", 0)
             )
         }
     }
