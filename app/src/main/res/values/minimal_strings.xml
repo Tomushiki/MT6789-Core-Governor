@@ -23,4 +23,11 @@
     <string name="fps_pill_dim" translatable="false">Visibility when dimmed</string>
     <string name="fps_pill_game_only" translatable="false">Only in games</string>
     <string name="fps_pill_game_only_desc" translatable="false">Shows the FPS pill while game mode is active and hides it everywhere else.</string>
+    <string name="minimal_power" translatable="false">Power bar</string>
+    <string name="minimal_power_desc" translatable="false">Live watts above the bars, with markers and the session peak. Shows CHG while charging.</string>
+    <string name="minimal_temps" translatable="false">Temperatures</string>
+    <string name="minimal_temps_desc" translatable="false">Temperature bars with numbers. S means the SoC sensor stands in for the GPU.</string>
+    <string name="minimal_temp_chips" translatable="false">CPU + GPU</string>
+    <string name="minimal_temp_battery" translatable="false">Battery</string>
+    <string name="minimal_temp_all" translatable="false">All three</string>
 </resources>

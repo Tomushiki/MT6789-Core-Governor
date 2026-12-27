@@ -50,6 +50,33 @@ fun MinimalOverlayCard(config: GovernorConfig) {
             onCheckedChange = { on -> update { it.copy(minimalOwnPeak = on) } },
             testTag = "overlay_minimal_own_peak"
         )
+        SettingSwitchRow(
+            title = stringResource(R.string.minimal_power),
+            explanation = stringResource(R.string.minimal_power_desc),
+            checked = config.minimalPower,
+            onCheckedChange = { on -> update { it.copy(minimalPower = on) } },
+            testTag = "overlay_minimal_power"
+        )
+        SettingSwitchRow(
+            title = stringResource(R.string.minimal_temps),
+            explanation = stringResource(R.string.minimal_temps_desc),
+            checked = config.minimalTemps,
+            onCheckedChange = { on -> update { it.copy(minimalTemps = on) } },
+            testTag = "overlay_minimal_temps"
+        )
+        if (config.minimalTemps) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(R.string.minimal_temp_chips, R.string.minimal_temp_battery, R.string.minimal_temp_all)
+                    .forEachIndexed { mode, name ->
+                        FilterChip(
+                            selected = config.minimalTempMode == mode,
+                            onClick = { update { it.copy(minimalTempMode = mode) } },
+                            label = { Text(stringResource(name)) }
+                        )
+                    }
+            }
+        }
         // Size and position are kept per orientation; rotate the phone to edit the other one.
         Text(
             stringResource(

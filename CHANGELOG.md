@@ -1,3 +1,9 @@
+## 11.2.5 (versionCode 191) — Power bar and temperatures
+- Minimal overlay: horizontal power bar on top, green to red, with watt markers and a session peak that stretches the scale.
+- Minimal overlay: temperature bars with numbers for CPU + GPU, battery, or all three in one row.
+- Rounder, slimmer power bar with larger outlined text.
+- Each has its own switch under Tuning > Overlay > Minimal.
+
 ## 11.2.0 (versionCode 190) — Minimal overlay and Mini FPS overlay
 - New overlay: one bar per CPU core and one for the GPU. Height follows the clock, colour follows the load (green, yellow, red).
 - It is the fourth style on the Quick Settings tile (before Off) and has its own tab in Tuning > Overlay: size, position, background, scaling.

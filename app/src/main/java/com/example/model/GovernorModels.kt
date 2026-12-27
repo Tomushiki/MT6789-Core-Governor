@@ -507,6 +507,12 @@ data class GovernorConfig(
     val minimalXPmL: Int = -1,
     val minimalYPmL: Int = -1,
     val minimalBgPct: Int = 35,
+    /** Horizontal power bar on top of the Minimal bars. */
+    val minimalPower: Boolean = true,
+    /** CPU and GPU temperature strip on top of the Minimal bars. */
+    val minimalTemps: Boolean = true,
+    /** 0 = CPU and GPU, 1 = battery only, 2 = all three in one row. */
+    val minimalTempMode: Int = 0,
     // v11.2.0: tiny draggable FPS pill. Independent of the other overlays.
     val fpsPill: Boolean = false,
     /** Show the pill only while the governor is in game mode. */

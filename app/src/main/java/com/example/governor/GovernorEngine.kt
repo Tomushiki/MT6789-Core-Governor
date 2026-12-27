@@ -5472,14 +5472,16 @@ class GovernorEngine(context: Context) {
                     val bp = _hardwareSpec.value.batteryPower
                     val curPath = bp.currentPath
                     val voltPath = bp.voltagePath
-                    val wanted = cfg.overlayEnabled && isScreenInteractive && !isSleepSaving &&
+                    val miniPower = cfg.overlayMinimal && cfg.minimalPower && !cfg.overlayEnabled &&
+                        (!cfg.overlayGameOnly || _telemetry.value.activeMode == GovernorMode.GAME)
+                    val wanted = (cfg.overlayEnabled || miniPower) && isScreenInteractive && !isSleepSaving &&
                         stableBatteryState == BatteryState.DISCHARGING && curPath != null && voltPath != null
                     if (!wanted) {
                         ema = 0f
                         liveSamplerPublishedAtMs = 0L
-                        if (!cfg.overlayEnabled) {
+                        if (!cfg.overlayEnabled && !(cfg.overlayMinimal && cfg.minimalPower)) {
                             // v5.0.2: overlay off (the usual case): sleep until it is switched on instead of waking 2.5 times a second.
-                            withTimeoutOrNull(5_000L) { _config.first { it.overlayEnabled } }
+                            withTimeoutOrNull(5_000L) { _config.first { it.overlayEnabled || (it.overlayMinimal && it.minimalPower) } }
                         } else {
                             delay(400L)
                         }

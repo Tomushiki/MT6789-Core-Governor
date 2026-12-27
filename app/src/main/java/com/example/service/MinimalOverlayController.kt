@@ -3,7 +3,9 @@ package com.example.service
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
@@ -12,6 +14,7 @@ import android.view.WindowManager
 import com.example.governor.GovernorEngine
 import com.example.model.GovernorConfig
 import com.example.model.GovernorMode
+import com.example.model.TelemetryState
 import com.example.model.minimalSizeFor
 import com.example.model.minimalXFor
 import com.example.model.minimalYFor
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Tiny always-on-top bars: height follows the clock, colour follows the load. Touches pass through. */
 class MinimalOverlayController(
@@ -36,6 +40,16 @@ class MinimalOverlayController(
     private val interactive = MutableStateFlow(true)
     private var view: BarsView? = null
     private var job: Job? = null
+    private var peakW = 0f
+    private var hud = Hud()
+
+    /** What is drawn above the bars. watts: -1 = no reading yet, -2 = charging. Temps: -1 = unavailable. */
+    private data class Hud(
+        val power: Boolean = false, val temps: Boolean = false,
+        val watts: Int = -1, val peak: Int = 0,
+        val cpu: Int = -1, val gpu: Int = -1, val gpuIsSoc: Boolean = false,
+        val battery: Int = -1, val tempMode: Int = 0
+    )
 
     fun setScreenInteractive(on: Boolean) {
         interactive.value = on
@@ -57,7 +71,12 @@ class MinimalOverlayController(
                     remove()
                 } else {
                     // Only listen to telemetry while visible.
-                    engine.telemetry.collect { if (Settings.canDrawOverlays(appContext)) draw(cfg, MinimalBars.build(it, cfg.minimalOwnPeak)) }
+                    engine.telemetry.collect {
+                        if (Settings.canDrawOverlays(appContext)) {
+                            hud = readHud(cfg, it)
+                            draw(cfg, MinimalBars.build(it, cfg.minimalOwnPeak))
+                        }
+                    }
                 }
             }
         }
@@ -69,7 +88,29 @@ class MinimalOverlayController(
         remove()
     }
 
+    private fun readHud(cfg: GovernorConfig, t: TelemetryState): Hud {
+        val charging = t.batteryState.isPluggedOrCharging
+        if (!charging && t.liveWatts > peakW) peakW = t.liveWatts
+        return Hud(
+            power = cfg.minimalPower,
+            temps = cfg.minimalTemps,
+            watts = when {
+                charging -> -2
+                t.liveWatts > 0f -> MinimalHud.tenths(t.liveWatts)
+                else -> -1
+            },
+            peak = MinimalHud.tenths(peakW),
+            cpu = if (t.cpuTempC > 0f) t.cpuTempC.roundToInt() else -1,
+            gpu = if (t.gpuTempC > 0f) t.gpuTempC.roundToInt() else -1,
+            gpuIsSoc = t.gpuTempIsSocFallback,
+            battery = if (t.batteryTempC > 0f) t.batteryTempC.roundToInt() else -1,
+            tempMode = cfg.minimalTempMode
+        )
+    }
+
     private fun remove() {
+        // The peak belongs to one viewing session.
+        peakW = 0f
         view?.let {
             try {
                 wm.removeView(it)
@@ -93,7 +134,9 @@ class MinimalOverlayController(
         val cpuGroups = bars.filterNot { it.gpu }.map { it.group }.distinct().size
         val barsWidth = bars.sumOf { (barW * MinimalBars.widthFactor(it, cpuGroups)).toDouble() }.toFloat()
         val width = (barsWidth + (bars.size - 1) * gap + (groups - 1) * gap * 4 + pad * 2).toInt()
-        val height = (25f * unit + pad * 2).toInt()
+        val powerH = if (hud.power) POWER_H * unit else 0f
+        val tempH = if (hud.temps) TEMP_H * unit else 0f
+        val height = (25f * unit + powerH + tempH + pad * 2).toInt()
 
         val params = WindowManager.LayoutParams(
             width,
@@ -125,7 +168,7 @@ class MinimalOverlayController(
 
         val current = view
         val target = current ?: BarsView(appContext)
-        target.set(bars, barW, gap, pad, cfg.minimalBgPct)
+        target.set(bars, barW, gap, pad, cfg.minimalBgPct, hud, unit)
         try {
             if (current == null) {
                 wm.addView(target, params)
@@ -148,14 +191,20 @@ class MinimalOverlayController(
         private var gap = 0f
         private var pad = 0f
         private var bgPct = 0
+        private var hud = Hud()
+        private var unit = 1f
+        private val shape = Path()
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
 
-        fun set(b: List<MinimalBars.Bar>, width: Float, spacing: Float, padding: Float, background: Int) {
-            if (b == bars && width == barW && spacing == gap && background == bgPct) return
+        fun set(b: List<MinimalBars.Bar>, width: Float, spacing: Float, padding: Float, background: Int, top: Hud, scale: Float) {
+            if (b == bars && width == barW && spacing == gap && background == bgPct && top == hud && scale == unit) return
             bars = b
             barW = width
             gap = spacing
             pad = padding
             bgPct = background
+            hud = top
+            unit = scale
             invalidate()
         }
 
@@ -167,7 +216,10 @@ class MinimalOverlayController(
             // The bottom strip identifies the group; bars grow upwards from just above it.
             val strip = barW * 0.5f
             val bottom = height - pad - strip * 1.8f
-            val full = bottom - pad
+            val top = pad + (if (hud.temps) TEMP_H * unit else 0f) + (if (hud.power) POWER_H * unit else 0f)
+            val full = bottom - top
+            if (hud.temps) drawTemps(canvas, pad)
+            if (hud.power) drawPower(canvas, top - POWER_H * unit)
             val cpuGroups = bars.filterNot { it.gpu }.map { it.group }.distinct().size
             var x = pad
             var group = bars.firstOrNull()?.group ?: return
@@ -197,5 +249,109 @@ class MinimalOverlayController(
             }
             drawStrip(previous, groupStart, x - gap)
         }
+
+        /** Large white text with a black outline, shrunk only if it would not fit [maxWidth]. */
+        private fun label(
+            canvas: Canvas, s: String, x: Float, baseline: Float, align: Paint.Align, size: Float,
+            maxWidth: Float = Float.MAX_VALUE
+        ) {
+            text.textSize = size * unit
+            val measured = text.measureText(s)
+            if (measured > maxWidth && measured > 0f) text.textSize *= maxWidth / measured
+            text.textAlign = align
+            text.style = Paint.Style.STROKE
+            text.strokeJoin = Paint.Join.ROUND
+            text.strokeWidth = unit * 1.8f
+            text.color = 0xFF000000.toInt()
+            canvas.drawText(s, x, baseline, text)
+            text.style = Paint.Style.FILL
+            text.color = -1
+            canvas.drawText(s, x, baseline, text)
+        }
+
+        /** A pill-shaped track with its fill clipped to the same round ends. */
+        private fun cell(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, fill: Float, color: Int) {
+            val radius = (bottom - top) / 2f
+            shape.reset()
+            shape.addRoundRect(left, top, right, bottom, radius, radius, Path.Direction.CW)
+            paint.color = 0x99000000.toInt()
+            canvas.drawPath(shape, paint)
+            canvas.save()
+            canvas.clipPath(shape)
+            paint.color = color
+            canvas.drawRect(left, top, left + (right - left) * fill, bottom, paint)
+            canvas.restore()
+        }
+
+        private fun drawPower(canvas: Canvas, y: Float) {
+            val left = pad
+            val right = width - pad
+            val barTop = y + 10f * unit
+            val barBottom = barTop + 7.5f * unit
+            val watts = hud.watts / 10f
+            val peak = hud.peak / 10f
+            val scale = MinimalHud.scaleW(peak)
+            // Markers and the peak line stay clear of the rounded ends.
+            fun at(w: Float) = (left + (right - left) * (w / scale)).coerceIn(left + 3f * unit, right - 3f * unit)
+
+            val now = when (hud.watts) {
+                -2 -> "CHG"
+                -1 -> "--W"
+                else -> "${watts}W"
+            }
+            label(canvas, now, left, y + 8.5f * unit, Paint.Align.LEFT, 10f)
+            if (hud.peak > 0) label(canvas, "PK $peak", right, y + 8.5f * unit, Paint.Align.RIGHT, 8f)
+
+            val fill = if (hud.watts > 0) (watts / scale).coerceIn(0f, 1f) else 0f
+            cell(canvas, left, barTop, right, barBottom, fill, MinimalBars.color(MinimalHud.heat(watts)))
+            if (hud.peak > 0) {
+                val px = at(peak)
+                paint.color = -1
+                canvas.drawRect(px - unit * 0.6f, barTop, px + unit * 0.6f, barBottom, paint)
+            }
+            for (mark in MinimalHud.markers(scale)) {
+                label(canvas, mark.toString(), at(mark.toFloat()), barBottom - unit * 1.1f, Paint.Align.CENTER, 7.5f)
+            }
+        }
+
+        private fun drawTemps(canvas: Canvas, y: Float) {
+            val gpuName = if (hud.gpuIsSoc) "S" else "G"
+            val gap = 1.2f * unit
+            fun chip(name: String, c: Int, left: Float, right: Float) = drawTemp(
+                canvas, name, c, MinimalHud.tempFill(c.toFloat()), MinimalHud.tempHeat(c.toFloat()), left, right, y
+            )
+            fun battery(name: String, left: Float, right: Float) = drawTemp(
+                canvas, name, hud.battery, MinimalHud.batteryFill(hud.battery.toFloat()),
+                MinimalHud.batteryHeat(hud.battery.toFloat()), left, right, y
+            )
+            when (hud.tempMode) {
+                1 -> battery("BAT ", pad, width - pad)
+                2 -> {
+                    val w = (width - pad * 2 - gap * 2) / 3f
+                    chip("C", hud.cpu, pad, pad + w)
+                    chip(gpuName, hud.gpu, pad + w + gap, pad + w * 2 + gap)
+                    battery("B", width - pad - w, width - pad)
+                }
+                else -> {
+                    val w = (width - pad * 2 - gap) / 2f
+                    chip("C ", hud.cpu, pad, pad + w)
+                    chip("$gpuName ", hud.gpu, width - pad - w, width - pad)
+                }
+            }
+        }
+
+        private fun drawTemp(
+            canvas: Canvas, name: String, c: Int, fill: Float, heat: Float, left: Float, right: Float, y: Float
+        ) {
+            val bottom = y + 10f * unit
+            cell(canvas, left, y, right, bottom, if (c >= 0) fill else 0f, MinimalBars.color(heat))
+            val value = if (c >= 0) "$name$c\u00B0" else "$name--"
+            label(canvas, value, (left + right) / 2f, bottom - unit * 1.8f, Paint.Align.CENTER, 9f, right - left - unit)
+        }
+    }
+
+    private companion object {
+        const val POWER_H = 19f
+        const val TEMP_H = 11.5f
     }
 }

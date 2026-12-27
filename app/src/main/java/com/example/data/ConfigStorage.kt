@@ -532,6 +532,9 @@ class ConfigStorage(private val context: Context) {
             put("minimalXPmL", c.minimalXPmL)
             put("minimalYPmL", c.minimalYPmL)
             put("minimalBgPct", c.minimalBgPct)
+            put("minimalPower", c.minimalPower)
+            put("minimalTemps", c.minimalTemps)
+            put("minimalTempMode", c.minimalTempMode)
             put("fpsPill", c.fpsPill)
             put("fpsPillGameOnly", c.fpsPillGameOnly)
             put("fpsPillLocked", c.fpsPillLocked)
@@ -989,6 +992,9 @@ class ConfigStorage(private val context: Context) {
             minimalXPmL = obj.optInt("minimalXPmL", -1).coerceIn(-1, 1000),
             minimalYPmL = obj.optInt("minimalYPmL", -1).coerceIn(-1, 1000),
             minimalBgPct = obj.optInt("minimalBgPct", default.minimalBgPct).coerceIn(0, 100),
+            minimalPower = obj.optBoolean("minimalPower", default.minimalPower),
+            minimalTemps = obj.optBoolean("minimalTemps", default.minimalTemps),
+            minimalTempMode = obj.optInt("minimalTempMode", default.minimalTempMode).coerceIn(0, 2),
             fpsPill = obj.optBoolean("fpsPill", default.fpsPill),
             fpsPillGameOnly = obj.optBoolean("fpsPillGameOnly", default.fpsPillGameOnly),
             fpsPillLocked = obj.optBoolean("fpsPillLocked", default.fpsPillLocked),
