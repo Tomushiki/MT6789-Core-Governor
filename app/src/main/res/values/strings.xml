@@ -1726,6 +1726,7 @@
     <string name="phoenix_boost_budget">Sustained power budget</string>
     <string name="phoenix_boost_budget_desc">Watts the phone can hold without getting hotter and hotter. Auto uses your power limit, or about half of full load. Never goes above the power limit.</string>
     <string name="phoenix_boost_waiting">Waiting for the governor to run on a calibrated phone.</string>
+    <string name="phoenix_boost_driving">Driving the power limit: about %1$s W of %2$s W. Smooth limit is handled here.</string>
     <string name="phoenix_boost_over">Even the lowest clocks exceed this budget.</string>
     <string name="safety_floor_deprecated_title">Safety floor (deprecated)</string>
     <string name="safety_floor_deprecated_desc">Being replaced by Phoenix Boost. Off lets throttling go down to 5%.</string>

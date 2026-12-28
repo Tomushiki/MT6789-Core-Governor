@@ -40,6 +40,7 @@ import kotlin.math.roundToInt
 @Composable
 fun PhoenixBoostCard(config: GovernorConfig, onSet: (Boolean, Float) -> Unit) {
     val solution by PhoenixBoostStatus.solution.collectAsStateWithLifecycle()
+    val drive by PhoenixBoostStatus.drive.collectAsStateWithLifecycle()
     EcuCard(accentBorder = MaterialTheme.colorScheme.primary) {
         Column {
             Text(
@@ -83,6 +84,17 @@ fun PhoenixBoostCard(config: GovernorConfig, onSet: (Boolean, Float) -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    drive?.let { (predicted, limit) ->
+                        Text(
+                            text = stringResource(
+                                R.string.phoenix_boost_driving,
+                                String.format(Locale.US, "%.1f", predicted),
+                                String.format(Locale.US, "%.1f", limit)
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     if (!s.fits) {
                         Text(
                             stringResource(R.string.phoenix_boost_over),

@@ -1,3 +1,7 @@
+## 12.1.0 (versionCode 199) — Phoenix Boost drives the power limit
+- With a power limit on battery, Phoenix Boost picks the CPU and GPU clock ceilings from your calibration and the current load. Smooth power limit and its slicing stand down while it does.
+- Ceilings drop at once when over the limit and rise one step at a time, to stop the draw bouncing.
+
 ## 12.0.0 (versionCode 198) — Phoenix Boost, app usage history, cleanup
 Covers all changes since 11.2.5.
 

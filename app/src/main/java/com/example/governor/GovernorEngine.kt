@@ -3012,6 +3012,72 @@ class GovernorEngine(context: Context) {
         return PhoenixPlan(cpuPct, cpuKhz, gpuPct, gpuKhz, lowest)
     }
 
+    private class PhoenixCaps(val cpuCapPct: Map<Int, Float>, val gpuCapPct: Float?)
+
+    private val phoenixPlanner = PhoenixPlanner()
+    private var phoenixDriving = false
+
+    private fun stopPhoenixDrive() {
+        if (!phoenixDriving) return
+        phoenixDriving = false
+        phoenixPlanner.reset()
+        PhoenixBoostStatus.drive.value = null
+    }
+
+    /** v12.1.0: clock ceilings from the planner, as cap percents of each allowed range. */
+    private fun phoenixDrivePlan(
+        nowMs: Long,
+        hw: HardwareSpec,
+        mode: com.example.model.ModeProfile,
+        batch: Map<String, String>,
+        cpuLoads: Map<Int, Float>,
+        gpuLoad: Float,
+        gpuCurKhz: Long,
+        isGame: Boolean,
+        limitW: Float,
+        measuredW: Float
+    ): PhoenixCaps? {
+        val cal = powerModel.calibrationBase() ?: return null
+        val solution = phoenixSolution ?: return null
+        val parts = ArrayList<PhoenixPlanner.Part>()
+        val ranges = HashMap<String, Pair<Long, Long>>()
+        for (p in hw.cpuPolicies) {
+            val id = "cpu_${p.policyId}"
+            val freqs = p.availableFreqsKhz.filter { it > 0L }.sorted()
+            if (freqs.isEmpty()) continue
+            val range = mode.cpuRangesKhz[p.policyId]
+            val low = (range?.minKhz ?: freqs.first()).coerceIn(freqs.first(), freqs.last())
+            val high = (range?.maxKhz ?: freqs.last()).coerceIn(low, freqs.last())
+            val floor = (solution.baseKhz[id] ?: low).coerceIn(low, high)
+            val steps = freqs.filter { it in floor..high }.ifEmpty { listOf(high) }
+            val cur = batch["${p.path}/scaling_cur_freq"]?.trim()?.toLongOrNull() ?: steps.last()
+            parts.add(PhoenixPlanner.Part(id, steps, cpuLoads[p.policyId] ?: 0f, cur, 1f))
+            ranges[id] = low to high
+        }
+        val gpuFreqs = hw.gpu.oppTable.map { it.freqKhz }.filter { it > 0L }.sorted()
+        if (hw.gpu.discovered && gpuFreqs.isNotEmpty()) {
+            val low = (mode.gpuRangeKhz?.minKhz ?: gpuFreqs.first()).coerceIn(gpuFreqs.first(), gpuFreqs.last())
+            val high = (mode.gpuRangeKhz?.maxKhz ?: gpuFreqs.last()).coerceIn(low, gpuFreqs.last())
+            val floor = (solution.baseKhz["gpu"] ?: low).coerceIn(low, high)
+            val steps = gpuFreqs.filter { it in floor..high }.ifEmpty { listOf(high) }
+            val cur = if (gpuCurKhz > 0L) gpuCurKhz else steps.last()
+            parts.add(PhoenixPlanner.Part("gpu", steps, gpuLoad, cur, if (isGame) 2f else 1f))
+            ranges["gpu"] = low to high
+        }
+        if (parts.isEmpty()) return null
+        val plan = phoenixPlanner.step(nowMs, cal, parts, limitW, measuredW)
+        phoenixDriving = true
+        PhoenixBoostStatus.drive.value = plan.predictedW to limitW
+        val cpuPct = HashMap<Int, Float>()
+        var gpuPct: Float? = null
+        for ((id, khz) in plan.ceilingKhz) {
+            val (low, high) = ranges[id] ?: continue
+            val pct = PhoenixBoost.capPctFor(khz, low, high)
+            if (id == "gpu") gpuPct = pct else cpuPct[id.removePrefix("cpu_").toInt()] = pct
+        }
+        return PhoenixCaps(cpuPct, gpuPct)
+    }
+
     private suspend fun runControlTick(hw: HardwareSpec, nowMs: Long) {
         // v5.5.3: power-model predictions are memoized within one tick only (see PowerModel.predictPowerMw).
         powerModel.invalidatePredictionCache()
@@ -3703,6 +3769,11 @@ class GovernorEngine(context: Context) {
         splitAllowActive = modelSplitInUse && effPowerThrottle.budgetAware && boostLevel <= 0f && effPowerThrottle.limitWatts > 0f
         splitLimitW = effPowerThrottle.limitWatts
 
+        // v12.1.0: with a power limit on battery, Phoenix Boost plans the clocks itself; smooth limit and slicing stand down.
+        val phoenixDrives = phoenix != null && effPowerThrottle.enabled && effPowerThrottle.limitWatts > 0f &&
+            stableBatteryState == BatteryState.DISCHARGING
+        if (!phoenixDrives) stopPhoenixDrive()
+
         setTickPhase(TickPhase.SMOOTH_GATE)
         // 5c. v3.8.0 smooth power limit gate (OFF by default; falls back to the plain cap on any doubt)
         // 9.3.1 build fix: local function = its own JVM method (runControlTick passed the 64 KB per-method limit).
@@ -3729,7 +3800,7 @@ class GovernorEngine(context: Context) {
                     lastManualSliceMs = manualSliceMs
                 }
                 val thermalCapActive = currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f
-                val wanted = effPowerThrottle.smoothPowerLimit && (powerThrottleActive || thermalCapActive)
+                val wanted = !phoenixDrives && effPowerThrottle.smoothPowerLimit && (powerThrottleActive || thermalCapActive)
                 var reason: String? = null
                 if (wanted) {
                     val rate = smoothSched.values.maxOfOrNull { it.switchesPerSec(nowMs) } ?: 0f
@@ -4210,6 +4281,20 @@ class GovernorEngine(context: Context) {
             }
             if (phoenixGpu != null) effectiveGpuCapPct = maxOf(effectiveGpuCapPct, phoenixGpu.gpuCapPct)
         }
+        fun applyPhoenixDrive() {
+            if (phoenix == null || !phoenixDrives) return
+            val plan = phoenixDrivePlan(
+                nowMs, hw, modeProfile, batch, clusterRawLoads, rawGpuLoad, prevTelemetry.gpu.currentFreqKhz,
+                isGameMode, effPowerThrottle.limitWatts, avgWatts
+            ) ?: return
+            for (p in hw.cpuPolicies) {
+                val pct = plan.cpuCapPct[p.policyId] ?: continue
+                clusterCapPct[p.policyId] = minOf(smoothClusterThermalCap[p.policyId] ?: currentTempCpuCapPct, pct)
+            }
+            effectiveCpuCapPct = clusterCapPct.values.minOrNull() ?: effectiveCpuCapPct
+            plan.gpuCapPct?.let { effectiveGpuCapPct = minOf(currentTempGpuCapPct, it) }
+        }
+        applyPhoenixDrive()
         applyPhoenixFloor()
         val rawOrch = if (orchOn) {
             val orchBgPct = if (orchBgScopeOn) backgroundIsolator.backgroundPct else -1f

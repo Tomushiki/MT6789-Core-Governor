@@ -77,4 +77,6 @@ object PhoenixBoost {
 /** What Phoenix Boost is doing right now, for the Tuning card. Null = not in control. */
 object PhoenixBoostStatus {
     val solution = MutableStateFlow<PhoenixBoost.Solution?>(null)
+    /** The power planner's latest estimate and limit in watts; null while it is not driving. */
+    val drive = MutableStateFlow<Pair<Float, Float>?>(null)
 }
