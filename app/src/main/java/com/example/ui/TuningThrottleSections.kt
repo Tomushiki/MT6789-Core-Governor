@@ -17,12 +17,10 @@ package com.example.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -369,7 +367,6 @@ fun PowerThrottleSection(
     onSetSmoothPowerLimit: (Boolean) -> Unit,
     onSetSmoothMinConfidence: (Int) -> Unit,
     onSetSmoothSliceMs: (Int) -> Unit,
-    onSetSmoothSliceAuto: (Boolean) -> Unit,
     onSetSmoothFixDrift: (Boolean) -> Unit
 ) {
     val live by remember(telemetryFlow) {
@@ -445,29 +442,6 @@ fun PowerThrottleSection(
                 steps = 16,
                 onValueChange = { raw -> onSetSmoothMinConfidence(((raw / 5f).roundToInt() * 5).coerceIn(10, 95)) },
                 testTag = "slider_smooth_min_confidence"
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            SettingSliderRow(
-                title = stringResource(R.string.power_smooth_slice),
-                valueText = if (config.smoothSliceAuto) {
-                    stringResource(R.string.power_smooth_slice_start, config.smoothSliceMs)
-                } else {
-                    "${config.smoothSliceMs} ms"
-                },
-                explanation = stringResource(R.string.power_smooth_slice_desc),
-                value = config.smoothSliceMs.toFloat(),
-                valueRange = 30f..400f,
-                steps = 36,
-                onValueChange = { raw -> onSetSmoothSliceMs(((raw / 10f).roundToInt() * 10).coerceIn(30, 400)) },
-                testTag = "slider_smooth_slice"
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            SettingSwitchRow(
-                title = stringResource(R.string.power_smooth_slice_auto),
-                explanation = stringResource(R.string.power_smooth_slice_auto_desc),
-                checked = config.smoothSliceAuto,
-                onCheckedChange = { onSetSmoothSliceAuto(it) },
-                testTag = "power_smooth_slice_auto_switch"
             )
             Spacer(modifier = Modifier.height(10.dp))
             SettingSwitchRow(

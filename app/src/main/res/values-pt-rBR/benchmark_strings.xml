@@ -5,8 +5,6 @@
     <string name="bench_intro">Cargas fixas de CPU e GPU, medidas neste aparelho. Não toque até terminar.</string>
     <string name="bench_mode_mine">Meus ajustes</string>
     <string name="bench_mode_free">Sem limites</string>
-    <string name="bench_mode_mine_desc">O governador continua com seus ajustes atuais. Precisa estar ligado.</string>
-    <string name="bench_mode_free_desc">O governador é pausado e restaurado depois. A proteção térmica do kernel continua ativa.</string>
     <string name="bench_limits">Para em CPU %1$.0f °C, GPU %2$.0f °C (seus cortes de segurança) ou bateria %3$.0f °C.</string>
     <string name="bench_needs">Exige %1$d%% de bateria, fora da tomada, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, bateria ≤ %4$.0f °C. Brilho fixado em 40%%.</string>
     <string name="bench_ignore">Ignorar segurança térmica</string>

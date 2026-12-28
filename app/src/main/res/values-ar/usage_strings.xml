@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">استخدام التطبيقات</string>
+    <string name="usage_hint">متوسط الحمل على الهاتف كله أثناء ظهور كل تطبيق. يُسجَّل أثناء تشغيل المنظِّم.</string>
+    <string name="usage_hours">%1$d س</string>
+    <string name="usage_minutes">%1$d د</string>
+    <string name="usage_empty">لا توجد بيانات لهذه الفترة بعد.</string>
+    <string name="usage_refresh">تحديث</string>
+</resources>

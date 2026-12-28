@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">بازنشانی موقعیت %1$s</string>
     <string name="power_smooth_min_conf">حد نرم: حداقل اطمینان مدل</string>
     <string name="power_smooth_min_conf_desc">میانگین اطمینان مدل لازم تا حد نرم بین دو پله جابه‌جا شود. کمتر = زودتر وارد عمل می‌شود (کم‌دقت‌تر)، بیشتر = منتظر مدل بهتر آموزش‌دیده می‌ماند. وقتی فعال نیست، گزارش میانگین فعلی را نشان می‌دهد.</string>
-    <string name="power_smooth_slice">حد نرم: طول برش</string>
-    <string name="power_smooth_slice_start">%1$d ms (شروع)</string>
-    <string name="power_smooth_slice_desc">کوتاه‌ترین زمانی که حد نرم روی یکی از دو پله فرکانسی می‌ماند. کوتاه‌تر = توان میانگین دقیق‌تر و پایدارتر، اما نوشتن فرکانس بیشتر از طریق شل روت. ۵۰ ms رفتار پیش از 4.0.9 است؛ خط گزارش WriteLat نشان می‌دهد نوشتن‌ها واقعاً چقدر طول می‌کشند.</string>
-    <string name="power_smooth_slice_auto">یادگیری خودکار طول برش</string>
-    <string name="power_smooth_slice_auto_desc">برش‌های کوتاه‌تر را هر بار روی یک خوشه CPU امتحان می‌کند، فقط در جلسات طولانی و پایدار بازی زیر حد توان. برش کوتاه‌تر فقط تا وقتی نگه داشته می‌شود که فراجهش یا پایداری FPS بهتر شود و چیزی بدتر نشود؛ وگرنه به آخرین برش خوب برمی‌گردد. هرگز زیر ۳۰ ms نمی‌رود. هر تغییر با نام SmoothSlice ثبت می‌شود. لغزنده نقطه شروع است.</string>
     <string name="power_smooth_fix_drift">حد نرم: اصلاح بازنویسی‌های هسته</string>
     <string name="power_smooth_fix_drift_desc">وقتی هسته یا کد سازنده حدود فرکانس پشت حد نرم را تغییر دهد، مقدار دوباره نوشته می‌شود (حداکثر هر ۰٫۴ ثانیه برای هر خوشه، هرگز وقتی سقف دما فعال است). خاموش = بازنویسی تا جابه‌جایی بعدی می‌ماند. گزارش نشان می‌دهد چند مورد اصلاح شد (CpuDrift).</string>
     <string name="power_smooth">حد توان نرم</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">جایگزین وقتی نگاشت سفارشی نیست: نخ‌های Main/Render را با احتیاط به Big (6-7) و نخ‌های Worker را به Mid (3-5) می‌دهد.</string>
     <string name="gtc_status_enabled">فعال</string>
     <string name="gtc_status_disabled">خاموش</string>
-    <string name="gtc_summary_desc">نخ‌های بازی را در حالت بازی با taskset به هسته‌های مشخص CPU سنجاق کنید.</string>
-    <string name="gtc_open_button">باز کردن نخ‌های بازی (%1$d)</string>
     <string name="gtc_session_header">بازی پیش‌زمینه و نخ‌های زنده</string>
     <string name="gtc_refresh_btn">تازه‌سازی</string>
     <string name="gtc_refreshing_btn">در حال تازه‌سازی…</string>

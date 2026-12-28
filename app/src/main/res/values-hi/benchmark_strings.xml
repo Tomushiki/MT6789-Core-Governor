@@ -5,8 +5,6 @@
     <string name="bench_intro">इस फ़ोन पर मापे गए तय CPU और GPU लोड। पूरा होने तक फ़ोन को न छुएँ।</string>
     <string name="bench_mode_mine">मेरी सेटिंग</string>
     <string name="bench_mode_free">बिना सीमा</string>
-    <string name="bench_mode_mine_desc">गवर्नर आपकी मौजूदा सेटिंग के साथ चलता रहेगा। उसका चालू होना ज़रूरी है।</string>
-    <string name="bench_mode_free_desc">गवर्नर रोककर बाद में बहाल किया जाता है। कर्नेल की थर्मल सुरक्षा चालू रहती है।</string>
     <string name="bench_limits">CPU %1$.0f °C, GPU %2$.0f °C (आपकी सुरक्षा सीमा) या बैटरी %3$.0f °C पर रुकेगा।</string>
     <string name="bench_needs">ज़रूरी: %1$d%% बैटरी, चार्जर हटा हो, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, बैटरी ≤ %4$.0f °C। ब्राइटनेस 40%% पर रहेगी।</string>
     <string name="bench_ignore">थर्मल सुरक्षा अनदेखी करें</string>

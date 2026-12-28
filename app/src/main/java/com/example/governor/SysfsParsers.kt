@@ -23,7 +23,6 @@ import com.example.model.PowerUnitScale
 import com.example.model.TempThrottleConfig
 import com.example.model.ThrottleCurveShape
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt

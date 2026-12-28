@@ -46,7 +46,6 @@ private val INTERACTION_LEADING_NUM_REGEX = Regex("^\\s*(\\d+):")
  * Listeners are additive and never replace the RefreshRateController's [onTouch] slot.
  */
 class InteractionSignal(
-    @Suppress("unused") private val rootShell: RootShell,
     private val scope: CoroutineScope,
     private val log: (LogLevel, String, String) -> Unit
 ) {
@@ -81,10 +80,6 @@ class InteractionSignal(
 
     fun addOnTouchListener(listener: () -> Unit) {
         listeners.addIfAbsent(listener)
-    }
-
-    fun removeOnTouchListener(listener: () -> Unit) {
-        listeners.remove(listener)
     }
 
     fun setActive(needed: Boolean, screenOn: Boolean) {

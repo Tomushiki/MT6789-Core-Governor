@@ -29,8 +29,6 @@ import com.example.model.AutoTuneTrialRecord
 import com.example.model.AutoTuneTrialStatus
 import com.example.model.BoostStrength
 import com.example.model.CompositeScoreWeights
-import com.example.model.EfficiencyMode
-import com.example.model.ExplorationRate
 import com.example.model.FreqRange
 import com.example.model.GameThreadControllerConfig
 import com.example.model.GameThreadHistoryRecord
@@ -45,7 +43,6 @@ import com.example.model.PowerPolarity
 import com.example.model.PowerThrottleConfig
 import com.example.model.PowerUnitScale
 import com.example.model.PresetItem
-import com.example.model.SmartAppMode
 import com.example.model.StutterHunterConfig
 import com.example.model.StutterHunterMode
 import com.example.model.TempThrottleConfig
@@ -586,6 +583,9 @@ class ConfigStorage(private val context: Context) {
             put("ramPinMax", c.ramPinMax)
             put("ramPinGameOnly", c.ramPinGameOnly)
             put("safetyFloorPct", c.safetyFloorPct.toDouble())
+            put("safetyFloorEnabled", c.safetyFloorEnabled)
+            put("phoenixBoostEnabled", c.phoenixBoostEnabled)
+            put("phoenixBudgetW", c.phoenixBudgetW.toDouble())
             put("selectedTempSensorPath", c.selectedTempSensorPath)
             put("selectedCpuTempSensorPath", c.selectedCpuTempSensorPath ?: "")
             put("selectedGpuTempSensorPath", c.selectedGpuTempSensorPath ?: "")
@@ -628,8 +628,7 @@ class ConfigStorage(private val context: Context) {
                 put("powerAwareSplit", c.powerThrottle.powerAwareSplit)
                 put("smartPowerPriority", c.powerThrottle.smartPowerPriority)
             })
-            put("powerModelLearningEnabled", c.powerModelLearningEnabled)
-            put("efficiencyLearningEnabled", c.efficiencyLearningEnabled)
+            put("orchestratorEnabled", c.orchestratorEnabled)
             put("efficiencyMode", c.efficiencyMode.name)
             put("orchBgScope", c.orchBgScope)
             put("orchBgThresholdPct", c.orchBgThresholdPct)
@@ -660,10 +659,7 @@ class ConfigStorage(private val context: Context) {
             put("minConfidencePct", c.minConfidencePct)
             put("smoothMinConfidencePct", c.smoothMinConfidencePct)
             put("smoothSliceMs", c.smoothSliceMs)
-            put("smoothSliceAuto", c.smoothSliceAuto)
             put("smoothFixDrift", c.smoothFixDrift)
-            put("smoothLearnedSlices", c.smoothLearnedSlices)
-            put("explorationRate", c.explorationRate.name)
             put("batteryEstimationEnabled", c.batteryEstimationEnabled)
             put("batteryDesignCapacityOverrideMah", c.batteryDesignCapacityOverrideMah)
             val gamesArr = JSONArray()
@@ -1060,6 +1056,9 @@ class ConfigStorage(private val context: Context) {
             ramPinMax = obj.optBoolean("ramPinMax", default.ramPinMax),
             ramPinGameOnly = obj.optBoolean("ramPinGameOnly", default.ramPinGameOnly),
             safetyFloorPct = obj.optDouble("safetyFloorPct", default.safetyFloorPct.toDouble()).toFloat().coerceIn(5f, 95f),
+            safetyFloorEnabled = obj.optBoolean("safetyFloorEnabled", default.safetyFloorEnabled),
+            phoenixBoostEnabled = obj.optBoolean("phoenixBoostEnabled", default.phoenixBoostEnabled),
+            phoenixBudgetW = obj.optDouble("phoenixBudgetW", default.phoenixBudgetW.toDouble()).toFloat().coerceIn(0f, 25f),
             selectedTempSensorPath = obj.optString("selectedTempSensorPath", ""),
             selectedCpuTempSensorPath = obj.optString("selectedCpuTempSensorPath", "").trim().takeIf { it.isNotEmpty() },
             selectedGpuTempSensorPath = obj.optString("selectedGpuTempSensorPath", "").trim().takeIf { it.isNotEmpty() },
@@ -1102,8 +1101,7 @@ class ConfigStorage(private val context: Context) {
                 powerAwareSplit = pObj.optBoolean("powerAwareSplit", true),
                 smartPowerPriority = pObj.optBoolean("smartPowerPriority", false)
             ) else default.powerThrottle,
-            powerModelLearningEnabled = obj.optBoolean("powerModelLearningEnabled", default.powerModelLearningEnabled),
-            efficiencyLearningEnabled = obj.optBoolean("efficiencyLearningEnabled", default.efficiencyLearningEnabled),
+            orchestratorEnabled = obj.optBoolean("orchestratorEnabled", default.orchestratorEnabled),
             efficiencyMode = enumOrDefault(obj.optString("efficiencyMode"), default.efficiencyMode),
             orchBgScope = obj.optInt("orchBgScope", default.orchBgScope).coerceIn(0, 2),
             orchBgThresholdPct = obj.optInt("orchBgThresholdPct", default.orchBgThresholdPct).coerceIn(5, 40),
@@ -1141,10 +1139,7 @@ class ConfigStorage(private val context: Context) {
             minConfidencePct = obj.optInt("minConfidencePct", default.minConfidencePct).coerceIn(20, 95),
             smoothMinConfidencePct = obj.optInt("smoothMinConfidencePct", default.smoothMinConfidencePct).coerceIn(10, 95),
             smoothSliceMs = obj.optInt("smoothSliceMs", default.smoothSliceMs).coerceIn(30, 400),
-            smoothSliceAuto = obj.optBoolean("smoothSliceAuto", default.smoothSliceAuto),
             smoothFixDrift = obj.optBoolean("smoothFixDrift", default.smoothFixDrift),
-            smoothLearnedSlices = obj.optString("smoothLearnedSlices", default.smoothLearnedSlices),
-            explorationRate = enumOrDefault(obj.optString("explorationRate"), default.explorationRate),
             batteryEstimationEnabled = obj.optBoolean("batteryEstimationEnabled", default.batteryEstimationEnabled),
             batteryDesignCapacityOverrideMah = obj.optInt("batteryDesignCapacityOverrideMah", default.batteryDesignCapacityOverrideMah).coerceAtLeast(0),
             gamePackages = games,

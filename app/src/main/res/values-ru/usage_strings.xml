@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">Нагрузка по приложениям</string>
+    <string name="usage_hint">Средняя нагрузка всего телефона, пока приложение было на экране. Записывается при работающем губернаторе.</string>
+    <string name="usage_hours">%1$d ч</string>
+    <string name="usage_minutes">%1$d мин</string>
+    <string name="usage_empty">За этот период данных пока нет.</string>
+    <string name="usage_refresh">Обновить</string>
+</resources>

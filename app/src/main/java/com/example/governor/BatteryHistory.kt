@@ -278,7 +278,6 @@ class BatteryHistoryStore(
     private val file: File,
     private val scope: CoroutineScope
 ) {
-    private val lock = Any()
     private val points = ArrayList<BatteryHistoryPoint>()
     private var lastSavedMs = 0L
     private var dirty = false

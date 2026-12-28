@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · score %2$s · %3$d mW · %4$s per W above idle</string>
     <string name="cal_half">%1$s at 50%% load: %2$d%% of full-load power</string>
     <string name="cal_combined_row">Together at %1$d%% clocks, %2$d%% load: measured %3$d mW, predicted %4$d mW</string>
+    <string name="cal_start_extended">Extended calibration (longer)</string>
 </resources>

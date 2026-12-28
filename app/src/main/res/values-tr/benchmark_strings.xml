@@ -5,8 +5,6 @@
     <string name="bench_intro">Bu telefonda ölçülen sabit CPU ve GPU yükleri. Bitene kadar dokunmayın.</string>
     <string name="bench_mode_mine">Ayarlarım</string>
     <string name="bench_mode_free">Sınırsız</string>
-    <string name="bench_mode_mine_desc">Yönetici mevcut ayarlarınızla çalışır. Açık olmalı.</string>
-    <string name="bench_mode_free_desc">Yönetici duraklatılır ve sonra geri yüklenir. Çekirdeğin ısı koruması açık kalır.</string>
     <string name="bench_limits">CPU %1$.0f °C, GPU %2$.0f °C (güvenlik sınırlarınız) veya pil %3$.0f °C olunca durur.</string>
     <string name="bench_needs">%1$d%% pil, şarjsız, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, pil ≤ %4$.0f °C gerekir. Parlaklık %%40’ta tutulur.</string>
     <string name="bench_ignore">Isı güvenliğini yok say</string>

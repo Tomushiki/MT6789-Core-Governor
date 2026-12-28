@@ -41,9 +41,6 @@ data class OrchestratorPlan(
     val cpuCeilPct: Float = 100f,
     val gpuFloorPct: Float = 0f,
     val gpuCeilPct: Float = 100f,
-    /** Skip the learned efficiency downclock for this part. */
-    val holdCpu: Boolean = false,
-    val holdGpu: Boolean = false,
     val restrictBackground: Boolean = false
 )
 
@@ -123,12 +120,12 @@ class ResourceOrchestrator {
         val floor = if (saver) 55f else if (perf) 85f else 70f
         val base = OrchestratorPlan(verdict = v, restrictBackground = restrictBg)
         return when (v) {
-            Bottleneck.CPU_BOUND -> base.copy(cpuFloorPct = floor, gpuCeilPct = trim(90f), holdCpu = true)
-            Bottleneck.GPU_BOUND -> base.copy(gpuFloorPct = floor, cpuCeilPct = trim(85f), holdGpu = true)
+            Bottleneck.CPU_BOUND -> base.copy(cpuFloorPct = floor, gpuCeilPct = trim(90f))
+            Bottleneck.GPU_BOUND -> base.copy(gpuFloorPct = floor, cpuCeilPct = trim(85f))
             Bottleneck.THERMAL_RISING -> base.copy(cpuCeilPct = trim(90f), gpuCeilPct = trim(95f))
-            Bottleneck.BACKGROUND_CONTENTION -> base.copy(holdCpu = true)
+            Bottleneck.BACKGROUND_CONTENTION -> base
             // Underused yet slow: stop downclocking, let load-based scaling run freely.
-            Bottleneck.UNDERUTILIZED -> base.copy(holdCpu = true, holdGpu = true)
+            Bottleneck.UNDERUTILIZED -> base
             Bottleneck.POWER_EXCESS, Bottleneck.BALANCED -> base
         }
     }

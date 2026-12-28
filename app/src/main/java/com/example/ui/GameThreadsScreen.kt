@@ -64,7 +64,6 @@ import com.example.governor.GameThreadInspectionResult
 import com.example.governor.GameThreadLogic
 import com.example.governor.GameThreadPreset
 import com.example.governor.GameThreadStatusReason
-import com.example.governor.ObservedThreadRow
 import com.example.model.GovernorConfig
 import com.example.model.HardwareSpec
 import com.example.model.InstalledAppInfo

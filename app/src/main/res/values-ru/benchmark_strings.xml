@@ -5,8 +5,6 @@
     <string name="bench_intro">Фиксированные нагрузки на CPU и GPU, измеренные на этом телефоне. Не трогайте его до конца.</string>
     <string name="bench_mode_mine">Мои настройки</string>
     <string name="bench_mode_free">Без ограничений</string>
-    <string name="bench_mode_mine_desc">Регулятор работает с текущими настройками. Он должен быть включён.</string>
-    <string name="bench_mode_free_desc">Регулятор приостанавливается и затем восстанавливается. Тепловая защита ядра остаётся включённой.</string>
     <string name="bench_limits">Остановка при CPU %1$.0f °C, GPU %2$.0f °C (ваши пороги) или батарее %3$.0f °C.</string>
     <string name="bench_needs">Нужно %1$d%% заряда, без зарядки, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, батарея ≤ %4$.0f °C. Яркость фиксируется на 40%%.</string>
     <string name="bench_ignore">Игнорировать тепловую защиту</string>

@@ -55,9 +55,6 @@ object PollPolicy {
     /** No touch for this long before the device can count as calm. */
     const val TOUCH_QUIET_MS = 1_500L
 
-    /** v6.0.0: total CPU load inside one stretched sleep slice that ends the stretch immediately. */
-    const val STRETCH_WAKE_LOAD_PCT = 40f
-
     /** Marker for "not currently calm". */
     private const val NOT_CALM = -1L
 

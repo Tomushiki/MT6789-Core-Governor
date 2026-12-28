@@ -120,12 +120,12 @@ class BenchmarkController(context: Context, private val host: BenchmarkHost) {
     }
 
     @Synchronized
-    fun startCalibration() {
+    fun startCalibration(extended: Boolean = false) {
         if (busy) return
-        launchRun(calibrating = true) { calibrate() }
+        launchRun(calibrating = true) { calibrate(extended) }
     }
 
-    private suspend fun calibrate() {
+    private suspend fun calibrate(extended: Boolean) {
         val ignore = _state.value.ignoreThermal
         val hw = host.hardware()
         val first = sensors.sample(hw)
@@ -157,7 +157,7 @@ class BenchmarkController(context: Context, private val host: BenchmarkHost) {
                     _state.update { it.copy(step = step, steps = steps, testKey = label, coolingDown = cooling) }
                 }
                 override fun isCool(sample: BenchSample) = BenchmarkRules.isCool(sample.env, limits(ignore))
-            })
+            }, extended)
             finish(runner.run(), runner.expected(), ignore)
         } finally {
             withContext(NonCancellable) {

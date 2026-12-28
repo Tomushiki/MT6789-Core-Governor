@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">App usage</string>
+    <string name="usage_hint">Average load while each app was on screen, for the whole phone. Recorded while the governor runs.</string>
+    <string name="usage_hours">%1$d h</string>
+    <string name="usage_minutes">%1$d min</string>
+    <string name="usage_empty">No data for this period yet.</string>
+    <string name="usage_refresh">Refresh</string>
+</resources>

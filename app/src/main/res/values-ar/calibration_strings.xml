@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · النتيجة %2$s · %3$d mW · %4$s لكل واط فوق الخمول</string>
     <string name="cal_half">%1$s عند حمل 50%%: ‏%2$d%% من طاقة الحمل الكامل</string>
     <string name="cal_combined_row">معًا عند تردد %1$d%% وحمل %2$d%%: المقاس %3$d mW، المتوقع %4$d mW</string>
+    <string name="cal_start_extended">معايرة موسّعة (أطول)</string>
 </resources>

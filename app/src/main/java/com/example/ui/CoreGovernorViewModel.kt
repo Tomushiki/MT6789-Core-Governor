@@ -80,7 +80,6 @@ import com.example.model.AutoTuneMode
 import com.example.model.AutoTuneParam
 import com.example.model.CompositeScoreWeights
 import com.example.model.EfficiencyMode
-import com.example.model.ExplorationRate
 import com.example.model.FreqRange
 import com.example.model.GovernorConfig
 import com.example.model.GovernorMode
@@ -357,6 +356,14 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     /** v6.0.0: how often the screens take a telemetry sample (100-2000 ms, default 500 = about 2 Hz). */
     fun updateUiFeedInterval(ms: Int) {
         engine.updateConfig { it.copy(uiFeedIntervalMs = ms.coerceIn(100, 2000)) }
+    }
+
+    fun setSafetyFloorEnabled(enabled: Boolean) {
+        engine.updateConfig { it.copy(safetyFloorEnabled = enabled) }
+    }
+
+    fun setPhoenixBoost(enabled: Boolean, budgetW: Float) {
+        engine.updateConfig { it.copy(phoenixBoostEnabled = enabled, phoenixBudgetW = budgetW.coerceIn(0f, 25f)) }
     }
 
     fun updateSafetyFloor(pct: Float) {
@@ -779,12 +786,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { cfg -> cfg.copy(smoothFixDrift = enabled) }
     }
 
-    fun setSmoothSliceAuto(enabled: Boolean) {
-        // Switching learning on starts from scratch (forgets earlier results); switching it off keeps nothing in use.
-        engine.updateConfig { cfg ->
-            cfg.copy(smoothSliceAuto = enabled, smoothLearnedSlices = if (enabled) "" else cfg.smoothLearnedSlices)
-        }
-    }
 
     fun setSmoothPowerLimit(enabled: Boolean) {
         engine.updateConfig { cfg ->
@@ -1032,8 +1033,9 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.metrics.setLiveVisible(visible)
     }
 
+    fun setPowerSamplerVisible(visible: Boolean) = engine.powerModel.setUiVisible(visible)
+
     fun setEnergyTabVisible(visible: Boolean) {
-        engine.powerModel.setUiVisible(visible)
         engine.batteryEstimator.setUiVisible(visible)
         engine.setSmartUiVisible(visible)
     }
@@ -1092,19 +1094,15 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun updateEfficiencySettings(
-        learningEnabled: Boolean? = null,
-        efficiencyEnabled: Boolean? = null,
+        orchestratorEnabled: Boolean? = null,
         efficiencyMode: EfficiencyMode? = null,
-        minConfidencePct: Int? = null,
-        explorationRate: ExplorationRate? = null
+        minConfidencePct: Int? = null
     ) {
         engine.updateConfig { cfg ->
             cfg.copy(
-                powerModelLearningEnabled = learningEnabled ?: cfg.powerModelLearningEnabled,
-                efficiencyLearningEnabled = efficiencyEnabled ?: cfg.efficiencyLearningEnabled,
+                orchestratorEnabled = orchestratorEnabled ?: cfg.orchestratorEnabled,
                 efficiencyMode = efficiencyMode ?: cfg.efficiencyMode,
-                minConfidencePct = (minConfidencePct ?: cfg.minConfidencePct).coerceIn(20, 95),
-                explorationRate = explorationRate ?: cfg.explorationRate
+                minConfidencePct = (minConfidencePct ?: cfg.minConfidencePct).coerceIn(20, 95)
             )
         }
     }

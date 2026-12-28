@@ -3,8 +3,6 @@
     <string name="nav_memory">Memória</string>
     <string name="log_sub_log">Registro</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">RAM</string>
-    <string name="mem_ram_line">%1$s livre de %2$s · em cache %3$s</string>
     <string name="mem_swap_line">Swap em uso: %1$s de %2$s</string>
     <string name="mem_refresh">Atualizar</string>
     <string name="mem_title_zram">ZRAM</string>

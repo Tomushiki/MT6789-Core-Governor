@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · امتیاز %2$s · %3$d mW · %4$s به ازای هر وات بالاتر از حالت بیکار</string>
     <string name="cal_half">%1$s در بار 50%%: ‏%2$d%% از توان بار کامل</string>
     <string name="cal_combined_row">با هم در فرکانس %1$d%% و بار %2$d%%: اندازه‌گیری %3$d mW، پیش‌بینی %4$d mW</string>
+    <string name="cal_start_extended">کالیبراسیون طولانی‌تر</string>
 </resources>

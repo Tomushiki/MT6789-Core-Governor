@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">Mức dùng theo ứng dụng</string>
+    <string name="usage_hint">Tải trung bình của cả máy khi mỗi ứng dụng ở trên màn hình. Ghi lại khi governor đang chạy.</string>
+    <string name="usage_hours">%1$d giờ</string>
+    <string name="usage_minutes">%1$d phút</string>
+    <string name="usage_empty">Chưa có dữ liệu cho khoảng này.</string>
+    <string name="usage_refresh">Làm mới</string>
+</resources>

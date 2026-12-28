@@ -21,6 +21,7 @@ import com.example.model.minimalYFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -71,11 +72,13 @@ class MinimalOverlayController(
                     remove()
                 } else {
                     // Only listen to telemetry while visible.
+                    // StateFlow keeps only the newest value, so waiting here skips the ticks in between.
                     engine.telemetry.collect {
                         if (Settings.canDrawOverlays(appContext)) {
                             hud = readHud(cfg, it)
-                            draw(cfg, MinimalBars.build(it, cfg.minimalOwnPeak))
+                            draw(cfg, MinimalBars.quantize(MinimalBars.build(it, cfg.minimalOwnPeak)))
                         }
+                        delay(MinimalBars.redrawIntervalMs(cfg.overlayRefreshMs))
                     }
                 }
             }

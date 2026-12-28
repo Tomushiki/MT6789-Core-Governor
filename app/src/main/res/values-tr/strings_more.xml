@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">%1$s konumunu sıfırla</string>
     <string name="power_smooth_min_conf">Yumuşak sınır: asgari model güveni</string>
     <string name="power_smooth_min_conf_desc">Yumuşak sınırın iki kademe arasında geçiş yapması için gereken ortalama model güveni. Düşük = daha erken devreye girer (daha az hassas), yüksek = daha iyi eğitilmiş modeli bekler. Etkin değilken günlük, güncel ortalamayı gösterir.</string>
-    <string name="power_smooth_slice">Yumuşak sınır: dilim uzunluğu</string>
-    <string name="power_smooth_slice_start">%1$d ms (başlangıç)</string>
-    <string name="power_smooth_slice_desc">Yumuşak sınırın iki frekans kademesinden birinde kaldığı en kısa süre. Daha kısa = daha ince ve dengeli ortalama güç, ama root kabuğu üzerinden daha fazla frekans yazımı. 50 ms, 4.0.9 öncesindeki davranıştır; WriteLat günlük satırı yazımların gerçekte ne kadar sürdüğünü gösterir.</string>
-    <string name="power_smooth_slice_auto">Dilim uzunluğunu otomatik öğren</string>
-    <string name="power_smooth_slice_auto_desc">Daha kısa dilimleri, her seferinde bir CPU kümesinde, yalnızca güç sınırı altındaki uzun ve kararlı oyun oturumlarında dener. Daha kısa bir dilim, yalnızca aşım veya FPS kararlılığı iyileştiği ve hiçbir şey kötüleşmediği sürece tutulur; aksi halde son iyi dilime dönülür. Asla 30 ms\'nin altına inmez. Her değişiklik SmoothSlice olarak günlüğe yazılır. Kaydırıcı başlangıç noktasıdır.</string>
     <string name="power_smooth_fix_drift">Yumuşak sınır: çekirdek geçersiz kılmalarını düzelt</string>
     <string name="power_smooth_fix_drift_desc">Çekirdek veya üretici kodu yumuşak sınırın arkasındaki frekans sınırlarını değiştirdiğinde değer yeniden yazılır (küme başına en fazla 0,4 sn\'de bir, sıcaklık sınırı etkinken asla). Kapalı = geçersiz kılma bir sonraki geçişe kadar kalır. Günlük kaç tanesinin düzeltildiğini gösterir (CpuDrift).</string>
     <string name="power_smooth">Yumuşak güç sınırı</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">Özel eşleme yokken yedek: Main/Render iş parçacıklarını temkinli biçimde Big (6-7), Worker iş parçacıklarını Mid (3-5) çekirdeklerine atar.</string>
     <string name="gtc_status_enabled">ETKİN</string>
     <string name="gtc_status_disabled">KAPALI</string>
-    <string name="gtc_summary_desc">Oyun modunda taskset ile oyun iş parçacıklarını belirli CPU çekirdeklerine sabitler.</string>
-    <string name="gtc_open_button">Oyun iş parçacıklarını aç (%1$d)</string>
     <string name="gtc_session_header">ÖN PLANDAKİ OYUN VE CANLI İŞ PARÇACIKLARI</string>
     <string name="gtc_refresh_btn">Yenile</string>
     <string name="gtc_refreshing_btn">Yenileniyor…</string>

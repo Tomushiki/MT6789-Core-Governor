@@ -120,8 +120,11 @@ private fun CalibrationProgress(controller: BenchmarkController, state: BenchUiS
 private fun CalibrationActions(controller: BenchmarkController, state: BenchUiState) {
     var confirmClear by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
-    Button(onClick = controller::startCalibration, enabled = !state.running, modifier = Modifier.fillMaxWidth().testTag("cal_start")) {
+    Button(onClick = { controller.startCalibration() }, enabled = !state.running, modifier = Modifier.fillMaxWidth().testTag("cal_start")) {
         Text(stringResource(R.string.cal_start))
+    }
+    OutlinedButton(onClick = { controller.startCalibration(extended = true) }, enabled = !state.running, modifier = Modifier.fillMaxWidth().testTag("cal_start_extended")) {
+        Text(stringResource(R.string.cal_start_extended))
     }
     val m = state.model
     Note(

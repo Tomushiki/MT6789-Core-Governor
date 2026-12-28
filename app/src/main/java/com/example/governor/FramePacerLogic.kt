@@ -99,8 +99,6 @@ object FramePacerLogic {
 
     fun clampDecayMs(value: Long): Long = value.coerceIn(100L, 10_000L)
 
-    fun clampCooldownMs(value: Long): Long = value.coerceIn(0L, 5_000L)
-
     fun clampDutyPct(value: Int): Int = value.coerceIn(10, 100)
 
     /**
@@ -129,8 +127,6 @@ object FramePacerLogic {
         val next = currentMask and allowedMask
         return if (next == 0L) currentMask else next
     }
-
-    fun maskBit(cpu: Int): Long = if (cpu in 0..63) (1L shl cpu) else 0L
 
     fun coresToMask(cores: Set<Int>): Long {
         var m = 0L
@@ -182,8 +178,6 @@ object FramePacerLogic {
     }
 
     enum class MissCause { NONE, CPU_RUNNABLE_WAIT, SLOW_CORE, THERMAL_POWER_CAP, GPU_BOUND, BLOCKED_IO, UNKNOWN }
-
-    data class ProcRef(val pid: Int, val role: PidRole)
 
     data class RawThread(
         val pid: Int,
@@ -665,11 +659,5 @@ object FramePacerLogic {
             line.substring(RENICE_OK_PREFIX.length).toIntOrNull()?.let { ok.add(it) }
         }
         return ok
-    }
-
-    fun effectivePreferredCores(availableCores: Set<Int>, affinityMask: Long): Set<Int> {
-        val out = LinkedHashSet<Int>()
-        for (c in availableCores.sorted()) if (c in 0..7 && (affinityMask and (1L shl c)) != 0L) out.add(c)
-        return out
     }
 }

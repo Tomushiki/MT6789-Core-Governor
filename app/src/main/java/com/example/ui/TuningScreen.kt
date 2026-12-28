@@ -27,7 +27,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -44,7 +43,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
@@ -58,10 +56,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Save
@@ -75,8 +71,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,9 +114,6 @@ import com.example.governor.SensorPinner
 import com.example.governor.ThermalSensorSelector
 import com.example.model.FreqRange
 import com.example.model.GovernorConfig
-import com.example.model.overlayCompactScaleFor
-import com.example.model.overlayExpandedScaleFor
-import com.example.model.overlayPosPm
 import com.example.model.overlayBgOpacityFor
 import com.example.model.overlayTextScaleFor
 import com.example.model.OVERLAY_TEXT_SCALE_MAX_PCT
@@ -269,6 +260,8 @@ fun TuningScreen(
     onUpdateAdaptivePollMax: (Long) -> Unit,
     onUpdateUiFeedInterval: (Int) -> Unit,
     onUpdateSafetyFloor: (Float) -> Unit,
+    onSetSafetyFloorEnabled: (Boolean) -> Unit = {},
+    onSetPhoenixBoost: (Boolean, Float) -> Unit = { _, _ -> },
     onUpdateStartOnBoot: (Boolean) -> Unit,
     onUpdateCpuLoadUsesBusiestCore: (Boolean) -> Unit,
     onUpdateCpuBaseGovernor: (String) -> Unit = {},
@@ -361,7 +354,6 @@ fun TuningScreen(
     onSetSmoothPowerLimit: (Boolean) -> Unit,
     onSetSmoothMinConfidence: (Int) -> Unit,
     onSetSmoothSliceMs: (Int) -> Unit,
-    onSetSmoothSliceAuto: (Boolean) -> Unit,
     onSetSmoothFixDrift: (Boolean) -> Unit,
     onUpdateAfterburn: (
         enabled: Boolean?,
@@ -841,12 +833,25 @@ fun TuningScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
+                        PhoenixBoostCard(config = config, onSet = onSetPhoenixBoost)
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        SettingSwitchRow(
+                            title = stringResource(R.string.safety_floor_deprecated_title),
+                            explanation = stringResource(R.string.safety_floor_deprecated_desc),
+                            checked = config.safetyFloorEnabled,
+                            onCheckedChange = onSetSafetyFloorEnabled,
+                            testTag = "safety_floor_switch"
+                        )
+
                         SettingSliderRow(
                             title = stringResource(R.string.tuning_safety_floor),
                             valueText = "${config.safetyFloorPct.roundToInt()}%",
                             explanation = stringResource(R.string.tuning_safety_floor_desc),
                             value = config.safetyFloorPct,
                             valueRange = 10f..70f,
+                            enabled = config.safetyFloorEnabled,
                             onValueChange = { onUpdateSafetyFloor(it.roundToInt().toFloat()) },
                             testTag = "safety_floor_slider"
                         )
@@ -1682,7 +1687,6 @@ fun TuningScreen(
                         onSetSmoothPowerLimit = onSetSmoothPowerLimit,
                         onSetSmoothMinConfidence = onSetSmoothMinConfidence,
                         onSetSmoothSliceMs = onSetSmoothSliceMs,
-                        onSetSmoothSliceAuto = onSetSmoothSliceAuto,
                         onSetSmoothFixDrift = onSetSmoothFixDrift
                     )
                 }

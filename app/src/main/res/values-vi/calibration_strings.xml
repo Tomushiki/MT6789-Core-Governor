@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · điểm %2$s · %3$d mW · %4$s mỗi W trên mức nghỉ</string>
     <string name="cal_half">%1$s ở tải 50%%: %2$d%% công suất toàn tải</string>
     <string name="cal_combined_row">Cùng lúc ở xung %1$d%%, tải %2$d%%: đo được %3$d mW, dự đoán %4$d mW</string>
+    <string name="cal_start_extended">Hiệu chuẩn mở rộng (lâu hơn)</string>
 </resources>

@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">Сбросить положение: %1$s</string>
     <string name="power_smooth_min_conf">Плавный лимит: минимальная уверенность модели</string>
     <string name="power_smooth_min_conf_desc">Средняя уверенность модели, необходимая, чтобы плавный лимит переключался между двумя ступенями. Ниже = включается раньше (менее точно), выше = ждёт лучше обученную модель. Когда лимит не активен, в журнале показана текущая средняя.</string>
-    <string name="power_smooth_slice">Плавный лимит: длина интервала</string>
-    <string name="power_smooth_slice_start">%1$d мс (начало)</string>
-    <string name="power_smooth_slice_desc">Наименьшее время, которое плавный лимит держится на одной из двух ступеней частоты. Короче = точнее и ровнее средняя мощность, но больше записей частоты через root-оболочку. 50 мс — поведение до 4.0.9; строка журнала WriteLat показывает реальное время записи.</string>
-    <string name="power_smooth_slice_auto">Подбирать длину интервала автоматически</string>
-    <string name="power_smooth_slice_auto_desc">Пробует более короткие интервалы по одному кластеру CPU, только во время долгих стабильных игровых сессий под лимитом мощности. Более короткий интервал сохраняется, только пока улучшаются превышение лимита или стабильность FPS и ничего не ухудшается; иначе возвращается последний хороший. Не короче 30 мс. Каждое изменение записывается как SmoothSlice. Ползунок задаёт отправную точку.</string>
     <string name="power_smooth_fix_drift">Плавный лимит: исправлять переопределения ядра</string>
     <string name="power_smooth_fix_drift_desc">Когда ядро или код производителя меняет пределы частоты за плавным лимитом, значение записывается снова (не чаще чем раз в 0,4 с на кластер и никогда при активном температурном ограничении). Выкл. = переопределение остаётся до следующего переключения. В журнале видно, сколько исправлено (CpuDrift).</string>
     <string name="power_smooth">Плавный лимит мощности</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">Запасной вариант, если нет своих привязок: осторожно назначает потоки Main/Render на Big (6-7), а потоки Worker — на Mid (3-5).</string>
     <string name="gtc_status_enabled">АКТИВНО</string>
     <string name="gtc_status_disabled">ВЫКЛ.</string>
-    <string name="gtc_summary_desc">Закрепляет потоки игры за конкретными ядрами CPU через taskset в режиме «Игра».</string>
-    <string name="gtc_open_button">Открыть потоки игры (%1$d)</string>
     <string name="gtc_session_header">ИГРА НА ПЕРЕДНЕМ ПЛАНЕ И ЖИВЫЕ ПОТОКИ</string>
     <string name="gtc_refresh_btn">Обновить</string>
     <string name="gtc_refreshing_btn">Обновление…</string>

@@ -16,9 +16,6 @@
 package com.example.governor
 
 import com.example.model.BatteryState
-import com.example.model.EfficiencyMode
-import com.example.model.ExplorationRate
-import com.example.model.GpuOpp
 import com.example.model.HardwareSpec
 import com.example.model.LogLevel
 import kotlinx.coroutines.CoroutineScope
@@ -28,19 +25,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
-import kotlin.math.roundToInt
-import kotlin.random.Random
 
 data class ComponentFreqCurvePoint(
     val freqMhz: Int,
@@ -60,8 +55,6 @@ data class ComponentPowerSummary(
 )
 
 data class PowerModelUiSnapshot(
-    val learningEnabled: Boolean = true,
-    val efficiencyEnabled: Boolean = false,
     val totalSamples: Long = 0L,
     val overallConfidencePct: Float = 0f,
     val scenariosLearned: Int = 0,
@@ -71,11 +64,6 @@ data class PowerModelUiSnapshot(
     val liveEstimatedMw: Float = 0f,
     val liveErrorPct: Float = 0f,
     val activeScenario: String = "idle",
-    val backoffActive: Boolean = false,
-    val backoffRemainingSec: Int = 0,
-    val efficiencySavingsPct: Float = 0f,
-    val samplesSkippedCharging: Long = 0L,
-    val learningPausedCharging: Boolean = false,
     val batteryState: BatteryState = BatteryState.DISCHARGING,
     val components: List<ComponentPowerSummary> = emptyList()
 )
@@ -113,25 +101,10 @@ class PowerModel(
         const val MAX_FILE_BYTES = 1536 * 1024
         const val MAX_COUNT = 1_000_000_000L
         private const val MAX_RAW_COUNT = 1_000_000
-        const val AUTO_SAVE_INTERVAL_MS = 5 * 60 * 1000L
-        private const val DECAY_FACTOR = 0.9995f
         /** v4.0.6 faster learning: confidence curve time constant in samples (was 16: ~60% at 14 samples, now ~60% at 8). */
         private const val CONF_TAU_SAMPLES = 9f
         /** Share of the neighbour's confidence a never-visited frequency inherits when its power is interpolated (was 0.45). */
         private const val INTERP_CONF_FACTOR = 0.7f
-        /** Multiplier on the per-sample correction step (was 1.0). */
-        private const val FAST_STEP_BOOST = 1.35f
-        private const val BACKOFF_DURATION_MS = 8_000L
-        private const val STEP_COOLDOWN_MS = 600L
-        private const val EXPLORE_HOLD_MS = 1_500L
-        private const val EXPLORE_COOLDOWN_MS = 6_000L
-        private const val BATTERY_STATE_SETTLE_MS = 5_000L
-        /** v7.0.0 clean-window learning: a single frequency change with stable load gets this stronger step. */
-        private const val CLEAN_WINDOW_LEARNING_RATE = 0.38f
-        private const val CLEAN_LOAD_STABLE_PCT = 12f
-        private const val CLEAN_GAP_MIN_MS = 250L
-        private const val CLEAN_GAP_MAX_MS = 2_500L
-        private const val CLEAN_BRIGHTNESS_TOLERANCE_PCT = 2f
 
         fun utilBand(utilPct: Float): Int = when {
             utilPct < 10f -> 0
@@ -192,8 +165,6 @@ class PowerModel(
         var isGame: Boolean = false
         var fgPkg: String = ""
         var fps: Float = -1f
-        var learningEnabled: Boolean = true
-        var efficiencyEnabled: Boolean = false
         var clusterCount: Int = 0
         val clusterPolicyIds = IntArray(MAX_CLUSTERS)
         val clusterFreqMhz = IntArray(MAX_CLUSTERS)
@@ -202,19 +173,8 @@ class PowerModel(
         var gpuAvailable: Boolean = false
         var gpuFreqMhz: Int = 0
         var gpuUtilPct: Float = 0f
-        var brightnessPct: Float = -1f
     }
 
-    private data class SelectorDecisionState(
-        var lastDecisionMs: Long = 0L,
-        var lastTargetKhz: Long = 0L,
-        var lastStandardKhz: Long = 0L,
-        var lastWasLowered: Boolean = false,
-        var lastBucketKey: Long = -1L,
-        var exploreTargetKhz: Long = 0L,
-        var exploreUntilMs: Long = 0L,
-        var lastExploreAtMs: Long = 0L
-    )
 
     private val stageLock = Any()
     private val staging = TickStagingSlot()
@@ -225,7 +185,7 @@ class PowerModel(
     // v5.5.3: prediction memo. The control loop asks for the same component/frequency/load several times per tick
     // (power split, then every smooth-limiter ladder step). A hit returns the same immutable Pair, so it costs no model
     // work and no allocation. Entries are valid only for the [predGen] they were stored under: every place that changes
-    // what predictPowerMw can return (hardware spec, learning step, reset, load, backoff penalty) calls bumpPredGen()
+    // what predictPowerMw can return (hardware spec, reset, load, backoff penalty) calls bumpPredGen()
     // inside modelLock, and the engine also calls invalidatePredictionCache() at the start of every control tick, so
     // nothing is ever reused across ticks. Guarded by modelLock like the model itself.
     private val predCacheSize = 128
@@ -254,46 +214,25 @@ class PowerModel(
     private var calibrated: CalibratedBase? = null
     private var baselineMw: Float = 650f
     private var totalSamples: Long = 0L
-    private var rollingMadMw: Float = 600f
     private var dirty: Boolean = false
     private var lastSavedMs: Long = 0L
 
-    // Previous 1 Hz state for transient jump filtering and v7.0 clean-window attribution
-    private var prevHasSample = false
-    private var prevSampleWatts = 0f
-    private var prevSampleTimestampMs = 0L
-    private var prevSampleBrightnessPct = -1f
-    private var prevSampleWasFreshReading = false
-    private var prevActiveCount = 0
-    private var prevSampleActiveIds: Set<String> = emptySet()
-    private val prevSampleFreqMhz = HashMap<String, Int>()
-    private val prevSampleUtilPct = HashMap<String, Float>()
     private var recentAbsErrorPctEma = -1f
     private var recentErrorSamples = 0
-    private var cleanWindowUpdates = 0L
 
     // Live diagnostics (updated at ~1 Hz)
     private var liveMeasuredMw = 0f
     private var liveEstimatedMw = 0f
     private var liveActiveScenario = "idle"
-    private var liveLearningEnabled = true
-    private var liveEfficiencyEnabled = false
     private var lastTrainBatteryState = BatteryState.DISCHARGING
-    private var lastBatteryFlipMs = 0L
-    private var samplesSkippedCharging = 0L
     private val liveCompFreqMhz = HashMap<String, Int>()
     private val liveCompUtilPct = HashMap<String, Float>()
-    private var smoothedSavingsPct = 0f
-    private var lastMinuteLogMs = 0L
-
-    // Stage 2 efficiency control state
-    private val selectorStates = HashMap<String, SelectorDecisionState>()
-    private var backoffUntilMs = 0L
-    private var lastModeLogKey: String? = null
-    private var lastBackoffLogMs = 0L
 
     @Volatile
     private var uiVisible: Boolean = false
+    @Volatile
+    private var controlNeedsSamples = false
+    private val samplerWanted = MutableStateFlow(false)
     private var samplerJob: Job? = null
     private var appScope: CoroutineScope? = null
 
@@ -302,9 +241,25 @@ class PowerModel(
 
     fun setUiVisible(visible: Boolean) {
         uiVisible = visible
+        updateSamplerWanted()
         if (visible) {
             refreshUiSnapshotNow()
         }
+    }
+
+    /** The orchestrator reads [recentErrorPct], so sampling must also run while it is on. */
+    fun setControlNeedsSamples(needed: Boolean) {
+        if (needed == controlNeedsSamples) return
+        controlNeedsSamples = needed
+        updateSamplerWanted()
+    }
+
+    @Synchronized
+    private fun updateSamplerWanted() {
+        val wanted = uiVisible || controlNeedsSamples
+        // An error figure from before a pause is stale: collect fresh samples before trusting it again.
+        if (wanted && !samplerWanted.value) synchronized(modelLock) { recentErrorSamples = 0 }
+        samplerWanted.value = wanted
     }
 
     fun start(scope: CoroutineScope) {
@@ -312,6 +267,7 @@ class PowerModel(
         if (samplerJob?.isActive == true) return
         samplerJob = scope.launch(Dispatchers.Default) {
             while (isActive) {
+                samplerWanted.first { it }
                 delay(1_000L)
                 processLatestSampleIfDue()
             }
@@ -336,6 +292,14 @@ class PowerModel(
 
     private var jointLoad = false
 
+    fun calibrationBase(): CalibratedBase? = synchronized(modelLock) { calibrated }
+
+    val hasCalibration: Boolean get() = synchronized(modelLock) { calibrated != null }
+
+    /** The app sets this false: a calibrated part then uses the calibration only, not old learned samples. */
+    @Volatile
+    var blendLearnedIntoCalibration = true
+
     /** True while CPU and GPU are both busy, so the measured combined correction applies. */
     fun setJointLoad(joint: Boolean) {
         synchronized(modelLock) {
@@ -359,6 +323,7 @@ class PowerModel(
     private fun calibratedPredictLocked(
         curve: CalibratedCurve, key: Long, freqMhz: Int, prior: Float, scenarioKey: String
     ): Pair<Float, Float> {
+        if (!blendLearnedIntoCalibration) return prior to (curve.at(freqMhz).second * 100f).coerceIn(0f, 100f)
         val (learned, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
         return (prior + (learned - prior) * conf01) to (max(conf01, curve.at(freqMhz).second) * 100f).coerceIn(0f, 100f)
     }
@@ -425,8 +390,6 @@ class PowerModel(
         isGame: Boolean,
         fgPkg: String,
         fps: Float,
-        learningEnabled: Boolean,
-        efficiencyEnabled: Boolean,
         clusterCount: Int,
         clusterPolicyIds: IntArray,
         clusterFreqMhz: IntArray,
@@ -435,8 +398,7 @@ class PowerModel(
         gpuAvailable: Boolean,
         gpuFreqMhz: Int,
         gpuUtilPct: Float,
-        batteryState: BatteryState = if (isCharging) BatteryState.CHARGING else BatteryState.DISCHARGING,
-        brightnessPct: Float = -1f
+        batteryState: BatteryState = if (isCharging) BatteryState.CHARGING else BatteryState.DISCHARGING
     ) {
         synchronized(stageLock) {
             staging.timestampMs = timestampMs
@@ -448,8 +410,6 @@ class PowerModel(
             staging.isGame = isGame
             staging.fgPkg = fgPkg
             staging.fps = fps
-            staging.learningEnabled = learningEnabled
-            staging.efficiencyEnabled = efficiencyEnabled
             val n = clusterCount.coerceIn(0, MAX_CLUSTERS)
             staging.clusterCount = n
             for (i in 0 until n) {
@@ -461,7 +421,6 @@ class PowerModel(
             staging.gpuAvailable = gpuAvailable
             staging.gpuFreqMhz = gpuFreqMhz
             staging.gpuUtilPct = gpuUtilPct
-            staging.brightnessPct = brightnessPct
             staging.seq += 1L
         }
     }
@@ -475,8 +434,6 @@ class PowerModel(
         var isSleepSaving = false
         var isGame = false
         var fgPkg = ""
-        var learningEnabled = true
-        var efficiencyEnabled = false
         var clusterCount = 0
         val policyIds = IntArray(MAX_CLUSTERS)
         val freqMhz = IntArray(MAX_CLUSTERS)
@@ -485,7 +442,6 @@ class PowerModel(
         var gpuAvailable = false
         var gpuFreqMhz = 0
         var gpuUtilPct = 0f
-        var brightnessPct = -1f
 
         synchronized(stageLock) {
             if (staging.seq == lastProcessedSeq || staging.seq == 0L) {
@@ -501,8 +457,6 @@ class PowerModel(
             isSleepSaving = staging.isSleepSaving
             isGame = staging.isGame
             fgPkg = staging.fgPkg
-            learningEnabled = staging.learningEnabled
-            efficiencyEnabled = staging.efficiencyEnabled
             clusterCount = staging.clusterCount
             for (i in 0 until clusterCount) {
                 policyIds[i] = staging.clusterPolicyIds[i]
@@ -513,10 +467,9 @@ class PowerModel(
             gpuAvailable = staging.gpuAvailable
             gpuFreqMhz = staging.gpuFreqMhz
             gpuUtilPct = staging.gpuUtilPct
-            brightnessPct = staging.brightnessPct
         }
 
-        val jsonToSave = trainStepInternal(
+        trainStepInternal(
             timestampMs = timestampMs,
             watts = watts,
             isCharging = isCharging,
@@ -524,8 +477,6 @@ class PowerModel(
             isSleepSaving = isSleepSaving,
             isGame = isGame,
             fgPkg = fgPkg,
-            learningEnabled = learningEnabled,
-            efficiencyEnabled = efficiencyEnabled,
             clusterCount = clusterCount,
             clusterPolicyIds = policyIds,
             clusterFreqMhz = freqMhz,
@@ -534,15 +485,8 @@ class PowerModel(
             gpuAvailable = gpuAvailable,
             gpuFreqMhz = gpuFreqMhz,
             gpuUtilPct = gpuUtilPct,
-            batteryState = batteryState,
-            brightnessPct = brightnessPct
+            batteryState = batteryState
         )
-
-        if (jsonToSave != null) {
-            appScope?.launch(Dispatchers.IO) {
-                writeJsonAtomically(jsonToSave)
-            } ?: writeJsonAtomically(jsonToSave)
-        }
 
         if (uiVisible) {
             refreshUiSnapshotNow()
@@ -550,8 +494,8 @@ class PowerModel(
     }
 
     /**
-     * Exposed internally for deterministic unit tests and background 1 Hz sampler.
-     * Returns serialized JSON if a periodic 5-minute save should be written now.
+     * Updates the live estimate and the recent prediction error from one sample.
+     * Internal for deterministic unit tests and the background 1 Hz sampler.
      */
     internal fun trainStepInternal(
         timestampMs: Long,
@@ -561,8 +505,6 @@ class PowerModel(
         isSleepSaving: Boolean,
         isGame: Boolean,
         fgPkg: String,
-        learningEnabled: Boolean,
-        efficiencyEnabled: Boolean,
         clusterCount: Int,
         clusterPolicyIds: IntArray,
         clusterFreqMhz: IntArray,
@@ -571,59 +513,21 @@ class PowerModel(
         gpuAvailable: Boolean,
         gpuFreqMhz: Int,
         gpuUtilPct: Float,
-        batteryState: BatteryState = if (isCharging) BatteryState.CHARGING else BatteryState.DISCHARGING,
-        brightnessPct: Float = -1f
-    ): String? {
+        batteryState: BatteryState = if (isCharging) BatteryState.CHARGING else BatteryState.DISCHARGING
+    ) {
         val scenarioKey = scenarioKeyFor(fgPkg, isGame, isInteractive)
         val measuredMw = (watts * 1000f).coerceIn(0f, 60_000f)
 
-        var shouldSaveJson: String? = null
-        var statusMsg: String? = null
-
         synchronized(modelLock) {
             bumpPredGen()
-            liveLearningEnabled = learningEnabled
-            liveEfficiencyEnabled = efficiencyEnabled
             liveActiveScenario = scenarioKey
             liveMeasuredMw = measuredMw
             if (batteryState != lastTrainBatteryState) {
                 lastTrainBatteryState = batteryState
-                lastBatteryFlipMs = timestampMs
             }
 
             val activeKeys = ArrayList<Long>(clusterCount + 1)
             val activePriors = ArrayList<Float>(clusterCount + 1)
-            val activeIds = ArrayList<String>(clusterCount + 1)
-            var totalUtilSum = 0f
-            var transientJump = false
-            var allCurrentHadPrev = prevHasSample
-            var maxLoadDelta = 0f
-            var freqChangeCount = 0
-            var singleFreqChangedId: String? = null
-
-            fun observePrev(compId: String, fMhz: Int, u: Float, maxFreqMhz: Int) {
-                if (!prevHasSample) {
-                    allCurrentHadPrev = false
-                    return
-                }
-                val hadPrevFreq = prevSampleFreqMhz[compId]
-                if (hadPrevFreq == null) {
-                    allCurrentHadPrev = false
-                }
-                val prevF = hadPrevFreq ?: fMhz
-                val prevU = prevSampleUtilPct[compId] ?: u
-                if (abs(fMhz - prevF).toFloat() / maxFreqMhz.coerceAtLeast(1) > 0.40f || abs(u - prevU) > 40f) {
-                    transientJump = true
-                }
-                if (hadPrevFreq != null) {
-                    maxLoadDelta = maxOf(maxLoadDelta, abs(u - prevU))
-                    if (hadPrevFreq != fMhz) {
-                        freqChangeCount += 1
-                        singleFreqChangedId = compId
-                    }
-                }
-            }
-
             for (i in 0 until clusterCount) {
                 val pid = clusterPolicyIds[i]
                 val compId = "cpu_$pid"
@@ -634,18 +538,12 @@ class PowerModel(
 
                 liveCompFreqMhz[compId] = fMhz
                 liveCompUtilPct[compId] = u
-                totalUtilSum += u
 
-                val maxF = (componentMetaById[compId]?.maxFreqMhz ?: max(fMhz, 2000)).coerceAtLeast(1)
-                observePrev(compId, fMhz, u, maxF)
-                prevSampleFreqMhz[compId] = fMhz
-                prevSampleUtilPct[compId] = u
 
                 if (fMhz > 0) {
                     val key = packBucketKeyLocked(compId, fMhz, utilBand(u))
                     activeKeys.add(key)
                     activePriors.add(computePriorMwLocked(compId, fMhz, u))
-                    activeIds.add(compId)
                 }
             }
 
@@ -657,32 +555,13 @@ class PowerModel(
 
                 liveCompFreqMhz[compId] = fMhz
                 liveCompUtilPct[compId] = u
-                totalUtilSum += u
 
-                val maxF = (componentMetaById[compId]?.maxFreqMhz ?: max(fMhz, 900)).coerceAtLeast(1)
-                observePrev(compId, fMhz, u, maxF)
-                prevSampleFreqMhz[compId] = fMhz
-                prevSampleUtilPct[compId] = u
 
                 val key = packBucketKeyLocked(compId, fMhz, utilBand(u))
                 activeKeys.add(key)
                 activePriors.add(computePriorMwLocked(compId, fMhz, u))
-                activeIds.add(compId)
             }
-            val currentActiveCount = activeKeys.size
-            val currentActiveIds = activeIds.toSet()
-            val activeSetSame = prevHasSample && allCurrentHadPrev && currentActiveCount == prevActiveCount &&
-                currentActiveIds == prevSampleActiveIds
-            val prevTimestampMs = prevSampleTimestampMs
-            val prevBrightness = prevSampleBrightnessPct
-            val prevWasFreshReading = prevSampleWasFreshReading
-
-            val prevWatts = prevSampleWatts
-            val wasHasPrev = prevHasSample
-            prevHasSample = true
-            prevSampleWatts = watts
-
-            // Compute live model prediction even if we skip learning on this sample
+            // Live model prediction for this sample
             var estSum = baselineMw
             for (idx in activeKeys.indices) {
                 estSum += predictBucketMwLocked(activeKeys[idx], activePriors[idx], scenarioKey).first
@@ -690,14 +569,8 @@ class PowerModel(
             liveEstimatedMw = estSum
 
             val isDischargeState = !isCharging && batteryState == BatteryState.DISCHARGING
-            val settledAfterFlip = (timestampMs - lastBatteryFlipMs) >= BATTERY_STATE_SETTLE_MS
-            if (learningEnabled && isInteractive && !isSleepSaving && !isDischargeState) {
-                samplesSkippedCharging = min(samplesSkippedCharging + 1L, MAX_COUNT)
-            }
 
             val powerValid = watts.isFinite() && watts > 0.05f && watts <= 60f
-            val powerJump = wasHasPrev && abs((watts - prevWatts) * 1000f) > 2500f && transientJump
-
             // v7.0: recent prediction error gates predictive control; it is measured on valid discharging ticks.
             if (isInteractive && !isSleepSaving && isDischargeState && powerValid && activeKeys.isNotEmpty()) {
                 val errPct = (abs(estSum - measuredMw) / max(measuredMw, 50f) * 100f).coerceIn(0f, 200f)
@@ -706,155 +579,7 @@ class PowerModel(
                 recentErrorSamples = min(recentErrorSamples + 1, MAX_RAW_COUNT)
             }
 
-            val brightnessStable = when {
-                !prevHasSample -> true
-                brightnessPct >= 0f && prevBrightness >= 0f ->
-                    abs(brightnessPct - prevBrightness) <= CLEAN_BRIGHTNESS_TOLERANCE_PCT
-                brightnessPct < 0f && prevBrightness < 0f -> true
-                else -> false
-            }
-
-            val sampleClean = learningEnabled &&
-                isInteractive &&
-                !isSleepSaving &&
-                isDischargeState &&
-                settledAfterFlip &&
-                powerValid &&
-                activeKeys.isNotEmpty() &&
-                !powerJump &&
-                !transientJump &&
-                brightnessStable
-
-            val gapMs = timestampMs - prevTimestampMs
-            val freshGap = prevTimestampMs > 0L && gapMs in CLEAN_GAP_MIN_MS..CLEAN_GAP_MAX_MS
-            val singleFreqId = singleFreqChangedId
-            val cleanWindow = sampleClean &&
-                prevWasFreshReading &&
-                freshGap &&
-                activeSetSame &&
-                maxLoadDelta <= CLEAN_LOAD_STABLE_PCT &&
-                freqChangeCount == 1 &&
-                singleFreqId != null
-            val cleanChangedIndex = if (cleanWindow && singleFreqId != null) activeIds.indexOf(singleFreqId) else -1
-
-            if (sampleClean) {
-                val error = measuredMw - estSum
-                val outlierThreshold = max(1800f, 3.8f * rollingMadMw)
-                val isOutlier = totalSamples >= 20L && abs(error) > outlierThreshold
-
-                // Adapt rolling MAD gently
-                val absErr = abs(error).coerceAtMost(6000f)
-                val madAlpha = if (isOutlier) 0.01f else 0.06f
-                rollingMadMw = (rollingMadMw + (absErr - rollingMadMw) * madAlpha).coerceIn(120f, 3500f)
-
-                if (!isOutlier) {
-                    val scenario = getOrCreateScenarioLocked(scenarioKey, timestampMs)
-                    scenario.sampleCount = min(scenario.sampleCount + 1L, MAX_COUNT)
-                    scenario.lastAccessMs = timestampMs
-
-                    if (cleanChangedIndex >= 0) {
-                        // v7.0 clean window: exactly one component's clock changed while load stayed stable,
-                        // so the watt residual is credited to that component's new bucket with a stronger step.
-                        val key = activeKeys[cleanChangedIndex]
-                        val prior = activePriors[cleanChangedIndex]
-                        val cleanDelta = error * CLEAN_WINDOW_LEARNING_RATE
-                        updateBucketLocked(globalBuckets, key, prior, cleanDelta, timestampMs)
-                        updateBucketLocked(scenario.buckets, key, prior, cleanDelta * 1.15f, timestampMs)
-                        cleanWindowUpdates = min(cleanWindowUpdates + 1L, MAX_COUNT)
-                    } else {
-                        val k = activeKeys.size
-                        // Projected regularized LMS update
-                        val step = FAST_STEP_BOOST * 0.09f / (1f + k * 0.5f)
-                        val avgUtil = totalUtilSum / max(1, k)
-                        val baseLr = if (avgUtil < 15f) 0.045f else 0.015f
-                        baselineMw = (baselineMw + error * baseLr).coerceIn(150f, 3500f)
-
-                        // Share residual weighted by each active bucket's prior magnitude so bigger clusters absorb realistic attribution
-                        var priorSum = 0f
-                        for (p in activePriors) priorSum += p.coerceAtLeast(25f)
-                        priorSum = priorSum.coerceAtLeast(1f)
-
-                        for (i in 0 until k) {
-                            val key = activeKeys[i]
-                            val prior = activePriors[i]
-                            val share = (prior.coerceAtLeast(25f) / priorSum) * k
-                            val delta = error * step * share.coerceIn(0.35f, 2.2f)
-
-                            updateBucketLocked(globalBuckets, key, prior, delta, timestampMs)
-                            updateBucketLocked(scenario.buckets, key, prior, delta * 1.15f, timestampMs)
-                        }
-                    }
-
-                    // Recompute live estimate right after update
-                    var postEst = baselineMw
-                    for (idx in activeKeys.indices) {
-                        postEst += predictBucketMwLocked(activeKeys[idx], activePriors[idx], scenarioKey).first
-                    }
-                    liveEstimatedMw = postEst
-
-                    totalSamples = min(totalSamples + 1L, MAX_COUNT)
-                    dirty = true
-
-                    if (lastSavedMs == 0L) lastSavedMs = timestampMs
-                    if (timestampMs - lastSavedMs >= AUTO_SAVE_INTERVAL_MS) {
-                        lastSavedMs = timestampMs
-                        shouldSaveJson = serializeToJsonStringLocked()
-                        dirty = false
-                    }
-                }
-            }
-
-            // Advance the previous-sample state only after the clean-window decision used it.
-            prevSampleTimestampMs = timestampMs
-            prevSampleBrightnessPct = brightnessPct
-            prevActiveCount = currentActiveCount
-            prevSampleActiveIds = currentActiveIds
-            prevSampleWasFreshReading = isInteractive &&
-                !isSleepSaving &&
-                isDischargeState &&
-                settledAfterFlip &&
-                powerValid
-
-            if (learningEnabled && timestampMs - lastMinuteLogMs >= 60_000L && totalSamples > 0L) {
-                lastMinuteLogMs = timestampMs
-                val conf = computeOverallConfidenceLocked()
-                val errPct = if (liveMeasuredMw > 50f) {
-                    abs(liveEstimatedMw - liveMeasuredMw) / liveMeasuredMw * 100f
-                } else 0f
-                statusMsg = "samples=$totalSamples, conf=${conf.roundToInt()}%, scenarios=${scenarios.size}, " +
-                    "est=${(liveEstimatedMw / 1000f).format2()}W vs meas=${(liveMeasuredMw / 1000f).format2()}W (err=${errPct.roundToInt()}%)"
-            }
         }
-
-        statusMsg?.let { onLog(LogLevel.INFO, "PowerModel", it) }
-        return shouldSaveJson
-    }
-
-    private fun updateBucketLocked(
-        map: MutableMap<Long, BucketStats>,
-        key: Long,
-        prior: Float,
-        delta: Float,
-        nowMs: Long
-    ) {
-        val limit = if (map === globalBuckets) MAX_GLOBAL_BUCKETS else MAX_SCENARIO_BUCKETS
-        if (key !in map && map.size >= limit) {
-            map.entries.minByOrNull { it.value.lastSeenMs }?.key?.let { map.remove(it) }
-        }
-        val b = map.getOrPut(key) { BucketStats(powerMw = prior) }
-        val regPull = if (b.effSamples < 15f) (prior - b.powerMw) * 0.02f else 0f
-        val effectiveLr = when {
-            b.effSamples < 8f -> 1.25f
-            b.effSamples < 30f -> 0.95f
-            else -> 0.75f
-        }
-        b.powerMw = (b.powerMw + delta * effectiveLr + regPull).coerceIn(5f, 15_000f)
-        b.effSamples = b.effSamples * DECAY_FACTOR + 1f
-        b.rawCount = min(b.rawCount + 1, MAX_RAW_COUNT)
-        if (b.penaltyFactor < 1f) {
-            b.penaltyFactor = (b.penaltyFactor + 0.02f).coerceAtMost(1f)
-        }
-        b.lastSeenMs = nowMs
     }
 
     /**
@@ -864,9 +589,6 @@ class PowerModel(
     fun recentErrorPct(): Float = synchronized(modelLock) {
         if (recentErrorSamples < 3 || recentAbsErrorPctEma < 0f) 100f else recentAbsErrorPctEma
     }
-
-    /** v7.0.0: number of clean single-frequency-change windows learned (diagnostics/tests). */
-    fun cleanWindowCount(): Long = synchronized(modelLock) { cleanWindowUpdates }
 
     /**
      * Predicts power draw (mW) and confidence (0..100%) for a component at given frequency and utilization.
@@ -917,414 +639,6 @@ class PowerModel(
         // Fallback interpolation across nearest observed frequency bucket in same component
         val interp = interpolateComponentPowerLocked(compIdx, snappedFreq, band, prior, scenarioKey)
         return interp.first to (interp.second * 100f).coerceIn(0f, 100f)
-    }
-
-    /**
-     * Returns modeled mW per unit of work for comparing efficiency across frequency options.
-     */
-    fun costPerPerf(
-        component: String,
-        freqMhz: Int,
-        utilPct: Float,
-        scenarioKey: String,
-        totalWorkUnits: Float
-    ): Float {
-        val (mw, _) = predictPowerMw(component, freqMhz, utilPct, scenarioKey)
-        return mw / totalWorkUnits.coerceAtLeast(0.01f)
-    }
-
-    /**
-     * Stage 2: Opt-in CPU frequency choice minimizing cost/perf within bounds when model confidence allows.
-     * Returns standardTargetKhz unchanged when disabled, in backoff, throttled/bursting, or below confidence threshold.
-     */
-    fun selectEfficientCpuFreqKhz(
-        policyId: Int,
-        availableFreqsKhz: List<Long>,
-        allowedMinKhz: Long,
-        cappedMaxKhz: Long,
-        standardTargetKhz: Long,
-        currentFreqKhz: Long,
-        rawLoadPct: Float,
-        coreCount: Int,
-        scenarioKey: String,
-        isGame: Boolean,
-        fps: Float,
-        targetRefreshHz: Float,
-        efficiencyEnabled: Boolean,
-        efficiencyMode: EfficiencyMode,
-        minConfidencePct: Int,
-        explorationRate: ExplorationRate,
-        burstActive: Boolean,
-        thermalThrottled: Boolean,
-        batteryPct: Int,
-        nowMs: Long,
-        batteryState: BatteryState = BatteryState.DISCHARGING
-    ): Long {
-        if (!efficiencyEnabled || availableFreqsKhz.isEmpty()) return standardTargetKhz
-        if (burstActive) return standardTargetKhz
-
-        val compId = "cpu_$policyId"
-        var logEvent: Pair<LogLevel, String>? = null
-        val chosenKhz: Long
-
-        synchronized(modelLock) {
-            val modeDesc = "${efficiencyMode.name}/${explorationRate.name}"
-            if (lastModeLogKey != modeDesc) {
-                lastModeLogKey = modeDesc
-                logEvent = LogLevel.INFO to "Efficiency governor active: mode=${efficiencyMode.name}, minConf=$minConfidencePct%, explore=${explorationRate.name}"
-            }
-
-            val st = selectorStates.getOrPut(compId) { SelectorDecisionState() }
-            // Check regression from previous cycle
-            val regressed = checkAndTriggerBackoffLocked(
-                compId = compId,
-                st = st,
-                standardTargetKhz = standardTargetKhz,
-                rawLoadPct = rawLoadPct,
-                isGame = isGame,
-                fps = fps,
-                targetRefreshHz = targetRefreshHz,
-                nowMs = nowMs
-            )
-            if (regressed != null) {
-                logEvent = LogLevel.WARN to regressed
-            }
-
-            if (nowMs < backoffUntilMs) {
-                st.lastTargetKhz = standardTargetKhz
-                st.lastStandardKhz = standardTargetKhz
-                st.lastWasLowered = false
-                return standardTargetKhz
-            }
-
-            val candidates = availableFreqsKhz.filter { it in allowedMinKhz..cappedMaxKhz }
-            if (candidates.size <= 1) return standardTargetKhz
-
-            // Bounded exploration check (discharge only)
-            if (batteryState == BatteryState.DISCHARGING && !thermalThrottled && batteryPct > 20 &&
-                nowMs < st.exploreUntilMs && st.exploreTargetKhz in allowedMinKhz..cappedMaxKhz
-            ) {
-                st.lastTargetKhz = st.exploreTargetKhz
-                st.lastStandardKhz = standardTargetKhz
-                st.lastWasLowered = st.exploreTargetKhz < standardTargetKhz
-                return st.exploreTargetKhz
-            }
-
-            // Should we hold previous decision for hysteresis unless load spiked sharply?
-            if (st.lastDecisionMs > 0L && nowMs - st.lastDecisionMs < STEP_COOLDOWN_MS && rawLoadPct < 82f &&
-                st.lastTargetKhz in allowedMinKhz..cappedMaxKhz
-            ) {
-                return st.lastTargetKhz
-            }
-
-            // Performance-first safeguard during active low-FPS game scenes
-            if (efficiencyMode == EfficiencyMode.PERFORMANCE_FIRST && isGame && fps > 0f && targetRefreshHz >= 30f && fps < targetRefreshHz * 0.96f) {
-                st.lastTargetKhz = standardTargetKhz
-                st.lastStandardKhz = standardTargetKhz
-                st.lastWasLowered = false
-                return standardTargetKhz
-            }
-            if (isGame && fps > 0f && targetRefreshHz >= 30f && fps < targetRefreshHz * 0.93f) {
-                // Frame pacing is already dipping: never pick below standardTargetKhz
-                st.lastTargetKhz = standardTargetKhz
-                st.lastStandardKhz = standardTargetKhz
-                st.lastWasLowered = false
-                return standardTargetKhz
-            }
-
-            val refFreqKhz = (if (currentFreqKhz > 0L) currentFreqKhz else standardTargetKhz).coerceAtLeast(allowedMinKhz)
-            val currentWork = refFreqKhz.toFloat() * (rawLoadPct.coerceIn(1f, 100f) / 100f)
-            val maxSafeProjectedUtil = when (efficiencyMode) {
-                EfficiencyMode.AGGRESSIVE_SAVER -> 86f
-                EfficiencyMode.BALANCED -> 74f
-                EfficiencyMode.PERFORMANCE_FIRST -> 60f
-            }
-            val minDemandKhz = ((currentWork / (maxSafeProjectedUtil / 100f))).toLong()
-                .let { req ->
-                    if (efficiencyMode == EfficiencyMode.PERFORMANCE_FIRST) maxOf(req, (standardTargetKhz * 0.85f).toLong()) else req
-                }
-                .coerceIn(allowedMinKhz, cappedMaxKhz)
-
-            val stdMhz = (standardTargetKhz / 1000L).toInt()
-            val (stdPredMw, _) = predictPowerMwUnlocked(compId, stdMhz, rawLoadPct, scenarioKey)
-
-            var bestKhz = standardTargetKhz
-            var bestScore = Float.MAX_VALUE
-            var bestPredMw = stdPredMw
-            var anyQualified = false
-
-            for (candKhz in candidates) {
-                if (candKhz < minDemandKhz) continue
-                val projUtil = ((currentWork / candKhz.toFloat()) * 100f).coerceIn(1f, 100f)
-                if (projUtil > maxSafeProjectedUtil && candKhz < cappedMaxKhz) continue
-
-                val fMhz = (candKhz / 1000L).toInt()
-                val compIdx = componentIdToIndex[compId] ?: continue
-                val snappedF = snapFreqMhzLocked(compId, fMhz)
-                val key = packKey(compIdx, snappedF, utilBand(projUtil))
-                val prior = computePriorMwLocked(compId, snappedF, projUtil)
-                val (mw, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
-                val confPct = conf01 * 100f
-                if (confPct < minConfidencePct) continue
-
-                val workUnits = (candKhz / 1_000_000f) * coreCount * (projUtil / 100f)
-                val cpp = mw / workUnits.coerceAtLeast(0.05f)
-                val score = when (efficiencyMode) {
-                    EfficiencyMode.AGGRESSIVE_SAVER -> mw * 0.7f + cpp * 0.3f
-                    EfficiencyMode.BALANCED -> cpp
-                    EfficiencyMode.PERFORMANCE_FIRST -> cpp * 0.75f - (candKhz / 1_000_000f) * 20f
-                }
-                if (score < bestScore) {
-                    bestScore = score
-                    bestKhz = candKhz
-                    bestPredMw = mw
-                    anyQualified = true
-                }
-            }
-
-            // Rare bounded exploration into adjacent steps to learn unvisited OPPs
-            if (batteryState == BatteryState.DISCHARGING && !thermalThrottled && batteryPct > 20 && nowMs - st.lastExploreAtMs >= EXPLORE_COOLDOWN_MS) {
-                val baseProb = when (efficiencyMode) {
-                    EfficiencyMode.PERFORMANCE_FIRST -> explorationRate.baseProb * 0.5f
-                    else -> explorationRate.baseProb
-                }
-                if (Random.nextFloat() < baseProb) {
-                    val baseIdx = candidates.indexOf(if (anyQualified) bestKhz else standardTargetKhz)
-                        .takeIf { it >= 0 } ?: 0
-                    val stepDir = if (Random.nextBoolean()) 1 else -1
-                    val adjIdx = (baseIdx + stepDir).coerceIn(0, candidates.lastIndex)
-                    val adjKhz = candidates[adjIdx]
-                    if (adjKhz != bestKhz) {
-                        st.exploreTargetKhz = adjKhz
-                        st.exploreUntilMs = nowMs + EXPLORE_HOLD_MS
-                        st.lastExploreAtMs = nowMs
-                        bestKhz = adjKhz
-                    }
-                }
-            }
-
-            if (!anyQualified && nowMs >= st.exploreUntilMs) {
-                bestKhz = standardTargetKhz
-                bestPredMw = stdPredMw
-            }
-
-            if (bestKhz < standardTargetKhz && stdPredMw > 50f) {
-                val savedPct = ((stdPredMw - bestPredMw) / stdPredMw * 100f).coerceIn(-10f, 60f)
-                smoothedSavingsPct = smoothedSavingsPct * 0.9f + savedPct * 0.1f
-            } else {
-                smoothedSavingsPct *= 0.95f
-            }
-
-            st.lastDecisionMs = nowMs
-            st.lastTargetKhz = bestKhz
-            st.lastStandardKhz = standardTargetKhz
-            st.lastWasLowered = bestKhz < standardTargetKhz
-            val chosenMhz = snapFreqMhzLocked(compId, (bestKhz / 1000L).toInt())
-            st.lastBucketKey = componentIdToIndex[compId]?.let { packKey(it, chosenMhz, utilBand(rawLoadPct)) } ?: -1L
-            chosenKhz = bestKhz
-        }
-
-        logEvent?.let { (lvl, msg) -> onLog(lvl, "Efficiency", msg) }
-        return chosenKhz
-    }
-
-    /**
-     * Stage 2: Opt-in GPU OPP position choice within [allowedMinPos..cappedMaxPos].
-     */
-    fun selectEfficientGpuOppPos(
-        sortedOpps: List<GpuOpp>,
-        allowedMinPos: Int,
-        cappedMaxPos: Int,
-        standardTargetPos: Int,
-        currentFreqKhz: Long,
-        rawLoadPct: Float,
-        scenarioKey: String,
-        isGame: Boolean,
-        fps: Float,
-        targetRefreshHz: Float,
-        efficiencyEnabled: Boolean,
-        efficiencyMode: EfficiencyMode,
-        minConfidencePct: Int,
-        explorationRate: ExplorationRate,
-        burstActive: Boolean,
-        thermalThrottled: Boolean,
-        batteryPct: Int,
-        nowMs: Long,
-        batteryState: BatteryState = BatteryState.DISCHARGING
-    ): Int {
-        if (!efficiencyEnabled || sortedOpps.isEmpty() || burstActive) return standardTargetPos
-        val minP = allowedMinPos.coerceIn(0, sortedOpps.lastIndex)
-        val maxP = cappedMaxPos.coerceIn(minP, sortedOpps.lastIndex)
-        if (minP >= maxP) return standardTargetPos
-
-        val standardKhz = sortedOpps[standardTargetPos.coerceIn(minP, maxP)].freqKhz
-        val compId = "gpu"
-        var logEvent: Pair<LogLevel, String>? = null
-        val chosenPos: Int
-
-        synchronized(modelLock) {
-            val st = selectorStates.getOrPut(compId) { SelectorDecisionState() }
-            val regressed = checkAndTriggerBackoffLocked(
-                compId = compId,
-                st = st,
-                standardTargetKhz = standardKhz,
-                rawLoadPct = rawLoadPct,
-                isGame = isGame,
-                fps = fps,
-                targetRefreshHz = targetRefreshHz,
-                nowMs = nowMs
-            )
-            if (regressed != null) {
-                logEvent = LogLevel.WARN to regressed
-            }
-
-            if (nowMs < backoffUntilMs) {
-                st.lastTargetKhz = standardKhz
-                st.lastStandardKhz = standardKhz
-                st.lastWasLowered = false
-                return standardTargetPos
-            }
-
-            if (isGame && fps > 0f && targetRefreshHz >= 30f && fps < targetRefreshHz * 0.94f) {
-                st.lastTargetKhz = standardKhz
-                st.lastStandardKhz = standardKhz
-                st.lastWasLowered = false
-                return standardTargetPos
-            }
-
-            if (batteryState == BatteryState.DISCHARGING && !thermalThrottled && batteryPct > 20 && nowMs < st.exploreUntilMs) {
-                val expPos = sortedOpps.indexOfFirst { it.freqKhz == st.exploreTargetKhz }
-                if (expPos in minP..maxP) return expPos
-            }
-
-            if (st.lastDecisionMs > 0L && nowMs - st.lastDecisionMs < STEP_COOLDOWN_MS && rawLoadPct < 82f) {
-                val prevPos = sortedOpps.indexOfFirst { it.freqKhz == st.lastTargetKhz }
-                if (prevPos in minP..maxP) return prevPos
-            }
-
-            val refFreqKhz = (if (currentFreqKhz > 0L) currentFreqKhz else standardKhz).coerceAtLeast(sortedOpps[minP].freqKhz)
-            val currentWork = refFreqKhz.toFloat() * (rawLoadPct.coerceIn(1f, 100f) / 100f)
-            val maxSafeUtil = when (efficiencyMode) {
-                EfficiencyMode.AGGRESSIVE_SAVER -> 86f
-                EfficiencyMode.BALANCED -> 75f
-                EfficiencyMode.PERFORMANCE_FIRST -> 62f
-            }
-            val minDemandKhz = ((currentWork / (maxSafeUtil / 100f))).toLong()
-
-            var bestPos = standardTargetPos.coerceIn(minP, maxP)
-            var bestScore = Float.MAX_VALUE
-            var anyQualified = false
-
-            for (pos in minP..maxP) {
-                val opp = sortedOpps[pos]
-                if (opp.freqKhz < minDemandKhz) continue
-                if (efficiencyMode == EfficiencyMode.PERFORMANCE_FIRST && opp.freqKhz < (standardKhz * 0.85f).toLong()) continue
-
-                val projUtil = ((currentWork / opp.freqKhz.toFloat()) * 100f).coerceIn(1f, 100f)
-                if (projUtil > maxSafeUtil && pos < maxP) continue
-
-                val compIdx = componentIdToIndex[compId] ?: continue
-                val fMhz = snapFreqMhzLocked(compId, (opp.freqKhz / 1000L).toInt())
-                val key = packKey(compIdx, fMhz, utilBand(projUtil))
-                val prior = computePriorMwLocked(compId, fMhz, projUtil)
-                val (mw, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
-                if (conf01 * 100f < minConfidencePct) continue
-
-                val workUnits = (opp.freqKhz / 1_000_000f) * (projUtil / 100f)
-                val cpp = mw / workUnits.coerceAtLeast(0.05f)
-                val score = when (efficiencyMode) {
-                    EfficiencyMode.AGGRESSIVE_SAVER -> mw * 0.7f + cpp * 0.3f
-                    EfficiencyMode.BALANCED -> cpp
-                    EfficiencyMode.PERFORMANCE_FIRST -> cpp * 0.75f - (opp.freqKhz / 1_000_000f) * 20f
-                }
-                if (score < bestScore) {
-                    bestScore = score
-                    bestPos = pos
-                    anyQualified = true
-                }
-            }
-
-            if (batteryState == BatteryState.DISCHARGING && !thermalThrottled && batteryPct > 20 && nowMs - st.lastExploreAtMs >= EXPLORE_COOLDOWN_MS) {
-                val baseProb = if (efficiencyMode == EfficiencyMode.PERFORMANCE_FIRST) {
-                    explorationRate.baseProb * 0.5f
-                } else explorationRate.baseProb
-                if (Random.nextFloat() < baseProb) {
-                    val base = if (anyQualified) bestPos else standardTargetPos.coerceIn(minP, maxP)
-                    val adj = (base + if (Random.nextBoolean()) 1 else -1).coerceIn(minP, maxP)
-                    if (adj != bestPos) {
-                        st.exploreTargetKhz = sortedOpps[adj].freqKhz
-                        st.exploreUntilMs = nowMs + EXPLORE_HOLD_MS
-                        st.lastExploreAtMs = nowMs
-                        bestPos = adj
-                    }
-                }
-            }
-
-            if (!anyQualified && nowMs >= st.exploreUntilMs) {
-                bestPos = standardTargetPos.coerceIn(minP, maxP)
-            }
-
-            val chosenKhz = sortedOpps[bestPos].freqKhz
-            st.lastDecisionMs = nowMs
-            st.lastTargetKhz = chosenKhz
-            st.lastStandardKhz = standardKhz
-            st.lastWasLowered = chosenKhz < standardKhz
-            val chosenMhz = snapFreqMhzLocked(compId, (chosenKhz / 1000L).toInt())
-            st.lastBucketKey = componentIdToIndex[compId]?.let { packKey(it, chosenMhz, utilBand(rawLoadPct)) } ?: -1L
-            chosenPos = bestPos
-        }
-
-        logEvent?.let { (lvl, msg) -> onLog(lvl, "Efficiency", msg) }
-        return chosenPos
-    }
-
-    private fun checkAndTriggerBackoffLocked(
-        compId: String,
-        st: SelectorDecisionState,
-        standardTargetKhz: Long,
-        rawLoadPct: Float,
-        isGame: Boolean,
-        fps: Float,
-        targetRefreshHz: Float,
-        nowMs: Long
-    ): String? {
-        if (!st.lastWasLowered || st.lastTargetKhz <= 0L) return null
-        val fpsDropped = isGame && fps > 0f && targetRefreshHz >= 30f && fps < targetRefreshHz * 0.85f
-        val saturated = rawLoadPct >= 92f && standardTargetKhz > st.lastTargetKhz
-        if (!fpsDropped && !saturated) return null
-
-        backoffUntilMs = nowMs + BACKOFF_DURATION_MS
-        if (st.lastBucketKey >= 0L) {
-            bumpPredGen()
-            globalBuckets[st.lastBucketKey]?.let { b ->
-                b.penaltyFactor = (b.penaltyFactor * 0.7f).coerceAtLeast(0.25f)
-            }
-            scenarios[liveActiveScenario]?.buckets?.get(st.lastBucketKey)?.let { b ->
-                b.penaltyFactor = (b.penaltyFactor * 0.7f).coerceAtLeast(0.25f)
-            }
-        }
-        st.exploreUntilMs = 0L
-        dirty = true
-        return if (nowMs - lastBackoffLogMs >= 4_000L) {
-            lastBackoffLogMs = nowMs
-            val reason = if (fpsDropped) "FPS ${fps.roundToInt()} < ${(targetRefreshHz * 0.85f).roundToInt()}" else "$compId load ${rawLoadPct.roundToInt()}%"
-            "Regression ($reason); backing off ${BACKOFF_DURATION_MS / 1000}s and lowering bucket confidence."
-        } else null
-    }
-
-    fun onEfficiencySettingChanged(enabled: Boolean, mode: EfficiencyMode) {
-        synchronized(modelLock) {
-            liveEfficiencyEnabled = enabled
-            if (!enabled) {
-                selectorStates.clear()
-                backoffUntilMs = 0L
-                lastModeLogKey = null
-                smoothedSavingsPct = 0f
-            } else {
-                lastModeLogKey = "${mode.name}"
-            }
-        }
-        if (uiVisible) refreshUiSnapshotNow()
     }
 
     fun refreshUiSnapshotNow() {
@@ -1396,13 +710,7 @@ class PowerModel(
                 (abs(liveEstimatedMw - liveMeasuredMw) / liveMeasuredMw * 100f).coerceIn(0f, 999f)
             } else 0f
 
-            val backoffRem = if (nowMs < backoffUntilMs) {
-                ((backoffUntilMs - nowMs + 999L) / 1000L).toInt()
-            } else 0
-
             PowerModelUiSnapshot(
-                learningEnabled = liveLearningEnabled,
-                efficiencyEnabled = liveEfficiencyEnabled,
                 totalSamples = totalSamples,
                 overallConfidencePct = computeOverallConfidenceLocked(),
                 scenariosLearned = scenarios.size,
@@ -1412,11 +720,6 @@ class PowerModel(
                 liveEstimatedMw = liveEstimatedMw,
                 liveErrorPct = errPct,
                 activeScenario = liveActiveScenario,
-                backoffActive = backoffRem > 0,
-                backoffRemainingSec = backoffRem,
-                efficiencySavingsPct = smoothedSavingsPct.coerceIn(0f, 60f),
-                samplesSkippedCharging = samplesSkippedCharging,
-                learningPausedCharging = lastTrainBatteryState == BatteryState.CHARGING || lastTrainBatteryState == BatteryState.FULL_PLUGGED,
                 batteryState = lastTrainBatteryState,
                 components = comps
             )
@@ -1450,30 +753,14 @@ class PowerModel(
             bumpPredGen()
             globalBuckets.clear()
             scenarios.clear()
-            selectorStates.clear()
             baselineMw = calibrated?.idleMw?.coerceIn(150f, 3500f) ?: 650f
             totalSamples = 0L
-            rollingMadMw = 600f
             dirty = false
             lastSavedMs = 0L
-            prevHasSample = false
-            prevSampleWatts = 0f
-            prevSampleTimestampMs = 0L
-            prevSampleBrightnessPct = -1f
-            prevSampleWasFreshReading = false
-            prevActiveCount = 0
-            prevSampleActiveIds = emptySet()
-            prevSampleFreqMhz.clear()
-            prevSampleUtilPct.clear()
             recentAbsErrorPctEma = -1f
             recentErrorSamples = 0
-            cleanWindowUpdates = 0L
             liveMeasuredMw = 0f
             liveEstimatedMw = 0f
-            smoothedSavingsPct = 0f
-            backoffUntilMs = 0L
-            samplesSkippedCharging = 0L
-            lastBatteryFlipMs = 0L
             lastTrainBatteryState = BatteryState.DISCHARGING
         }
         try {
@@ -1522,7 +809,6 @@ class PowerModel(
             put("savedAtMs", System.currentTimeMillis())
             put("baselineMw", baselineMw.toDouble())
             put("totalSamples", totalSamples)
-            put("rollingMadMw", rollingMadMw.toDouble())
 
             val compArr = JSONArray()
             for ((compId, idx) in componentIdToIndex) {
@@ -1570,7 +856,6 @@ class PowerModel(
             bumpPredGen()
             baselineMw = root.optDouble("baselineMw", 650.0).toFloat().coerceIn(150f, 3500f)
             totalSamples = root.optLong("totalSamples", 0L).coerceIn(0L, MAX_COUNT)
-            rollingMadMw = root.optDouble("rollingMadMw", 600.0).toFloat().coerceIn(120f, 3500f)
             lastSavedMs = root.optLong("savedAtMs", 0L)
 
             val savedIdxToId = HashMap<Int, String>()
@@ -1641,31 +926,8 @@ class PowerModel(
             }
             recentAbsErrorPctEma = -1f
             recentErrorSamples = 0
-            prevHasSample = false
-            prevSampleTimestampMs = 0L
-            prevSampleBrightnessPct = -1f
-            prevSampleWasFreshReading = false
-            prevActiveCount = 0
-            prevSampleActiveIds = emptySet()
-            prevSampleFreqMhz.clear()
-            prevSampleUtilPct.clear()
             dirty = false
         }
-    }
-
-    private fun predictPowerMwUnlocked(
-        component: String,
-        freqMhz: Int,
-        utilPct: Float,
-        scenarioKey: String
-    ): Pair<Float, Float> {
-        val snapped = snapFreqMhzLocked(component, freqMhz)
-        val prior = computePriorMwLocked(component, snapped, utilPct)
-        val idx = componentIdToIndex[component] ?: return prior to 0f
-        val key = packKey(idx, snapped, utilBand(utilPct))
-        calibratedCurveLocked(component)?.let { return calibratedPredictLocked(it, key, snapped, prior, scenarioKey) }
-        val (mw, conf01) = predictBucketMwLocked(key, prior, scenarioKey)
-        return mw to (conf01 * 100f)
     }
 
     private fun predictBucketMwLocked(
@@ -1740,25 +1002,6 @@ class PowerModel(
         return if (weight > 0f) (sum / weight * 100f).coerceIn(0f, 100f) else 0f
     }
 
-    private fun getOrCreateScenarioLocked(key: String, nowMs: Long): ScenarioData {
-        val existing = scenarios[key]
-        if (existing != null) return existing
-        if (scenarios.size >= MAX_SCENARIOS) {
-            var evictKey: String? = null
-            var oldestTime = Long.MAX_VALUE
-            for ((k, v) in scenarios) {
-                if (k == "idle") continue
-                if (v.lastAccessMs < oldestTime) {
-                    oldestTime = v.lastAccessMs
-                    evictKey = k
-                }
-            }
-            if (evictKey == null) evictKey = scenarios.keys.firstOrNull()
-            if (evictKey != null) scenarios.remove(evictKey)
-        }
-        return ScenarioData(key = key, lastAccessMs = nowMs).also { scenarios[key] = it }
-    }
-
     private fun getOrAssignCompIndexLocked(componentId: String): Int {
         return componentIdToIndex.getOrPut(componentId) { componentIdToIndex.size }
     }
@@ -1824,5 +1067,4 @@ class PowerModel(
         return (baseMaxMw * fRatio.pow(1.65f) * (0.18f + 0.82f * uRatio)).coerceIn(15f, 10_000f)
     }
 
-    private fun Float.format2(): String = "%.2f".format(Locale.US, this)
 }

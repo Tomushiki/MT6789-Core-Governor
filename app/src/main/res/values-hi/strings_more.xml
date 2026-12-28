@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">%1$s की स्थिति रीसेट करें</string>
     <string name="power_smooth_min_conf">स्मूद लिमिट: न्यूनतम मॉडल भरोसा</string>
     <string name="power_smooth_min_conf_desc">स्मूद लिमिट के दो चरणों के बीच बदलने से पहले ज़रूरी औसत मॉडल भरोसा। कम = जल्दी शुरू होता है (कम सटीक), ज़्यादा = बेहतर प्रशिक्षित मॉडल का इंतज़ार करता है। सक्रिय न होने पर लॉग मौजूदा औसत दिखाता है।</string>
-    <string name="power_smooth_slice">स्मूद लिमिट: स्लाइस की लंबाई</string>
-    <string name="power_smooth_slice_start">%1$d ms (शुरुआत)</string>
-    <string name="power_smooth_slice_desc">स्मूद लिमिट अपने दो फ़्रीक्वेंसी चरणों में से किसी एक पर कम से कम कितनी देर रुकती है। छोटा = ज़्यादा बारीक और स्थिर औसत पावर, पर root शेल से ज़्यादा फ़्रीक्वेंसी राइट। 50 ms 4.0.9 से पहले का व्यवहार है; WriteLat लॉग लाइन दिखाती है कि राइट असल में कितना समय लेते हैं।</string>
-    <string name="power_smooth_slice_auto">स्लाइस की लंबाई अपने आप सीखें</string>
-    <string name="power_smooth_slice_auto_desc">एक बार में एक CPU क्लस्टर पर छोटे स्लाइस आज़माता है, सिर्फ़ पावर लिमिट के नीचे लंबे स्थिर गेम सत्रों में। छोटा स्लाइस तभी रखा जाता है जब ओवरशूट या FPS स्थिरता बेहतर हो और कुछ बिगड़े नहीं; वरना पिछले अच्छे स्लाइस पर लौट जाता है। कभी 30 ms से कम नहीं। हर बदलाव SmoothSlice के रूप में लॉग होता है। स्लाइडर शुरुआती बिंदु है।</string>
     <string name="power_smooth_fix_drift">स्मूद लिमिट: कर्नेल ओवरराइड ठीक करें</string>
     <string name="power_smooth_fix_drift_desc">जब कर्नेल या वेंडर कोड स्मूद लिमिट के पीछे फ़्रीक्वेंसी सीमाएँ बदल देता है, तो मान फिर से लिखा जाता है (प्रति क्लस्टर अधिकतम हर 0.4 सेकंड में, तापमान सीमा सक्रिय होने पर कभी नहीं)। बंद = ओवरराइड अगले स्विच तक बना रहता है। लॉग दिखाता है कि कितने ठीक किए गए (CpuDrift)।</string>
     <string name="power_smooth">स्मूद पावर लिमिट</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">कस्टम मैपिंग न होने पर विकल्प: Main/Render थ्रेड को सावधानी से Big (6-7) और Worker थ्रेड को Mid (3-5) पर लगाता है।</string>
     <string name="gtc_status_enabled">सक्रिय</string>
     <string name="gtc_status_disabled">बंद</string>
-    <string name="gtc_summary_desc">गेम मोड में taskset से गेम थ्रेड को ख़ास CPU कोर पर पिन करें।</string>
-    <string name="gtc_open_button">गेम थ्रेड खोलें (%1$d)</string>
     <string name="gtc_session_header">अग्रभूमि गेम और लाइव थ्रेड</string>
     <string name="gtc_refresh_btn">रीफ़्रेश करें</string>
     <string name="gtc_refreshing_btn">रीफ़्रेश हो रहा है…</string>

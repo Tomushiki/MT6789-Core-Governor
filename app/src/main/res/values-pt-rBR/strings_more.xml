@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">Redefinir posição de %1$s</string>
     <string name="power_smooth_min_conf">Limite suave: confiança mínima do modelo</string>
     <string name="power_smooth_min_conf_desc">Confiança média do modelo necessária para o limite suave alternar entre dois degraus. Menos = entra mais cedo (menos exato), mais = espera um modelo mais bem treinado. O log mostra a média atual quando não está ativo.</string>
-    <string name="power_smooth_slice">Limite suave: duração da fatia</string>
-    <string name="power_smooth_slice_start">%1$d ms (início)</string>
-    <string name="power_smooth_slice_desc">Menor tempo que o limite suave fica em um dos seus dois degraus de frequência. Menor = potência média mais fina e estável, mas mais gravações de frequência pelo shell root. 50 ms é o comportamento anterior à 4.0.9; a linha de log WriteLat mostra quanto as gravações realmente demoram.</string>
-    <string name="power_smooth_slice_auto">Aprender a duração da fatia automaticamente</string>
-    <string name="power_smooth_slice_auto_desc">Testa fatias mais curtas, um cluster de CPU por vez, apenas em sessões de jogo longas e estáveis abaixo do limite de potência. Uma fatia mais curta só é mantida enquanto o excesso ou a estabilidade de FPS melhorar e nada piorar; caso contrário volta à última boa. Nunca abaixo de 30 ms. Cada mudança é registrada como SmoothSlice. O controle é o ponto de partida.</string>
     <string name="power_smooth_fix_drift">Limite suave: corrigir sobrescritas do kernel</string>
     <string name="power_smooth_fix_drift_desc">Quando o kernel ou o código do fabricante altera os limites de frequência por trás do limite suave, o valor é gravado de novo (no máximo a cada 0,4 s por cluster, nunca com um limite de temperatura ativo). Desligado = a sobrescrita permanece até a próxima troca. O log mostra quantas foram corrigidas (CpuDrift).</string>
     <string name="power_smooth">Limite de potência suave</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">Alternativa quando não há mapeamentos personalizados: atribui com cautela as threads Main/Render aos Big (6-7) e as Worker aos Mid (3-5).</string>
     <string name="gtc_status_enabled">ATIVO</string>
     <string name="gtc_status_disabled">DESLIGADO</string>
-    <string name="gtc_summary_desc">Fixa threads de jogo em núcleos de CPU específicos via taskset no modo Jogo.</string>
-    <string name="gtc_open_button">Abrir threads de jogo (%1$d)</string>
     <string name="gtc_session_header">JOGO EM PRIMEIRO PLANO E THREADS AO VIVO</string>
     <string name="gtc_refresh_btn">Atualizar</string>
     <string name="gtc_refreshing_btn">Atualizando…</string>

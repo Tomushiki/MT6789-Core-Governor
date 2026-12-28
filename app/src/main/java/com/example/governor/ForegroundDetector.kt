@@ -42,8 +42,6 @@ class ForegroundDetector(
     @Volatile private var screenInteractive: Boolean = true
 
     private companion object {
-        const val USAGE_QUERY_STEADY_GAP_MS = 1_000L
-        const val USAGE_QUERY_BURST_GAP_MS = 500L
         const val CHANGE_BURST_WINDOW_MS = 5_000L
         const val ROOT_FALLBACK_BURST_MS = 500L
         const val ROOT_FALLBACK_STEADY_MS = 1_500L

@@ -3,8 +3,6 @@
     <string name="nav_memory">حافظه</string>
     <string name="log_sub_log">گزارش</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">رم</string>
-    <string name="mem_ram_line">%1$s بدون %2$s · ذخیره شده در حافظه پنهان %3$s</string>
     <string name="mem_swap_line">تعویض در حال استفاده: %1$s از %2$s</string>
     <string name="mem_refresh">تازه‌سازی</string>
     <string name="mem_title_zram">ZRAM</string>

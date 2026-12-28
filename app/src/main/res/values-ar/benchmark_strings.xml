@@ -5,8 +5,6 @@
     <string name="bench_intro">أحمال ثابتة للمعالج والرسوميات تُقاس على هذا الهاتف. لا تلمسه حتى ينتهي.</string>
     <string name="bench_mode_mine">إعداداتي</string>
     <string name="bench_mode_free">بلا تقييد</string>
-    <string name="bench_mode_mine_desc">يستمر المنظّم بإعداداتك الحالية. يجب أن يكون مشغلاً.</string>
-    <string name="bench_mode_free_desc">يُوقف المنظّم مؤقتاً ثم يُستعاد. تبقى حماية النواة الحرارية مفعلة.</string>
     <string name="bench_limits">يتوقف عند المعالج %1$.0f °C أو الرسوميات %2$.0f °C (حدود أمانك) أو البطارية %3$.0f °C.</string>
     <string name="bench_needs">يلزم %1$d%% بطارية، دون شاحن، المعالج ≤ %2$.0f °C، الرسوميات ≤ %3$.0f °C، البطارية ≤ %4$.0f °C. السطوع مثبت على 40%%.</string>
     <string name="bench_ignore">تجاهل الأمان الحراري</string>

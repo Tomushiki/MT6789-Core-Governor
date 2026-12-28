@@ -5,8 +5,6 @@
     <string name="bench_intro">بار ثابت پردازنده و گرافیک که روی همین گوشی اندازه‌گیری می‌شود. تا پایان به آن دست نزنید.</string>
     <string name="bench_mode_mine">تنظیمات من</string>
     <string name="bench_mode_free">بدون محدودیت</string>
-    <string name="bench_mode_mine_desc">گاورنر با تنظیمات فعلی شما ادامه می‌دهد. باید روشن باشد.</string>
-    <string name="bench_mode_free_desc">گاورنر موقتاً متوقف و سپس بازیابی می‌شود. حفاظت حرارتی کرنل فعال می‌ماند.</string>
     <string name="bench_limits">توقف در پردازنده %1$.0f °C، گرافیک %2$.0f °C (حدهای ایمنی شما) یا باتری %3$.0f °C.</string>
     <string name="bench_needs">نیاز: %1$d%% باتری، بدون شارژر، پردازنده ≤ %2$.0f °C، گرافیک ≤ %3$.0f °C، باتری ≤ %4$.0f °C. روشنایی روی 40%% ثابت می‌ماند.</string>
     <string name="bench_ignore">نادیده گرفتن ایمنی حرارتی</string>

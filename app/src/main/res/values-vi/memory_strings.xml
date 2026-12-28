@@ -3,8 +3,6 @@
     <string name="nav_memory">Bộ nhớ</string>
     <string name="log_sub_log">Nhật ký</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">RAM</string>
-    <string name="mem_ram_line">%1$s không có %2$s · được lưu vào bộ nhớ đệm %3$s</string>
     <string name="mem_swap_line">Hoán đổi đang sử dụng: %1$s của %2$s</string>
     <string name="mem_refresh">Làm mới</string>
     <string name="mem_title_zram">ZRAM</string>

@@ -3,8 +3,6 @@
     <string name="nav_memory">Memori</string>
     <string name="log_sub_log">Log</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">RAM</string>
-    <string name="mem_ram_line">%1$s bebas dari %2$s · di-cache %3$s</string>
     <string name="mem_swap_line">Swap digunakan: %1$s dari %2$s</string>
     <string name="mem_refresh">Muat ulang</string>
     <string name="mem_title_zram">ZRAM</string>

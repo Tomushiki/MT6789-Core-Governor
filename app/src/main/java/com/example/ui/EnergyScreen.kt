@@ -23,7 +23,6 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -94,7 +93,6 @@ import com.example.governor.LauncherPinStatus
 import com.example.governor.PowerModelUiSnapshot
 import com.example.model.BatteryState
 import com.example.model.EfficiencyMode
-import com.example.model.ExplorationRate
 import com.example.model.GovernorConfig
 import com.example.ui.components.EcuCard
 import com.example.ui.components.SettingSliderRow
@@ -122,11 +120,9 @@ fun EnergyScreen(
     onUpdateHwcPriority: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateSystemUiPriority: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateSettings: (
-        learningEnabled: Boolean?,
-        efficiencyEnabled: Boolean?,
+        orchestratorEnabled: Boolean?,
         efficiencyMode: EfficiencyMode?,
-        minConfidencePct: Int?,
-        explorationRate: ExplorationRate?
+        minConfidencePct: Int?
     ) -> Unit,
     onResetModel: () -> Unit,
     onExportJson: () -> String,
@@ -337,9 +333,7 @@ fun EnergyScreen(
         // 1. Model Status & Live Comparison Card
         item {
             val activeAccent = when {
-                snapshot.backoffActive -> ext.warning
-                config.efficiencyLearningEnabled -> ext.optimal
-                config.powerModelLearningEnabled -> MaterialTheme.colorScheme.primary
+                config.orchestratorEnabled -> ext.optimal
                 else -> MaterialTheme.colorScheme.outline
             }
             EcuCard(accentBorder = activeAccent) {
@@ -364,25 +358,12 @@ fun EnergyScreen(
                     }
                     StatusPill(
                         label = when {
-                            snapshot.learningPausedCharging && isRunning -> stringResource(R.string.energy_pill_paused_chg)
-                            snapshot.backoffActive -> stringResource(R.string.energy_pill_backoff, snapshot.backoffRemainingSec)
-                            config.efficiencyLearningEnabled && isRunning -> stringResource(R.string.energy_pill_eff_on)
-                            config.efficiencyLearningEnabled -> stringResource(R.string.energy_pill_eff_armed)
-                            config.powerModelLearningEnabled && isRunning -> stringResource(R.string.energy_pill_learning)
-                            config.powerModelLearningEnabled -> stringResource(R.string.energy_pill_learn_ready)
+                            config.orchestratorEnabled && isRunning -> stringResource(R.string.energy_pill_eff_on)
+                            config.orchestratorEnabled -> stringResource(R.string.energy_pill_eff_armed)
                             else -> stringResource(R.string.energy_pill_paused)
                         },
-                        color = if (snapshot.learningPausedCharging) ext.warning else activeAccent,
-                        containerColor = (if (snapshot.learningPausedCharging) ext.warning else activeAccent).copy(alpha = 0.16f)
-                    )
-                }
-
-                if (snapshot.learningPausedCharging) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.energy_paused_chg_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ext.warning
+                        color = activeAccent,
+                        containerColor = activeAccent.copy(alpha = 0.16f)
                     )
                 }
 
@@ -451,13 +432,6 @@ fun EnergyScreen(
                             style = MonoMetricStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
                             color = if (snapshot.liveErrorPct <= 15f) ext.optimal else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (config.efficiencyLearningEnabled && snapshot.efficiencySavingsPct >= 0.5f) {
-                            Text(
-                                text = stringResource(R.string.energy_est_saved, snapshot.efficiencySavingsPct.roundToInt()),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = ext.optimal
-                            )
-                        }
                     }
                 }
 
@@ -465,16 +439,12 @@ fun EnergyScreen(
                 val savedLabel = if (snapshot.lastSavedMs > 0L) {
                     timeFormatter.format(Date(snapshot.lastSavedMs))
                 } else stringResource(R.string.energy_not_yet)
-                val skipNote = if (snapshot.samplesSkippedCharging > 0L) {
-                    stringResource(R.string.energy_skipped_chg, snapshot.samplesSkippedCharging)
-                } else ""
                 Text(
                     text = stringResource(
                         R.string.energy_scenario_line,
                         snapshot.activeScenario,
                         snapshot.baselineMw.roundToInt(),
-                        savedLabel,
-                        skipNote
+                        savedLabel
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -501,28 +471,15 @@ fun EnergyScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 SettingSwitchRow(
-                    title = stringResource(R.string.energy_learn_title),
-                    explanation = stringResource(R.string.energy_learn_desc),
-                    checked = config.powerModelLearningEnabled,
-                    onCheckedChange = { onUpdateSettings(it, null, null, null, null) },
-                    testTag = "switch_learn_power_model"
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                SettingSwitchRow(
-                    title = stringResource(R.string.energy_eff_title),
-                    explanation = stringResource(R.string.energy_eff_desc),
-                    checked = config.efficiencyLearningEnabled,
-                    onCheckedChange = { onUpdateSettings(null, it, null, null, null) },
-                    testTag = "switch_efficiency_governor"
+                    title = stringResource(R.string.energy_orch_title),
+                    explanation = stringResource(R.string.energy_orch_desc),
+                    checked = config.orchestratorEnabled,
+                    onCheckedChange = { onUpdateSettings(it, null, null) },
+                    testTag = "switch_orchestrator"
                 )
                 val orchVerdict by com.example.governor.OrchestratorStatus.verdict.collectAsState()
-                orchVerdict?.takeIf { config.efficiencyLearningEnabled && isRunning }?.let { v ->
+                orchVerdict?.takeIf { config.orchestratorEnabled && isRunning }?.let { v ->
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "${v.title}: ${v.action}",
@@ -531,7 +488,7 @@ fun EnergyScreen(
                     )
                 }
 
-                if (config.efficiencyLearningEnabled) {
+                if (config.orchestratorEnabled) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(stringResource(R.string.energy_bg_title), style = MaterialTheme.typography.titleSmall)
                     Text(
@@ -700,7 +657,7 @@ fun EnergyScreen(
                         }
                         FilterChip(
                             selected = config.efficiencyMode == mode,
-                            onClick = { onUpdateSettings(null, null, mode, null, null) },
+                            onClick = { onUpdateSettings(null, mode, null) },
                             label = { Text(label) },
                             modifier = Modifier.testTag("chip_eff_mode_${mode.name.lowercase()}")
                         )
@@ -718,45 +675,13 @@ fun EnergyScreen(
                     steps = 14,
                     onValueChange = { raw ->
                         val snapped = (raw / 5f).roundToInt() * 5
-                        onUpdateSettings(null, null, null, snapped, null)
+                        onUpdateSettings(null, null, snapped)
                     },
                     testTag = "slider_min_confidence"
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text(
-                    text = stringResource(R.string.energy_explore_rate),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = stringResource(R.string.energy_explore_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ExplorationRate.entries.forEach { rate ->
-                        val label = when (rate) {
-                            ExplorationRate.LOW -> stringResource(R.string.energy_explore_low)
-                            ExplorationRate.MEDIUM -> stringResource(R.string.energy_explore_med)
-                            ExplorationRate.HIGH -> stringResource(R.string.energy_explore_high)
-                        }
-                        FilterChip(
-                            selected = config.explorationRate == rate,
-                            onClick = { onUpdateSettings(null, null, null, null, rate) },
-                            label = { Text(label) },
-                            enabled = config.efficiencyLearningEnabled,
-                            modifier = Modifier.testTag("chip_explore_${rate.name.lowercase()}")
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Spacer(modifier = Modifier.height(12.dp))
 

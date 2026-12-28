@@ -51,14 +51,6 @@ data class GovernorExtendedColors(
         tempC >= 38f -> warning
         else -> fallback
     }
-
-    /** Soft thermal container tone matching 38 C / 41 C / 43 C thresholds. */
-    fun tempContainer(tempC: Float, fallback: Color): Color = when {
-        tempC >= 43f -> throttleContainer
-        tempC >= 41f -> hotContainer
-        tempC >= 38f -> warningContainer
-        else -> fallback
-    }
 }
 
 val LocalExtendedColors = staticCompositionLocalOf {

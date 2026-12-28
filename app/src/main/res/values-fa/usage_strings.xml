@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">مصرف برنامه‌ها</string>
+    <string name="usage_hint">میانگین بار کل گوشی هنگامی که هر برنامه روی صفحه بود. هنگام اجرای گاورنر ثبت می‌شود.</string>
+    <string name="usage_hours">%1$d ساعت</string>
+    <string name="usage_minutes">%1$d دقیقه</string>
+    <string name="usage_empty">هنوز داده‌ای برای این بازه نیست.</string>
+    <string name="usage_refresh">تازه‌سازی</string>
+</resources>

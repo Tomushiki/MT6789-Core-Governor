@@ -89,7 +89,6 @@ class FramePacerController(
     private var lastFgChangeMs = 0L
     private var lastTickMs = 0L
     private var lastScanMs = 0L
-    private var lastEffectivenessLogMs = 0L
 
     private var roleByPid: Map<Int, FramePacerLogic.PidRole> = emptyMap()
     private var previousScan: Map<Int, FramePacerLogic.RawThread> = emptyMap()
@@ -1097,15 +1096,6 @@ class FramePacerController(
             log(LogLevel.WARN, FramePacerLogic.TAG, "Startup recovery found ${saved.size} thread(s) from a previous session; restoring.")
             restoreAllLocked("startup recovery")
         }
-        publishStatusLocked(lastCfgForStatus)
-    }
-
-    /** Called from app-side events (screen off, stop, config toggle) to restore immediately. */
-    suspend fun onDisabled(reason: String) = mutex.withLock {
-        ensureBootIdLocked()
-        ensureHelperLocked()
-        loadLocked()
-        restoreAllLocked(reason)
         publishStatusLocked(lastCfgForStatus)
     }
 

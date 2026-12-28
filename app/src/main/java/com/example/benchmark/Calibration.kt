@@ -87,6 +87,9 @@ data class CalibrationProfile(
 enum class CalProblem { NO_POWER, NO_GPU_CONTROL, WRITE_FAILED, UNSTABLE_IDLE, TOO_FEW_POINTS, NOT_PINNED, BELOW_NOISE, COMBINED_MISMATCH }
 
 object CalibrationRules {
+    /** An extended run settles and measures one and a half times as long. */
+    fun windowMs(baseMs: Long, extended: Boolean): Long = if (extended) baseMs * 3 / 2 else baseMs
+
     const val OPPS_PER_COMPONENT = 4
     const val MIN_POINTS = 3
     const val MIN_TOP_MW = 100f

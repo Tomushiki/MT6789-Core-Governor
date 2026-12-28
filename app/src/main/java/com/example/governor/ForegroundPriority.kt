@@ -67,8 +67,6 @@ object ForegroundPriorityLogic {
     const val LAUNCHER_RECHECK_MS = 180_000L
     /** Retry interval while a newly launched / restarted process has not appeared yet. */
     const val LOOKUP_RETRY_MS = 2_000L
-    /** At most this many renice commands per root shell exchange. */
-    const val RENICE_BATCH_MAX = 64
 
     const val ENTRY_SEP = '\u001F'
     const val OK_PREFIX = "__FP_OK_"

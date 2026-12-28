@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">Restablecer posición de %1$s</string>
     <string name="power_smooth_min_conf">Límite suave: confianza mínima del modelo</string>
     <string name="power_smooth_min_conf_desc">Confianza media del modelo necesaria para que el límite suave alterne entre dos pasos. Menos = actúa antes (menos exacto), más = espera a un modelo mejor entrenado. El registro muestra la media actual cuando no está activo.</string>
-    <string name="power_smooth_slice">Límite suave: duración del intervalo</string>
-    <string name="power_smooth_slice_start">%1$d ms (inicio)</string>
-    <string name="power_smooth_slice_desc">Tiempo mínimo que el límite suave permanece en uno de sus dos pasos de frecuencia. Menos = potencia media más fina y estable, pero más escrituras de frecuencia por el shell root. 50 ms es el comportamiento anterior a 4.0.9; la línea de registro WriteLat muestra cuánto tardan realmente las escrituras.</string>
-    <string name="power_smooth_slice_auto">Aprender la duración del intervalo automáticamente</string>
-    <string name="power_smooth_slice_auto_desc">Prueba intervalos más cortos, un clúster de CPU cada vez, solo durante sesiones de juego largas y estables bajo el límite de potencia. Un intervalo más corto se mantiene solo mientras mejore el sobrepaso o la estabilidad de FPS y nada empeore; si no, vuelve al último bueno. Nunca por debajo de 30 ms. Cada cambio se registra como SmoothSlice. El control es el punto de partida.</string>
     <string name="power_smooth_fix_drift">Límite suave: corregir anulaciones del kernel</string>
     <string name="power_smooth_fix_drift_desc">Cuando el kernel o el código del fabricante cambia los límites de frecuencia tras el límite suave, se vuelve a escribir el valor (como máximo cada 0,4 s por clúster, nunca con un límite de temperatura activo). Apagado = la anulación permanece hasta el siguiente cambio. El registro muestra cuántas se corrigieron (CpuDrift).</string>
     <string name="power_smooth">Límite de potencia suave</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">Alternativa si no hay asignaciones personalizadas: asigna con cautela los hilos Main/Render a Big (6-7) y los hilos Worker a Mid (3-5).</string>
     <string name="gtc_status_enabled">ACTIVO</string>
     <string name="gtc_status_disabled">NO</string>
-    <string name="gtc_summary_desc">Fija hilos de juego a núcleos de CPU concretos con taskset en modo Juego.</string>
-    <string name="gtc_open_button">Abrir hilos de juego (%1$d)</string>
     <string name="gtc_session_header">JUEGO EN PRIMER PLANO E HILOS EN VIVO</string>
     <string name="gtc_refresh_btn">Actualizar</string>
     <string name="gtc_refreshing_btn">Actualizando…</string>

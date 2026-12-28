@@ -5,8 +5,6 @@
     <string name="bench_intro">Beban CPU dan GPU tetap, diukur di ponsel ini. Jangan sentuh sampai selesai.</string>
     <string name="bench_mode_mine">Setelan saya</string>
     <string name="bench_mode_free">Tanpa batas</string>
-    <string name="bench_mode_mine_desc">Governor tetap berjalan dengan setelan saat ini. Harus aktif.</string>
-    <string name="bench_mode_free_desc">Governor dijeda lalu dipulihkan. Perlindungan panas kernel tetap aktif.</string>
     <string name="bench_limits">Berhenti pada CPU %1$.0f °C, GPU %2$.0f °C (batas aman Anda) atau baterai %3$.0f °C.</string>
     <string name="bench_needs">Perlu baterai %1$d%%, tanpa pengisi daya, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, baterai ≤ %4$.0f °C. Kecerahan ditahan di 40%%.</string>
     <string name="bench_ignore">Abaikan pengaman panas</string>

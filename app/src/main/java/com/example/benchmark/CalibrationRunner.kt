@@ -31,8 +31,12 @@ internal class CalibrationRunner(
     private val host: BenchmarkHost,
     private val sensors: BenchmarkSensors,
     private val hw: HardwareSpec,
-    private val listener: Listener
+    private val listener: Listener,
+    extended: Boolean = false
 ) {
+    private val idleWindowMs = CalibrationRules.windowMs(IDLE_WINDOW_MS, extended)
+    private val settleMs = CalibrationRules.windowMs(SETTLE_MS, extended)
+    private val measureMs = CalibrationRules.windowMs(MEASURE_MS, extended)
     interface Listener {
         /** Applies the safety rules; false = stop now. */
         fun observe(sample: BenchSample): Boolean
@@ -146,9 +150,9 @@ internal class CalibrationRunner(
     private suspend fun idle(): Float {
         listener.progress(++step, steps, "idle", false)
         hold(SETTLE_IDLE_MS, emptyList())
-        var previous = measure(IDLE_WINDOW_MS, emptyList()).mw
+        var previous = measure(idleWindowMs, emptyList()).mw
         repeat(3) {
-            val next = measure(IDLE_WINDOW_MS, emptyList()).mw
+            val next = measure(idleWindowMs, emptyList()).mw
             if (CalibrationRules.idleStable(previous, next)) return (previous + next) / 2f
             previous = next
         }
@@ -173,7 +177,7 @@ internal class CalibrationRunner(
             for (w in workers) {
                 if (!w.launch()) throw Stop(CalProblem.NOT_PINNED)
                 if (w.step.cpus.isNotEmpty() && !pinWorkers(host, w)) throw Stop(CalProblem.NOT_PINNED)
-                w.release(SETTLE_MS + MEASURE_MS + 3_000L)
+                w.release(settleMs + measureMs + 3_000L)
             }
             val result = block(workers)
             if (workers.any { it.step.cpus.isNotEmpty() && !workersStayPinned(it) }) throw Stop(CalProblem.NOT_PINNED)
@@ -187,8 +191,8 @@ internal class CalibrationRunner(
     }
 
     private suspend fun settleAndMeasure(workers: List<Workers>): Reading {
-        hold(SETTLE_MS, workers)
-        return measure(MEASURE_MS, workers)
+        hold(settleMs, workers)
+        return measure(measureMs, workers)
     }
 
     private fun shareOf(half: OppSample, full: OppSample): Float =

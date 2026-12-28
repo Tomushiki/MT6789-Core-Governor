@@ -17,7 +17,6 @@ package com.example.governor
 
 import android.content.Context
 import android.os.Build
-import android.os.PowerManager
 import android.os.Process
 import com.example.model.LogLevel
 import com.example.root.RootShell

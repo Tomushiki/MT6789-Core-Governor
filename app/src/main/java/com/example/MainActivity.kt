@@ -29,7 +29,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,20 +38,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
@@ -61,14 +56,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
@@ -122,9 +113,7 @@ import com.example.ui.PhoenixTopHeader
 import com.example.ui.SessionComparisonScreen
 import com.example.ui.SessionDetailScreen
 import com.example.ui.TuningScreen
-import com.example.ui.components.StatusPill
 import com.example.ui.theme.CoreGovernorTheme
-import com.example.ui.theme.LocalExtendedColors
 
 enum class NavTab(
     @StringRes val labelRes: Int,
@@ -206,7 +195,6 @@ fun CoreGovernorRootScreen(
     navRequest: HudDeepLinkRequest? = null
 ) {
     val context = LocalContext.current
-    val ext = LocalExtendedColors.current
     val benchmark = (context.applicationContext as CoreGovernorApp).benchmark
     com.example.ui.BenchmarkHostEffects(benchmark)
 
@@ -320,6 +308,9 @@ fun CoreGovernorRootScreen(
         vm.setEnergyTabVisible(currentTab == NavTab.ENERGY)
         vm.setSystemTabVisible(currentTab == NavTab.SYSTEM)
         if (currentTab == NavTab.MEMORY) vm.refreshMemory()
+    }
+    LaunchedEffect(currentTab, appStarted) {
+        vm.setPowerSamplerVisible(appStarted && currentTab == NavTab.ENERGY)
     }
     LaunchedEffect(currentTab, appStarted, monitorPage) {
         vm.setMetricsTabVisible(appStarted && currentTab == NavTab.MONITOR && monitorPage == 3)
@@ -786,6 +777,8 @@ fun CoreGovernorRootScreen(
                 onUpdateAdaptivePollMax = vm::updateAdaptivePollMax,
                 onUpdateUiFeedInterval = vm::updateUiFeedInterval,
                 onUpdateSafetyFloor = vm::updateSafetyFloor,
+                onSetSafetyFloorEnabled = vm::setSafetyFloorEnabled,
+                onSetPhoenixBoost = vm::setPhoenixBoost,
                 onUpdateStartOnBoot = vm::updateStartOnBoot,
                 onUpdateCpuLoadUsesBusiestCore = vm::updateCpuLoadUsesBusiestCore,
                 onUpdateCpuBaseGovernor = vm::updateCpuBaseGovernor,
@@ -815,7 +808,6 @@ fun CoreGovernorRootScreen(
                 onSetSmoothPowerLimit = vm::setSmoothPowerLimit,
                 onSetSmoothMinConfidence = vm::setSmoothMinConfidence,
                 onSetSmoothSliceMs = vm::setSmoothSliceMs,
-                onSetSmoothSliceAuto = vm::setSmoothSliceAuto,
                 onSetSmoothFixDrift = vm::setSmoothFixDrift,
                 onUpdateAfterburn = vm::updateAfterburn,
                 onSetBoostStrength = vm::setBoostStrength,

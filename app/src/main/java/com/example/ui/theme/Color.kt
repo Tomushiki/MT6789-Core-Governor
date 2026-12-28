@@ -24,7 +24,6 @@ val CarbonSurface = Color(0xFF191B1F)
 val CarbonSurfaceHigh = Color(0xFF22252A)
 val CarbonSurfaceHighest = Color(0xFF2B2F36)
 val HairlineBorder = Color(0xFF2E3239)
-val HairlineBorderStrong = Color(0xFF3C424B)
 
 // Single primary accent: Ember (used only if the user has not chosen a custom accent)
 val EmberAccent = Color(0xFFE8602C)
@@ -49,16 +48,6 @@ val TextPrimaryDark = Color(0xFFECEEF2)
 val TextSecondaryDark = Color(0xFF939AA5)
 val TextTertiaryDark = Color(0xFF666E79)
 
-// Backward-compatible semantic aliases
-val CyanAccent = EmberAccent
-val CyanMuted = EmberMuted
-val AmberAccent = ThermalWarm
-val AmberMuted = ThermalWarmMuted
-val EmeraldAccent = SlateOptimal
-val EmeraldMuted = SlateOptimalMuted
-val CoralThrottle = ThermalVeryHot
-val CoralMuted = ThermalVeryHotMuted
-
 // Light theme surfaces (calm neutral ceramic white)
 val LabCanvas = Color(0xFFF3F4F6)
 val LabSurface = Color(0xFFFFFFFF)
@@ -76,13 +65,6 @@ val SlateOptimalDark = Color(0xFF2D6B42)
 val SlateOptimalContainerLight = Color(0xFFE2F1E7)
 val ThermalVeryHotDark = Color(0xFF9A2F2F)
 val ThermalVeryHotContainerLight = Color(0xFFF9E2E2)
-
-val CyanDark = EmberDark
-val CyanContainerLight = EmberContainerLight
-val AmberDark = ThermalWarmDark
-val AmberContainerLight = ThermalWarmContainerLight
-val EmeraldDark = SlateOptimalDark
-val CoralDark = ThermalVeryHotDark
 
 val TextPrimaryLight = Color(0xFF14161A)
 val TextSecondaryLight = Color(0xFF5B636E)

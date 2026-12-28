@@ -3,8 +3,6 @@
     <string name="nav_memory">Память</string>
     <string name="log_sub_log">Лог</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">ОЗУ</string>
-    <string name="mem_ram_line">%1$s свободно от %2$s · кэшировано %3$s</string>
     <string name="mem_swap_line">Используется подкачка: %1$s из %2$s</string>
     <string name="mem_refresh">Обновить</string>
     <string name="mem_title_zram">ZRAM</string>

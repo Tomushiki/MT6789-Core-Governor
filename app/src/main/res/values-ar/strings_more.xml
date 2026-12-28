@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">إعادة ضبط موضع %1$s</string>
     <string name="power_smooth_min_conf">الحد السلس: أدنى ثقة للنموذج</string>
     <string name="power_smooth_min_conf_desc">متوسط ثقة النموذج المطلوب قبل أن يتناوب الحد السلس بين خطوتين. أقل = يبدأ أبكر (أقل دقة)، أعلى = ينتظر نموذجًا أفضل تدريبًا. يعرض السجل المتوسط الحالي عندما لا يكون نشطًا.</string>
-    <string name="power_smooth_slice">الحد السلس: طول الشريحة</string>
-    <string name="power_smooth_slice_start">%1$d ms (البداية)</string>
-    <string name="power_smooth_slice_desc">أقصر مدة يبقى فيها الحد السلس عند إحدى خطوتي التردد. الأقصر = متوسط طاقة أدق وأثبت لكن كتابات تردد أكثر عبر صدفة الروت. 50 ms هو السلوك قبل 4.0.9؛ يعرض سطر السجل WriteLat المدة الفعلية للكتابة.</string>
-    <string name="power_smooth_slice_auto">تعلّم طول الشريحة تلقائيًا</string>
-    <string name="power_smooth_slice_auto_desc">يجرّب شرائح أقصر، عنقود CPU واحدًا في كل مرة، فقط خلال جلسات لعب طويلة ومستقرة تحت حد الطاقة. تُبقى الشريحة الأقصر فقط ما دام التجاوز أو ثبات FPS يتحسن ولا يسوء شيء؛ وإلا يعود إلى آخر شريحة جيدة. لا يقل أبدًا عن 30 ms. يُسجَّل كل تغيير باسم SmoothSlice. الشريط هو نقطة البداية.</string>
     <string name="power_smooth_fix_drift">الحد السلس: إصلاح تجاوزات النواة</string>
     <string name="power_smooth_fix_drift_desc">عندما تغيّر النواة أو شيفرة المصنّع حدود التردد خلف الحد السلس، تُكتب القيمة مجددًا (مرة كل 0.4 ثانية كحد أقصى لكل عنقود، ولا تُكتب أبدًا أثناء تفعيل حد حراري). متوقف = يبقى التجاوز حتى التبديل التالي. يعرض السجل عدد ما تم إصلاحه (CpuDrift).</string>
     <string name="power_smooth">حد الطاقة السلس</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">بديل عند عدم وجود تعيينات مخصصة: يسند بحذر خيوط Main/Render إلى Big (6-7) وخيوط Worker إلى Mid (3-5).</string>
     <string name="gtc_status_enabled">نشط</string>
     <string name="gtc_status_disabled">متوقف</string>
-    <string name="gtc_summary_desc">يثبّت خيوط اللعبة على أنوية CPU محددة عبر taskset في وضع اللعبة.</string>
-    <string name="gtc_open_button">فتح خيوط اللعبة (%1$d)</string>
     <string name="gtc_session_header">اللعبة في المقدمة والخيوط المباشرة</string>
     <string name="gtc_refresh_btn">تحديث</string>
     <string name="gtc_refreshing_btn">جارٍ التحديث…</string>

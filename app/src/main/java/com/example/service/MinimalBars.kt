@@ -1,6 +1,7 @@
 package com.example.service
 
 import com.example.model.TelemetryState
+import kotlin.math.roundToInt
 
 /** Pure maths for the Minimal overlay: one bar per CPU core and one for the GPU. */
 object MinimalBars {
@@ -36,6 +37,19 @@ object MinimalBars {
         }
         return bars
     }
+
+    const val STEPS = 20
+    const val MIN_REDRAW_MS = 500
+
+    /** Rounds to 5% steps, so changes too small to see compare equal and are not redrawn. */
+    fun quantize(bars: List<Bar>): List<Bar> = bars.map {
+        it.copy(height = step(it.height), peak = step(it.peak), load = step(it.load))
+    }
+
+    private fun step(v: Float): Float = (v * STEPS).roundToInt() / STEPS.toFloat()
+
+    /** The overlay update setting, never faster than twice a second. */
+    fun redrawIntervalMs(settingMs: Int): Long = maxOf(MIN_REDRAW_MS, settingMs).toLong()
 
     /** Little cores are thinnest, each faster cluster is wider, the GPU is widest. */
     fun widthFactor(bar: Bar, cpuGroups: Int): Float = when {

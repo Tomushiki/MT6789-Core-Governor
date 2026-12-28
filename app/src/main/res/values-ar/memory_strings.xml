@@ -3,8 +3,6 @@
     <string name="nav_memory">الذاكرة</string>
     <string name="log_sub_log">السجل</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">الذاكرة</string>
-    <string name="mem_ram_line">%1$s خالية من %2$s · مخبأة %3$s</string>
     <string name="mem_swap_line">المبادلة قيد الاستخدام: %1$s من %2$s</string>
     <string name="mem_refresh">تحديث</string>
     <string name="mem_title_zram">ZRAM</string>

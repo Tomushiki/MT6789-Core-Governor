@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">Réinitialiser la position de %1$s</string>
     <string name="power_smooth_min_conf">Limite douce : confiance minimale du modèle</string>
     <string name="power_smooth_min_conf_desc">Confiance moyenne du modèle requise pour que la limite douce alterne entre deux paliers. Plus bas = elle intervient plus tôt (moins précise), plus haut = elle attend un modèle mieux entraîné. Le journal affiche la moyenne actuelle quand elle n\'est pas active.</string>
-    <string name="power_smooth_slice">Limite douce : durée du créneau</string>
-    <string name="power_smooth_slice_start">%1$d ms (départ)</string>
-    <string name="power_smooth_slice_desc">Durée minimale pendant laquelle la limite douce reste sur l\'un de ses deux paliers de fréquence. Plus court = puissance moyenne plus fine et plus stable, mais plus d\'écritures de fréquence via le shell root. 50 ms correspond au comportement avant la 4.0.9 ; la ligne de journal WriteLat indique la durée réelle des écritures.</string>
-    <string name="power_smooth_slice_auto">Apprendre la durée du créneau automatiquement</string>
-    <string name="power_smooth_slice_auto_desc">Essaie des créneaux plus courts, un cluster CPU à la fois, uniquement pendant de longues sessions de jeu stables sous la limite de puissance. Un créneau plus court n\'est conservé que si le dépassement ou la stabilité des FPS s\'améliore et que rien ne se dégrade ; sinon on revient au dernier bon créneau. Jamais en dessous de 30 ms. Chaque changement est journalisé comme SmoothSlice. Le curseur est le point de départ.</string>
     <string name="power_smooth_fix_drift">Limite douce : corriger les écrasements du noyau</string>
     <string name="power_smooth_fix_drift_desc">Quand le noyau ou le code du fabricant modifie les limites de fréquence derrière la limite douce, la valeur est réécrite (au plus toutes les 0,4 s par cluster, jamais pendant un plafond de température). Désactivé = l\'écrasement reste jusqu\'au prochain changement. Le journal indique combien ont été corrigés (CpuDrift).</string>
     <string name="power_smooth">Limite de puissance douce</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">Solution de repli sans association personnalisée : attribue prudemment les threads Main/Render aux Big (6-7) et les threads Worker aux Mid (3-5).</string>
     <string name="gtc_status_enabled">ACTIF</string>
     <string name="gtc_status_disabled">INACTIF</string>
-    <string name="gtc_summary_desc">Épingle les threads de jeu sur des cœurs CPU précis via taskset en mode Jeu.</string>
-    <string name="gtc_open_button">Ouvrir les threads de jeu (%1$d)</string>
     <string name="gtc_session_header">JEU AU PREMIER PLAN ET THREADS EN DIRECT</string>
     <string name="gtc_refresh_btn">Actualiser</string>
     <string name="gtc_refreshing_btn">Actualisation…</string>

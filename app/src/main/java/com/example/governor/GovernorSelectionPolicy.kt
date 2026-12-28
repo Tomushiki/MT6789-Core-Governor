@@ -48,13 +48,6 @@ object BaseGovernorPolicy {
     fun autoGovernor(performanceAvailable: Boolean): String =
         if (performanceAvailable) "performance" else "powersave"
 
-    /** Whether CPU min=max pinning must fall back to max-only writes. */
-    fun writesMaxOnly(choice: String?, minRejected: Boolean): Boolean {
-        if (isSpecific(choice)) return minRejected
-        // Auto: performance pins max-only until min is confirmed to stick; powersave keeps min/max pairing.
-        return minRejected
-    }
-
     const val WARN_CPU_MIN_IGNORED = "cpu_min_ignored"
     const val WARN_CPU_POWERSAVE_SLOW = "cpu_powersave_slow"
     const val WARN_CPU_WRITE_FAILED = "cpu_write_failed"

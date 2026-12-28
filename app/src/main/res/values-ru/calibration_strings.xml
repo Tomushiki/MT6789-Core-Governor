@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · оценка %2$s · %3$d mW · %4$s на Вт сверх простоя</string>
     <string name="cal_half">%1$s при нагрузке 50%%: %2$d%% мощности полной нагрузки</string>
     <string name="cal_combined_row">Вместе на частоте %1$d%%, нагрузка %2$d%%: измерено %3$d мВт, прогноз %4$d мВт</string>
+    <string name="cal_start_extended">Расширенная калибровка (дольше)</string>
 </resources>

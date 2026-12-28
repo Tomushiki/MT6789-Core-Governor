@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">Uygulama kullanımı</string>
+    <string name="usage_hint">Her uygulama ekrandayken telefonun genelindeki ortalama yük. Governor çalışırken kaydedilir.</string>
+    <string name="usage_hours">%1$d sa</string>
+    <string name="usage_minutes">%1$d dk</string>
+    <string name="usage_empty">Bu dönem için henüz veri yok.</string>
+    <string name="usage_refresh">Yenile</string>
+</resources>

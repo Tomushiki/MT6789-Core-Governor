@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · स्कोर %2$s · %3$d mW · %4$s प्रति W (निष्क्रिय से ऊपर)</string>
     <string name="cal_half">%1$s 50%% लोड पर: पूरे लोड की %2$d%% पावर</string>
     <string name="cal_combined_row">एक साथ %1$d%% क्लॉक, %2$d%% लोड: मापा %3$d mW, अनुमानित %4$d mW</string>
+    <string name="cal_start_extended">विस्तृत कैलिब्रेशन (लंबा)</string>
 </resources>

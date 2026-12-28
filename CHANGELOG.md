@@ -1,3 +1,34 @@
+## 12.0.0 (versionCode 198) — Phoenix Boost, app usage history, cleanup
+Covers all changes since 11.2.5.
+
+**New**
+- Phoenix Boost (Tuning, off by default). Base clocks come from your calibration and a sustained watt budget; clocks boost above them on demand. Throttling stops at base, except at the CPU/GPU safety cutoff or 3 C above the full-throttle temperature.
+- App usage card on the System tab: average CPU cluster and GPU load per app over the last 1, 6, 12 or 24 hours.
+- Extended calibration, with 1.5x longer settle and measure times.
+
+**Changed**
+- Calibrated parts use the calibration only. Uncalibrated parts fall back to the earlier estimates, and previously saved samples are still read.
+- The orchestrator has its own switch (off by default) and runs only on a calibrated phone.
+- Smooth limit slice length is ten times the typical write time (30-400 ms). Watt trim is unchanged.
+
+**Performance**
+- The power model sampler runs only while the Energy tab is on screen or the orchestrator is on.
+- Minimal overlay bars redraw at the overlay update interval (at least 500 ms), and changes under about 5% no longer cause a redraw.
+- The Minimal overlay no longer stops the control loop from slowing down when the phone is calm.
+
+**Deprecated**
+- Safety floor (now has a switch) and Afterburn (inactive while Phoenix Boost runs).
+
+**Removed**
+- Power model learning.
+- The efficiency governor: selector, exploration, backoff and their controls.
+- The automatic slice learner, the slice slider and their settings.
+- Unused code, imports and strings.
+- The GitHub Actions workflow, Codespaces files and release script.
+
+**Fixed**
+- Unclosed license comments in two unit test files.
+
 ## 11.2.5 (versionCode 191) — Power bar and temperatures
 - Minimal overlay: horizontal power bar on top, green to red, with watt markers and a session peak that stretches the scale.
 - Minimal overlay: temperature bars with numbers for CPU + GPU, battery, or all three in one row.

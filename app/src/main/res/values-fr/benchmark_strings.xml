@@ -5,8 +5,6 @@
     <string name="bench_intro">Charges CPU et GPU fixes, mesurées sur ce téléphone. N’y touchez pas avant la fin.</string>
     <string name="bench_mode_mine">Mes réglages</string>
     <string name="bench_mode_free">Sans bridage</string>
-    <string name="bench_mode_mine_desc">Le gouverneur continue avec vos réglages actuels. Il doit être actif.</string>
-    <string name="bench_mode_free_desc">Le gouverneur est mis en pause puis rétabli. La protection thermique du noyau reste active.</string>
     <string name="bench_limits">Arrêt à CPU %1$.0f °C, GPU %2$.0f °C (vos seuils de sécurité) ou batterie %3$.0f °C.</string>
     <string name="bench_needs">Nécessite %1$d%% de batterie, débranché, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, batterie ≤ %4$.0f °C. Luminosité fixée à 40%%.</string>
     <string name="bench_ignore">Ignorer la sécurité thermique</string>

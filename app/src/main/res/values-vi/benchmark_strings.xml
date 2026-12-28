@@ -5,8 +5,6 @@
     <string name="bench_intro">Tải CPU và GPU cố định, đo trên chính máy này. Đừng chạm vào máy đến khi xong.</string>
     <string name="bench_mode_mine">Cài đặt của tôi</string>
     <string name="bench_mode_free">Không giới hạn</string>
-    <string name="bench_mode_mine_desc">Bộ điều tốc tiếp tục chạy với cài đặt hiện tại. Phải đang bật.</string>
-    <string name="bench_mode_free_desc">Bộ điều tốc được tạm dừng rồi khôi phục. Bảo vệ nhiệt của kernel vẫn bật.</string>
     <string name="bench_limits">Dừng ở CPU %1$.0f °C, GPU %2$.0f °C (ngưỡng an toàn của bạn) hoặc pin %3$.0f °C.</string>
     <string name="bench_needs">Cần %1$d%% pin, không cắm sạc, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, pin ≤ %4$.0f °C. Độ sáng giữ ở 40%%.</string>
     <string name="bench_ignore">Bỏ qua an toàn nhiệt</string>

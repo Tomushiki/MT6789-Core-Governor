@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">Đặt lại vị trí %1$s</string>
     <string name="power_smooth_min_conf">Giới hạn mượt: độ tin cậy mô hình tối thiểu</string>
     <string name="power_smooth_min_conf_desc">Độ tin cậy trung bình của mô hình cần có trước khi giới hạn mượt luân phiên giữa hai bậc. Thấp = vào cuộc sớm hơn (kém chính xác), cao = chờ mô hình được huấn luyện tốt hơn. Nhật ký hiển thị mức trung bình hiện tại khi chưa hoạt động.</string>
-    <string name="power_smooth_slice">Giới hạn mượt: độ dài lát</string>
-    <string name="power_smooth_slice_start">%1$d ms (ban đầu)</string>
-    <string name="power_smooth_slice_desc">Thời gian ngắn nhất giới hạn mượt ở lại một trong hai bậc tần số. Ngắn hơn = công suất trung bình mịn và ổn định hơn nhưng ghi tần số qua shell root nhiều hơn. 50 ms là hành vi trước 4.0.9; dòng nhật ký WriteLat cho biết việc ghi thực sự mất bao lâu.</string>
-    <string name="power_smooth_slice_auto">Tự động học độ dài lát</string>
-    <string name="power_smooth_slice_auto_desc">Thử các lát ngắn hơn, mỗi lần một cụm CPU, chỉ trong các phiên chơi game dài và ổn định dưới giới hạn công suất. Lát ngắn hơn chỉ được giữ khi mức vượt hoặc độ ổn định FPS tốt lên mà không gì xấu đi; nếu không sẽ quay lại lát tốt gần nhất. Không bao giờ dưới 30 ms. Mỗi thay đổi được ghi là SmoothSlice. Thanh trượt là điểm bắt đầu.</string>
     <string name="power_smooth_fix_drift">Giới hạn mượt: sửa ghi đè của kernel</string>
     <string name="power_smooth_fix_drift_desc">Khi kernel hoặc mã của hãng thay đổi giới hạn tần số phía sau giới hạn mượt, giá trị được ghi lại (tối đa mỗi 0,4 giây cho mỗi cụm, không bao giờ khi đang có giới hạn nhiệt). Tắt = ghi đè vẫn giữ đến lần chuyển tiếp theo. Nhật ký cho biết đã sửa bao nhiêu lần (CpuDrift).</string>
     <string name="power_smooth">Giới hạn công suất mượt</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">Dự phòng khi chưa có ánh xạ tùy chỉnh: thận trọng gán luồng Main/Render cho Big (6-7) và luồng Worker cho Mid (3-5).</string>
     <string name="gtc_status_enabled">ĐANG BẬT</string>
     <string name="gtc_status_disabled">TẮT</string>
-    <string name="gtc_summary_desc">Ghim luồng game vào các nhân CPU cụ thể bằng taskset ở chế độ Game.</string>
-    <string name="gtc_open_button">Mở luồng game (%1$d)</string>
     <string name="gtc_session_header">GAME NỀN TRƯỚC VÀ LUỒNG TRỰC TIẾP</string>
     <string name="gtc_refresh_btn">Làm mới</string>
     <string name="gtc_refreshing_btn">Đang làm mới…</string>

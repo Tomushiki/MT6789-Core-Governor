@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · skor %2$s · %3$d mW · %4$s per W di atas idle</string>
     <string name="cal_half">%1$s pada beban 50%%: %2$d%% dari daya beban penuh</string>
     <string name="cal_combined_row">Bersamaan pada clock %1$d%%, beban %2$d%%: terukur %3$d mW, perkiraan %4$d mW</string>
+    <string name="cal_start_extended">Kalibrasi panjang (lebih lama)</string>
 </resources>

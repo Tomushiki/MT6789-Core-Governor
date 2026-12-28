@@ -19,13 +19,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
-import android.view.Display
 import com.example.data.withThreadHistoryOf
 import com.example.data.withoutThreadHistory
 import com.example.data.ConfigStorage
@@ -406,7 +404,7 @@ class GovernorEngine(context: Context) {
     /** On-device learned power model & opt-in efficiency governor helper. */
     val powerModel = PowerModel(java.io.File(appContext.filesDir, "power_model.json")) { level, tag, msg ->
         log(level, tag, msg)
-    }
+    }.also { it.blendLearnedIntoCalibration = false }
 
     /** Long-term battery capacity estimator & charge/discharge energy integrator. */
     val batteryEstimator = BatteryEstimator(java.io.File(appContext.filesDir, "battery_model.json"), engineScope) { level, tag, msg ->
@@ -415,6 +413,9 @@ class GovernorEngine(context: Context) {
 
     /** v4.2.0: a week of battery level/power/temperature history for the Energy screen graphs. */
     val batteryHistory = BatteryHistoryStore(java.io.File(appContext.filesDir, "battery_history.csv"), engineScope)
+
+    /** Last 24 h of average CPU cluster and GPU load per foreground app. */
+    val appUsage = AppUsageLog(java.io.File(appContext.filesDir, "app_usage.tsv"), engineScope)
 
     /** v4.4.0: 90-day daily battery wear estimator & breakdown buckets. */
     val batteryWear = BatteryWearStore(java.io.File(appContext.filesDir, "battery_wear.csv"), engineScope)
@@ -429,7 +430,7 @@ class GovernorEngine(context: Context) {
     }
 
     /** v2.7.0 Shared touch interaction signal (smart profiles + adaptive refresh). */
-    val interaction = InteractionSignal(rootShell, engineScope) { l, t, m -> log(l, t, m) }
+    val interaction = InteractionSignal(engineScope) { l, t, m -> log(l, t, m) }
 
     init {
         // v9.3.1 (Section 1): additive listener wakes a stretched sleep immediately without touching onTouch.
@@ -573,7 +574,7 @@ class GovernorEngine(context: Context) {
             prev.adaptiveActiveHz != next.adaptiveActiveHz ||
             prev.perGameProfiles != next.perGameProfiles ||
             prev.safetyFloorPct != next.safetyFloorPct ||
-            prev.efficiencyLearningEnabled != next.efficiencyLearningEnabled ||
+            prev.orchestratorEnabled != next.orchestratorEnabled ||
             prev.efficiencyMode != next.efficiencyMode ||
             prev.hwcPriorityEnabled != next.hwcPriorityEnabled ||
             prev.hwcPriorityNice != next.hwcPriorityNice ||
@@ -972,8 +973,6 @@ class GovernorEngine(context: Context) {
     private var smartStatTicks = 0
     private var smartStatActiveTicks = 0
     private val smartStatFallbackCounts = HashMap<String, Int>()
-    @Volatile private var cachedBrightnessPct = -1f
-    private var lastBrightnessReadMs = 0L
 
     // v3.8.0 smooth power limit state
     private val smoothTrim = SmoothPowerLimiter.Trim()
@@ -994,7 +993,8 @@ class GovernorEngine(context: Context) {
     private val fastWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     // v4.0.9 slice learning, write latency and drift counting for the fast switcher
-    private val sliceLearner = SliceLearner()
+    private var sliceFromWriteMs = SmoothSlice.DEFAULT_MS
+    private var sliceFromWriteAtMs = 0L
     private enum class WriteLane { FAST_SWITCHER, CONTROL_CPU, CONTROL_GPU, FALLBACK_SHELL }
 
     private val writeLatCpu = WriteLatencyTracker()
@@ -1013,7 +1013,6 @@ class GovernorEngine(context: Context) {
     private var lastLatLogMs = 0L
     private var lastSlowWriteLogMs = 0L
     private var lastManualSliceMs = -1
-    private var lastSliceAuto = false
 
     /** What the fast switcher needs to alternate one component between two steps on its own timer. */
     private class FastPlan(
@@ -1736,9 +1735,6 @@ class GovernorEngine(context: Context) {
     } catch (_: Throwable) {
         null
     }
-    private val displayRefreshHz: Float =
-        (appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
-            ?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate?.takeIf { it >= 30f } ?: 60f
 
     // Calibration (More > Benchmark)
     val calibrationStore = com.example.benchmark.CalibrationStore(java.io.File(appContext.filesDir, "calibration.json"))
@@ -1835,6 +1831,7 @@ class GovernorEngine(context: Context) {
             }
             batteryEstimator.load()
             batteryHistory.load()
+            appUsage.load()
             batteryWear.load()
             // v8.1.0: release launcher pins left by a killed session, only if the PID is still the same process.
             launcherPinner.cleanupOnStart()
@@ -2683,6 +2680,7 @@ class GovernorEngine(context: Context) {
         powerModel.flush()
         batteryEstimator.flush()
         batteryHistory.flush()
+        appUsage.flush()
         batteryWear.flush()
         appDemand.flush()
         screenOff.stop()
@@ -2949,28 +2947,74 @@ class GovernorEngine(context: Context) {
         }
     }
 
+    private class PhoenixPlan(
+        val cpuCapPct: Map<Int, Float>,
+        val cpuKhz: Map<Int, Long>,
+        val gpuCapPct: Float,
+        val gpuKhz: Long,
+        val lowestCapPct: Float
+    )
+
+    private var phoenixKey: List<Any?>? = null
+    private var phoenixSolution: PhoenixBoost.Solution? = null
+
+    /** v12.0.0: null when Phoenix Boost is off, asleep or the phone is not fully calibrated. */
+    private fun phoenixPlan(
+        cfg: com.example.model.GovernorConfig,
+        hw: HardwareSpec,
+        mode: com.example.model.ModeProfile,
+        power: com.example.model.PowerThrottleConfig
+    ): PhoenixPlan? {
+        val cal = if (cfg.phoenixBoostEnabled && isScreenInteractive && !isSleepSaving) powerModel.calibrationBase() else null
+        if (cal == null) {
+            phoenixKey = null
+            phoenixSolution = null
+            PhoenixBoostStatus.solution.value = null
+            return null
+        }
+        val limitW = if (power.enabled) power.limitWatts else 0f
+        val key = listOf(cal, hw, cfg.phoenixBudgetW, limitW)
+        if (key != phoenixKey) {
+            phoenixKey = key
+            val parts = LinkedHashMap<String, List<Long>>()
+            for (p in hw.cpuPolicies) parts["cpu_${p.policyId}"] = p.availableFreqsKhz.filter { it > 0L }.sorted()
+            if (hw.gpu.discovered && hw.gpu.oppTable.isNotEmpty()) {
+                parts["gpu"] = hw.gpu.oppTable.map { it.freqKhz }.filter { it > 0L }.sorted()
+            }
+            phoenixSolution = PhoenixBoost.solve(cal, parts, cfg.phoenixBudgetW, limitW)
+            PhoenixBoostStatus.solution.value = phoenixSolution
+        }
+        val solution = phoenixSolution ?: return null
+        val cpuPct = HashMap<Int, Float>()
+        val cpuKhz = HashMap<Int, Long>()
+        for (p in hw.cpuPolicies) {
+            val khz = solution.baseKhz["cpu_${p.policyId}"] ?: continue
+            val min = p.availableFreqsKhz.firstOrNull() ?: p.origMinFreqKhz
+            val max = p.availableFreqsKhz.lastOrNull() ?: p.origMaxFreqKhz
+            val range = mode.cpuRangesKhz[p.policyId]
+            val low = (range?.minKhz ?: min).coerceIn(min, max)
+            val high = (range?.maxKhz ?: max).coerceIn(low, max)
+            cpuKhz[p.policyId] = khz.coerceIn(low, high)
+            cpuPct[p.policyId] = PhoenixBoost.capPctFor(khz, low, high)
+        }
+        var gpuPct = 0f
+        var gpuKhz = 0L
+        val baseGpu = solution.baseKhz["gpu"]
+        if (baseGpu != null) {
+            val min = hw.gpu.oppTable.minOf { it.freqKhz }
+            val max = hw.gpu.oppTable.maxOf { it.freqKhz }
+            val low = (mode.gpuRangeKhz?.minKhz ?: min).coerceIn(min, max)
+            val high = (mode.gpuRangeKhz?.maxKhz ?: max).coerceIn(low, max)
+            gpuKhz = baseGpu.coerceIn(low, high)
+            gpuPct = PhoenixBoost.capPctFor(baseGpu, low, high)
+        }
+        val lowest = (cpuPct.values + listOfNotNull(baseGpu?.let { gpuPct })).minOrNull() ?: 0f
+        return PhoenixPlan(cpuPct, cpuKhz, gpuPct, gpuKhz, lowest)
+    }
+
     private suspend fun runControlTick(hw: HardwareSpec, nowMs: Long) {
         // v5.5.3: power-model predictions are memoized within one tick only (see PowerModel.predictPowerMw).
         powerModel.invalidatePredictionCache()
-        // v7.0.0: cached display brightness (about 1 Hz, no timer/thread) so clean-window learning skips brightness changes.
-        // Only read while the power model learns; otherwise the model keeps its default "unknown".
-        if (_config.value.powerModelLearningEnabled && nowMs - lastBrightnessReadMs >= 1_000L) {
-            lastBrightnessReadMs = nowMs
-            cachedBrightnessPct = try {
-                val cr = appContext.contentResolver
-                val rawB = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, -1)
-                if (rawB < 0) -1f else {
-                    val maxB = try {
-                        android.provider.Settings.System.getInt(cr, "screen_brightness_max", 255)
-                    } catch (_: Throwable) {
-                        255
-                    }
-                    (rawB * 100f / maxB.coerceAtLeast(1)).coerceIn(0f, 100f)
-                }
-            } catch (_: Throwable) {
-                -1f
-            }
-        }
         val rawCfg = _config.value
         pollNextIntervalMs = 0L
         // v5.4.8: real time since the last tick, so a slow sensor's sample can be smoothed with the
@@ -3082,7 +3126,7 @@ class GovernorEngine(context: Context) {
             ModeOverride.AUTO -> if (fgPkg in rawCfg.gamePackages) GovernorMode.GAME else GovernorMode.NORMAL
         }
         // Activate next Auto-Tune trial ONLY at game session start (never mid-session).
-        val cfg = if (activeMode == GovernorMode.GAME && fgPkg.isNotBlank()) {
+        val pickedCfg = if (activeMode == GovernorMode.GAME && fgPkg.isNotBlank()) {
             if (!metrics.recording.value && fgPkg != lastAutoTunePrepPkg) {
                 lastAutoTunePrepPkg = fgPkg
                 prepareAutoTuneForSessionStart(fgPkg)
@@ -3093,6 +3137,7 @@ class GovernorEngine(context: Context) {
             lastAutoTunePrepPkg = ""
             rawCfg
         }
+        val cfg = if (pickedCfg.safetyFloorEnabled) pickedCfg else pickedCfg.copy(safetyFloorPct = 5f)
         val effGame = resolveEffectiveGameCached(cfg, activeMode, fgPkg)
         val modeProfile = if (activeMode == GovernorMode.GAME) (effGame?.gameMode ?: cfg.gameMode) else cfg.normalMode
         val effTempThrottle = if (activeMode == GovernorMode.GAME && effGame != null) effGame.tempThrottle else cfg.tempThrottle
@@ -3472,7 +3517,9 @@ class GovernorEngine(context: Context) {
             )
         }
         // v5.3.1: a hard CPU/GPU safety cutoff always wins over Afterburn.
-        val boostLevel = if (arbiterState.cpuCutoff || arbiterState.gpuCutoff) 0f else afterburnDecision.level
+        // v12.0.0: only one of Phoenix Boost and Afterburn is in control at a time.
+        val phoenix = phoenixPlan(cfg, hw, modeProfile, effPowerThrottle)
+        val boostLevel = if (phoenix != null || arbiterState.cpuCutoff || arbiterState.gpuCutoff) 0f else afterburnDecision.level
         if (afterburnDecision.state != prevBoostState) {
             _afterburnEvents.tryEmit(
                 com.example.service.AfterburnTransitionEvent(
@@ -3555,7 +3602,7 @@ class GovernorEngine(context: Context) {
                     avgWatts = avgWatts,
                     fastWatts = fastWatts,
                     cfg = effPowerThrottle,
-                    floorPct = cfg.safetyFloorPct,
+                    floorPct = maxOf(cfg.safetyFloorPct, phoenix?.lowestCapPct ?: 0f),
                     bypassed = boostLevel > 0f,
                     // v5.3.1: listen to the thermal side. If it is the tighter limiter the low draw is its doing, so
                     // the power cap must not release (it used to climb to 100% and then overshoot when thermal let go).
@@ -3669,24 +3716,17 @@ class GovernorEngine(context: Context) {
                     val gap = gapRaw.toFloat()
                     smoothTickGapMs = if (smoothTickGapMs <= 0f) gap else smoothTickGapMs * 0.7f + gap * 0.3f
                 }
-                val manualSliceMs = SmoothSlice.clampMs(cfg.smoothSliceMs)
-                val autoSlice = cfg.smoothSliceAuto
+                if (nowMs - sliceFromWriteAtMs >= 5_000L) {
+                    sliceFromWriteAtMs = nowMs
+                    sliceFromWriteMs = SmoothSlice.fromWriteMs(writeLatFast.summary()?.p50Ms ?: 0f)
+                }
+                val manualSliceMs = sliceFromWriteMs
                 if (manualSliceMs != lastManualSliceMs) {
+                    smoothSched.values.forEach { it.minPhaseMs = manualSliceMs.toLong() }
                     if (lastManualSliceMs > 0) {
-                        log(LogLevel.INFO, "SmoothSlice", "Slice length set to $manualSliceMs ms (setting changed).")
+                        log(LogLevel.INFO, "SmoothSlice", "Slice length set to $manualSliceMs ms (from write time).")
                     }
                     lastManualSliceMs = manualSliceMs
-                }
-                if (autoSlice != lastSliceAuto) {
-                    lastSliceAuto = autoSlice
-                    if (autoSlice) {
-                        sliceLearner.reset()
-                        log(LogLevel.INFO, "SmoothSlice", "Automatic slice learning on: starts at $manualSliceMs ms, only in long game sessions under the power limit.")
-                    } else {
-                        sliceLearner.abortTrial()
-                        smoothSched.values.forEach { it.minPhaseMs = manualSliceMs.toLong() }
-                        log(LogLevel.INFO, "SmoothSlice", "Automatic slice learning off: using $manualSliceMs ms.")
-                    }
                 }
                 val thermalCapActive = currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f
                 val wanted = effPowerThrottle.smoothPowerLimit && (powerThrottleActive || thermalCapActive)
@@ -3698,7 +3738,7 @@ class GovernorEngine(context: Context) {
                     }
                     // Too many writes: make phases longer; relax again when calm.
                     for ((schedId, sc) in smoothSched) {
-                        val floorPhase = effectiveSliceMs(schedId, manualSliceMs, autoSlice).toLong()
+                        val floorPhase = manualSliceMs.toLong()
                         sc.minPhaseMs = when {
                             rate > SmoothPowerLimiter.MAX_SWITCHES_PER_SEC -> (sc.minPhaseMs * 2).coerceAtMost(SmoothPowerLimiter.MAX_PHASE_MS)
                             rate < SmoothPowerLimiter.MAX_SWITCHES_PER_SEC / 2f -> (sc.minPhaseMs - 10L).coerceAtLeast(floorPhase)
@@ -3747,18 +3787,6 @@ class GovernorEngine(context: Context) {
                 if (nowActive) smoothActive = true
                 if (nowActive && fastJob?.isActive != true) {
                     fastJob = engineScope.launch { fastSwitchLoop() }
-                }
-                if (autoSlice) {
-                    runSliceLearning(
-                        nowMs = nowMs,
-                        cfg = cfg,
-                        manualSliceMs = manualSliceMs,
-                        watts = avgWatts,
-                        limitWatts = effPowerThrottle.limitWatts,
-                        eligible = nowActive && activeMode == GovernorMode.GAME && !burstActive &&
-                            powerThrottleActive && avgWatts > 0f && effPowerThrottle.limitWatts > 0f &&
-                            nowMs - lastPowerStepMs >= 1000L
-                    )
                 }
                 logWriteLatency(nowMs)
                 if (nowActive && nowMs - smoothLastLogMs >= 5_000L && smoothPlanText.isNotEmpty()) {
@@ -3917,7 +3945,6 @@ class GovernorEngine(context: Context) {
         }
 
         val latestFps = prevTelemetry.fps
-        val effBatteryPct = cachedBatteryPct.coerceAtLeast(0)
 
         setTickPhase(TickPhase.SMART_PROFILE)
         // 5b. v2.7.0 smart app profiles (learning + ceilings/floors). Skipped entirely when disabled.
@@ -3981,7 +4008,7 @@ class GovernorEngine(context: Context) {
             availableCpus = allCpuIds
         )
         val launcherPinNames = if (cfg.launcherPinEnabled) launcherPinner.launcherExclusionNames() else emptySet<String>()
-        val orchOn = cfg.efficiencyLearningEnabled && isScreenInteractive && !isSleepSaving
+        val orchOn = cfg.orchestratorEnabled && powerModel.hasCalibration && isScreenInteractive && !isSleepSaving
         // v6.1.2: Hardware Composer has its own independent toggle.
         val hwcPriorityOn = cfg.hwcPriorityEnabled && isScreenInteractive && !isSleepSaving
         val sysUiPriorityOn = cfg.systemUiPriorityEnabled && isScreenInteractive && !isSleepSaving
@@ -4170,6 +4197,20 @@ class GovernorEngine(context: Context) {
             }
         }
         applySmartPowerStep()
+        // v12.0.0: throttling stops at the base clock, except in an emergency.
+        val phoenixHot = effTempThrottle.enabled && tempC >= effTempThrottle.fullTempC + PhoenixBoost.RELEASE_ABOVE_FULL_C
+        val phoenixCpu = if (phoenixHot || arbiterState.cpuCutoff) null else phoenix
+        val phoenixGpu = if (phoenixHot || arbiterState.gpuCutoff) null else phoenix
+        fun applyPhoenixFloor() {
+            if (phoenixCpu != null) {
+                for ((policy, pct) in phoenixCpu.cpuCapPct) {
+                    clusterCapPct[policy] = maxOf(clusterCapPct[policy] ?: effectiveCpuCapPct, pct)
+                }
+                effectiveCpuCapPct = clusterCapPct.values.minOrNull() ?: effectiveCpuCapPct
+            }
+            if (phoenixGpu != null) effectiveGpuCapPct = maxOf(effectiveGpuCapPct, phoenixGpu.gpuCapPct)
+        }
+        applyPhoenixFloor()
         val rawOrch = if (orchOn) {
             val orchBgPct = if (orchBgScopeOn) backgroundIsolator.backgroundPct else -1f
             val orchFgPct = if (orchBgScopeOn) backgroundIsolator.foregroundPct else 0f
@@ -4351,7 +4392,8 @@ class GovernorEngine(context: Context) {
                 if (smoothActive && !burstActive && !arbiterState.cpuCutoff && smartCapPct < 99.5f && smartCapPct == baseCapPct) {
                     val clusterThermalCapNow = smoothClusterThermalCap[p.policyId] ?: currentTempCpuCapPct
                     val cPowerTighter = (smoothClusterPowerOnlyCap[p.policyId] ?: 100f) <= clusterThermalCapNow + 0.01f
-                    val ladder = ladderInRange(cpuSortedLadder(p), smartMin, allowedMax)
+                    val ladderMin = maxOf(smartMin, phoenixCpu?.cpuKhz?.get(p.policyId) ?: 0L).coerceAtMost(allowedMax)
+                    val ladder = ladderInRange(cpuSortedLadder(p), ladderMin, allowedMax)
                     smoothStep = smoothCapStep(
                         compId = "cpu_${p.policyId}",
                         stepsKhz = ladder,
@@ -4385,33 +4427,7 @@ class GovernorEngine(context: Context) {
                     }
                 }
                 val preActualFreq = batch["${p.path}/scaling_cur_freq"]?.toLongOrNull() ?: stdTargetFreq
-                val targetFreq = if (cfg.efficiencyLearningEnabled && !orch.holdCpu) {
-                    powerModel.selectEfficientCpuFreqKhz(
-                        policyId = p.policyId,
-                        availableFreqsKhz = p.availableFreqsKhz,
-                        allowedMinKhz = smartMin,
-                        cappedMaxKhz = cappedMax,
-                        standardTargetKhz = stdTargetFreq,
-                        currentFreqKhz = preActualFreq,
-                        rawLoadPct = rawLoad,
-                        coreCount = p.relatedCpus.size.coerceAtLeast(1),
-                        scenarioKey = scenarioKey,
-                        isGame = isGameMode,
-                        fps = latestFps,
-                        targetRefreshHz = displayRefreshHz,
-                        efficiencyEnabled = true,
-                        efficiencyMode = cfg.efficiencyMode,
-                        minConfidencePct = cfg.minConfidencePct,
-                        explorationRate = cfg.explorationRate,
-                        burstActive = burstActive,
-                        thermalThrottled = tempThrottleActive,
-                        batteryPct = effBatteryPct,
-                        nowMs = nowMs,
-                        batteryState = stableBatteryState
-                    )
-                } else {
-                    stdTargetFreq
-                }
+                val targetFreq = stdTargetFreq
 
                 // v6.0.0: the governor and the limits are read rarely (see staticDue above); a value that was written during
                 // this tick is re-read within STATIC_READ_MIN_GAP_MS, so the checks below stay truthful without a read every tick.
@@ -4831,7 +4847,8 @@ class GovernorEngine(context: Context) {
                 var gSmoothStep: SmoothStep? = null
                 if (selection != null && smoothActive && !gpuForceMax && !arbiterState.gpuCutoff && gSmartCap < 99.5f && gSmartCap == effectiveGpuCapPct) {
                     val gPowerTighter = gpuPowerCap <= currentTempGpuCapPct + 0.01f
-                    val gLadder = ladderInRange(gpuSortedLadder(gpuSpec), gSmartMin, gAllowedMax)
+                    val gLadderMin = maxOf(gSmartMin, phoenixGpu?.gpuKhz ?: 0L).coerceAtMost(gAllowedMax)
+                    val gLadder = ladderInRange(gpuSortedLadder(gpuSpec), gLadderMin, gAllowedMax)
                     gSmoothStep = smoothCapStep(
                         compId = "gpu",
                         stepsKhz = gLadder,
@@ -4931,31 +4948,7 @@ class GovernorEngine(context: Context) {
                 }
 
                 if (selection != null) {
-                    val chosenPos = if (cfg.efficiencyLearningEnabled && !orch.holdGpu) {
-                        powerModel.selectEfficientGpuOppPos(
-                            sortedOpps = gpuSpec.oppTable,
-                            allowedMinPos = selection.allowedMinPos,
-                            cappedMaxPos = selection.cappedMaxPos,
-                            standardTargetPos = selection.targetPos,
-                            currentFreqKhz = statusParsed.freqKhz ?: selection.targetOpp.freqKhz,
-                            rawLoadPct = rawGpuLoad,
-                            scenarioKey = scenarioKey,
-                            isGame = isGameMode,
-                            fps = latestFps,
-                            targetRefreshHz = displayRefreshHz,
-                            efficiencyEnabled = true,
-                            efficiencyMode = cfg.efficiencyMode,
-                            minConfidencePct = cfg.minConfidencePct,
-                            explorationRate = cfg.explorationRate,
-                            burstActive = gpuForceMax,
-                            thermalThrottled = tempThrottleActive,
-                            batteryPct = effBatteryPct,
-                            nowMs = nowMs,
-                            batteryState = stableBatteryState
-                        )
-                    } else {
-                        selection.targetPos
-                    }
+                    val chosenPos = selection.targetPos
                     val chosenOpp = gpuSpec.oppTable[chosenPos]
                     val targetOppIdx = chosenOpp.oppIndex
                     val targetFreqKhz = chosenOpp.freqKhz
@@ -5016,7 +5009,6 @@ class GovernorEngine(context: Context) {
                     }
                     if (vStep.rewriteIndex != null && gFixPath != null && shouldAttemptWrite(gFixPath, nowMs)) {
                         val rewriteIdx = vStep.rewriteIndex
-                        val rewriteNow = System.currentTimeMillis()
                         val submitted = controlGpuWriter.submit(gFixPath, listOf(gFixPath to rewriteIdx.toString())) { outcome ->
                             val lane = if (outcome.usedFallback) WriteLane.FALLBACK_SHELL else WriteLane.CONTROL_GPU
                             recordWriteLatency(gFixPath, outcome.elapsedMs, lane)
@@ -5107,6 +5099,7 @@ class GovernorEngine(context: Context) {
             )
         }
 
+        powerModel.setControlNeedsSamples(cfg.orchestratorEnabled && powerModel.hasCalibration)
         powerModel.submitTick(
             timestampMs = nowMs,
             watts = if (stableBatteryState == BatteryState.DISCHARGING) rawReading.dischargeWatts else 0f,
@@ -5116,8 +5109,6 @@ class GovernorEngine(context: Context) {
             isGame = isGameMode,
             fgPkg = fgPkg,
             fps = latestFps,
-            learningEnabled = cfg.powerModelLearningEnabled,
-            efficiencyEnabled = cfg.efficiencyLearningEnabled,
             clusterCount = pmClusterIdx,
             clusterPolicyIds = pmClusterPolicyIds,
             clusterFreqMhz = pmClusterFreqMhz,
@@ -5127,7 +5118,16 @@ class GovernorEngine(context: Context) {
             gpuFreqMhz = ((if (gpuLiveState.currentFreqKhz > 0L) gpuLiveState.currentFreqKhz else gpuLiveState.targetFreqKhz) / 1000L).toInt(),
             gpuUtilPct = gpuLiveState.loadPct,
             batteryState = stableBatteryState,
-            brightnessPct = cachedBrightnessPct
+        )
+
+        // Per-app usage history: reuses the loads already read for this tick.
+        appUsage.record(
+            nowMs = System.currentTimeMillis(),
+            pkg = if (isScreenInteractive) fgPkg else "",
+            policyIds = pmClusterPolicyIds,
+            cpuLoadPct = pmClusterUtilPct,
+            clusterCount = pmClusterIdx,
+            gpuLoadPct = if (gpuLiveState.available) gpuLiveState.loadPct else -1f
         )
 
         batteryEstimator.setCalibrationAnchor(batteryTruth.calCapacityMah, batteryTruth.calCapacitySlow, batteryTruth.calQuality)
@@ -5419,7 +5419,8 @@ class GovernorEngine(context: Context) {
                 screenInteractive = isScreenInteractive,
                 foregroundChanged = fgPkg.isNotBlank() && prevFg.isNotBlank() && fgPkg != prevFg,
                 // v3.8.1: a visible overlay wants live watts, so the loop is never stretched while it is on.
-                overlayLive = cfg.overlayEnabled || cfg.overlayMinimal,
+                // The Minimal overlay redraws slowly, so the loop may still stretch while it is on.
+                overlayLive = cfg.overlayEnabled,
                 // v6.0.0: the calm sleep may grow up to this (user setting: 200-1500 ms).
                 maxStretchMs = cfg.adaptivePollMaxMs,
                 // v6.4.2: do not stretch while the draw is near the watt limit (keeps the base poll responsive).
@@ -6383,7 +6384,7 @@ class GovernorEngine(context: Context) {
                                     gpuGovernorResolved = if (GpuGovernorPolicy.isSpecific(_config.value.gpuBaseGovernor)) {
                                         "specific: $desired"
                                     } else "auto: $desired"
-                                    log(LogLevel.INFO, "GpuGov", "GPU governor -> $desired (setting changed).")
+                                    log(LogLevel.INFO, "GpuGov", "GPU governor -> $desired (from write time).")
                                 } else {
                                     gpuGovernorWarning = BaseGovernorPolicy.WARN_GPU_WRITE_FAILED
                                     gpuGovernorResolved = "pending: $desired"
@@ -6433,10 +6434,6 @@ class GovernorEngine(context: Context) {
         if (firstValid != null) return firstValid
         return (statusUtilFallback ?: 0f) to (if (statusUtilFallback != null) "gpufreq_status" else "none")
     }
-
-    /** Slice the scheduler of [id] must not go below: learned/trial value in auto mode, the setting otherwise. */
-    private fun effectiveSliceMs(id: String, manualMs: Int, auto: Boolean): Int =
-        if (auto) (sliceLearner.sliceFor(id) ?: manualMs) else manualMs
 
     /**
      * Time of one write round trip through the root shell. It includes any wait behind other commands on that
@@ -6526,30 +6523,6 @@ class GovernorEngine(context: Context) {
         return true
     }
 
-    private fun runSliceLearning(nowMs: Long, cfg: GovernorConfig, manualSliceMs: Int, eligible: Boolean, watts: Float, limitWatts: Float) {
-        val ids = smoothSched.keys.filter { it.startsWith("cpu_") }.sorted()
-        sliceLearner.configure(ids, manualSliceMs, SmoothSlice.decode(cfg.smoothLearnedSlices))
-        val cur = sliceLearner.currentId ?: return
-        val policy = cur.removePrefix("cpu_").toIntOrNull()
-        val slice = sliceLearner.sliceFor(cur) ?: manualSliceMs
-        val sample = SmoothSlice.Sample(
-            watts = watts,
-            limitWatts = limitWatts,
-            fps = _telemetry.value.fps,
-            driftTotal = if (policy != null) driftTotal[policy] ?: 0 else 0,
-            writeP90Ms = writeLatFast.p90(),
-            backedOff = (smoothSched[cur]?.minPhaseMs ?: 0L) > slice
-        )
-        val ch = sliceLearner.onTick(nowMs, eligible, sample) ?: return
-        if (ch.fromMs != ch.toMs || ch.kind == SliceLearner.ChangeKind.SETTLED) {
-            smoothSched[ch.id]?.minPhaseMs = ch.toMs.toLong()
-        }
-        log(LogLevel.INFO, "SmoothSlice", ch.text)
-        if (ch.kind == SliceLearner.ChangeKind.SETTLED) {
-            val encoded = SmoothSlice.encode(sliceLearner.learnedMap())
-            updateConfig(markMidSession = false) { it.copy(smoothLearnedSlices = encoded) }
-        }
-    }
 
     private suspend fun writeCpuPinnedFreq(policyPath: String, targetKhz: Long, raising: Boolean, shell: RootShell = rootShell): Boolean {
         val freqStr = targetKhz.toString()
@@ -6647,16 +6620,6 @@ class GovernorEngine(context: Context) {
             batteryEstimator.updateConfig(next.batteryEstimationEnabled, next.batteryDesignCapacityOverrideMah)
         }
 
-        if (prev.efficiencyLearningEnabled != next.efficiencyLearningEnabled || prev.efficiencyMode != next.efficiencyMode) {
-            powerModel.onEfficiencySettingChanged(next.efficiencyLearningEnabled, next.efficiencyMode)
-            if (prev.efficiencyLearningEnabled != next.efficiencyLearningEnabled) {
-                log(
-                    LogLevel.INFO,
-                    "Efficiency",
-                    if (next.efficiencyLearningEnabled) "Efficiency governor ENABLED (mode=${next.efficiencyMode.name})" else "Efficiency governor DISABLED (standard scaling)"
-                )
-            }
-        }
 
         if (prev.gameThreadController.enabled && !next.gameThreadController.enabled) {
             gameThreadRuntime.reset()
@@ -6962,8 +6925,6 @@ class GovernorEngine(context: Context) {
         smartLadderCache.clear()
         smartProjectionCache.clear()
         resetSmartStats()
-        cachedBrightnessPct = -1f
-        lastBrightnessReadMs = 0L
         ramPinned = false
         ramOrigMinHz = 0L
         lastRamReassertMs = 0L

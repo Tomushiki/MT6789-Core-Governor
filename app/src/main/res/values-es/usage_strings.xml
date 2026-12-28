@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">Uso por app</string>
+    <string name="usage_hint">Carga media de todo el teléfono mientras cada app estaba en pantalla. Se registra con el gobernador activo.</string>
+    <string name="usage_hours">%1$d h</string>
+    <string name="usage_minutes">%1$d min</string>
+    <string name="usage_empty">Aún no hay datos de este periodo.</string>
+    <string name="usage_refresh">Actualizar</string>
+</resources>

@@ -145,7 +145,7 @@ object FastWriteProtocol {
  * A node that cannot seek (some proc files) is reopened for every write instead, which is always correct.
  */
 class FastWriteCore {
-    private class Entry(val channel: FileChannel, var seekable: Boolean = true)
+    private class Entry(val channel: FileChannel)
 
     private val openHandles = HashMap<String, Entry>()
     private val reopenEveryTime = HashSet<String>()

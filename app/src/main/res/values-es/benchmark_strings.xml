@@ -5,8 +5,6 @@
     <string name="bench_intro">Cargas fijas de CPU y GPU, medidas en este teléfono. No lo toques hasta que termine.</string>
     <string name="bench_mode_mine">Mis ajustes</string>
     <string name="bench_mode_free">Sin límites</string>
-    <string name="bench_mode_mine_desc">El gobernador sigue con tus ajustes actuales. Debe estar activo.</string>
-    <string name="bench_mode_free_desc">El gobernador se pausa y se restaura al terminar. La protección térmica del kernel sigue activa.</string>
     <string name="bench_limits">Se detiene a CPU %1$.0f °C, GPU %2$.0f °C (tus cortes de seguridad) o batería %3$.0f °C.</string>
     <string name="bench_needs">Requiere %1$d%% de batería, sin cargador, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, batería ≤ %4$.0f °C. El brillo se fija al 40%%.</string>
     <string name="bench_ignore">Ignorar seguridad térmica</string>

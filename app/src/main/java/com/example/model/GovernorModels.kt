@@ -68,11 +68,6 @@ enum class EfficiencyMode {
     PERFORMANCE_FIRST
 }
 
-enum class ExplorationRate(val baseProb: Float) {
-    LOW(0.015f),
-    MEDIUM(0.04f),
-    HIGH(0.08f)
-}
 
 enum class BatteryState {
     DISCHARGING,
@@ -578,6 +573,12 @@ data class GovernorConfig(
     val ramPinMax: Boolean = false,
     val ramPinGameOnly: Boolean = true,
     val safetyFloorPct: Float = 20f,
+    /** v12.0.0: deprecated safety floor switch. Off = throttling may go down to 5 %. */
+    val safetyFloorEnabled: Boolean = true,
+    /** v12.0.0 Phoenix Boost: base clock from calibration, boost above it. Off by default. */
+    val phoenixBoostEnabled: Boolean = false,
+    /** Sustained watt budget for the base clock; 0 = automatic. */
+    val phoenixBudgetW: Float = 0f,
     val selectedTempSensorPath: String = "",
     // v4.4.0: optional overlay CPU / GPU sensor overrides (null = auto-pick by category).
     val selectedCpuTempSensorPath: String? = null,
@@ -607,8 +608,8 @@ data class GovernorConfig(
     ),
     val tempThrottle: TempThrottleConfig = TempThrottleConfig(),
     val powerThrottle: PowerThrottleConfig = PowerThrottleConfig(),
-    val powerModelLearningEnabled: Boolean = true,
-    val efficiencyLearningEnabled: Boolean = false,
+    /** Adaptive resource orchestration; only runs on a calibrated phone. */
+    val orchestratorEnabled: Boolean = false,
     val efficiencyMode: EfficiencyMode = EfficiencyMode.BALANCED,
     /** v5.8.0 background detection: 0 = off, 1 = games only, 2 = all apps. */
     val orchBgScope: Int = 1,
@@ -656,12 +657,9 @@ data class GovernorConfig(
     /** v4.0.9: shortest time the smooth limit stays on one of its two steps (ms). 50 = the behaviour before 4.0.9. */
     val smoothSliceMs: Int = 50,
     /** v4.0.9: learn the slice length automatically (one CPU cluster at a time, long game sessions only). */
-    val smoothSliceAuto: Boolean = false,
     /** v4.1.0: when the kernel overrides the smooth limiter's last write, write it again (rate-limited, never during a thermal cap). */
     val smoothFixDrift: Boolean = false,
     /** v4.0.9: slices the learner settled on, as "cpu_0:40,cpu_3:50". */
-    val smoothLearnedSlices: String = "",
-    val explorationRate: ExplorationRate = ExplorationRate.LOW,
     val batteryEstimationEnabled: Boolean = true,
     val batteryDesignCapacityOverrideMah: Int = 0,
     val gamePackages: Set<String> = emptySet(),

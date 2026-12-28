@@ -27,11 +27,6 @@
     <string name="tuning_overlay_style_reset_pos">Reset posisi %1$s</string>
     <string name="power_smooth_min_conf">Batas halus: kepercayaan model minimum</string>
     <string name="power_smooth_min_conf_desc">Rata-rata kepercayaan model yang dibutuhkan sebelum batas halus bergantian antara dua tingkat. Lebih rendah = aktif lebih cepat (kurang tepat), lebih tinggi = menunggu model yang lebih terlatih. Log menampilkan rata-rata saat ini ketika tidak aktif.</string>
-    <string name="power_smooth_slice">Batas halus: panjang irisan</string>
-    <string name="power_smooth_slice_start">%1$d ms (awal)</string>
-    <string name="power_smooth_slice_desc">Waktu terpendek batas halus bertahan pada salah satu dari dua tingkat frekuensinya. Lebih pendek = daya rata-rata lebih halus dan stabil tetapi lebih banyak penulisan frekuensi lewat shell root. 50 ms adalah perilaku sebelum 4.0.9; baris log WriteLat menunjukkan berapa lama penulisan sebenarnya.</string>
-    <string name="power_smooth_slice_auto">Pelajari panjang irisan secara otomatis</string>
-    <string name="power_smooth_slice_auto_desc">Mencoba irisan yang lebih pendek, satu klaster CPU setiap kali, hanya selama sesi game panjang yang stabil di bawah batas daya. Irisan yang lebih pendek hanya dipertahankan selama overshoot atau kestabilan FPS membaik dan tidak ada yang memburuk; jika tidak, kembali ke irisan baik terakhir. Tidak pernah di bawah 30 ms. Setiap perubahan dicatat sebagai SmoothSlice. Penggeser adalah titik awal.</string>
     <string name="power_smooth_fix_drift">Batas halus: perbaiki penimpaan kernel</string>
     <string name="power_smooth_fix_drift_desc">Saat kernel atau kode vendor mengubah batas frekuensi di balik batas halus, nilai ditulis ulang (paling sering setiap 0,4 dtk per klaster, tidak pernah saat batas suhu aktif). Mati = penimpaan bertahan sampai pergantian berikutnya. Log menunjukkan berapa banyak yang diperbaiki (CpuDrift).</string>
     <string name="power_smooth">Batas daya halus</string>
@@ -48,8 +43,6 @@
     <string name="gtc_auto_classify_desc">Cadangan saat tidak ada pemetaan kustom: dengan hati-hati menetapkan thread Main/Render ke Big (6-7) dan thread Worker ke Mid (3-5).</string>
     <string name="gtc_status_enabled">AKTIF</string>
     <string name="gtc_status_disabled">MATI</string>
-    <string name="gtc_summary_desc">Kunci thread game ke inti CPU tertentu lewat taskset saat mode Game.</string>
-    <string name="gtc_open_button">Buka thread game (%1$d)</string>
     <string name="gtc_session_header">GAME LATAR DEPAN DAN THREAD LANGSUNG</string>
     <string name="gtc_refresh_btn">Muat ulang</string>
     <string name="gtc_refreshing_btn">Memuat ulang…</string>

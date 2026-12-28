@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.governor.OffPeriod
 import com.example.governor.ScreenOffSnapshot
-import com.example.governor.WakeStat
 import com.example.model.GovernorConfig
 import com.example.ui.components.EcuCard
 import java.text.SimpleDateFormat

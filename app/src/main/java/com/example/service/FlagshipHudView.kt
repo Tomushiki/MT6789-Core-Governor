@@ -20,12 +20,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -41,10 +39,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
-import com.example.model.BatteryState
 import com.example.model.GameHudConfig
 import com.example.model.GameNotificationMode
 import com.example.model.GovernorConfig
@@ -52,7 +48,6 @@ import com.example.model.GovernorMode
 import com.example.model.ModeOverride
 import com.example.model.PresetItem
 import com.example.model.TelemetryState
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt

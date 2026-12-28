@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · score %2$s · %3$d mW · %4$s par W au-dessus du repos</string>
     <string name="cal_half">%1$s à 50%% de charge : %2$d%% de la puissance à pleine charge</string>
     <string name="cal_combined_row">Ensemble à %1$d%% de fréquence, %2$d%% de charge : mesuré %3$d mW, prévu %4$d mW</string>
+    <string name="cal_start_extended">Étalonnage prolongé (plus long)</string>
 </resources>

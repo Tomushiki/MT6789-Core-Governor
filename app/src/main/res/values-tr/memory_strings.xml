@@ -3,8 +3,6 @@
     <string name="nav_memory">Bellek</string>
     <string name="log_sub_log">Kayıt</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">RAM</string>
-    <string name="mem_ram_line">%1$s boş %2$s · önbelleğe alınmış %3$s</string>
     <string name="mem_swap_line">Kullanımda değiştirme: %1$s / %2$s</string>
     <string name="mem_refresh">Yenile</string>
     <string name="mem_title_zram">ZRAM</string>

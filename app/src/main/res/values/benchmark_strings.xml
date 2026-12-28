@@ -5,8 +5,6 @@
     <string name="bench_intro">Fixed CPU and GPU loads, measured on this phone. Leave it untouched until it finishes.</string>
     <string name="bench_mode_mine">My settings</string>
     <string name="bench_mode_free">Unthrottled</string>
-    <string name="bench_mode_mine_desc">The governor keeps running with your current settings. It must be on.</string>
-    <string name="bench_mode_free_desc">The governor is paused and restored afterwards. The kernel\'s own thermal protection stays on.</string>
     <string name="bench_limits">Stops at CPU %1$.0f °C, GPU %2$.0f °C (your safety cutoffs) or battery %3$.0f °C.</string>
     <string name="bench_needs">Needs %1$d%% battery, unplugged, CPU ≤ %2$.0f °C, GPU ≤ %3$.0f °C, battery ≤ %4$.0f °C. Screen is held at 40%% brightness.</string>
     <string name="bench_ignore">Ignore thermal safety</string>

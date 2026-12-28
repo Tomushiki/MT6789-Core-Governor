@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">ऐप उपयोग</string>
+    <string name="usage_hint">हर ऐप स्क्रीन पर रहते समय पूरे फ़ोन का औसत लोड। गवर्नर चलते समय दर्ज होता है।</string>
+    <string name="usage_hours">%1$d घंटे</string>
+    <string name="usage_minutes">%1$d मिनट</string>
+    <string name="usage_empty">इस अवधि का अभी कोई डेटा नहीं।</string>
+    <string name="usage_refresh">रीफ़्रेश</string>
+</resources>

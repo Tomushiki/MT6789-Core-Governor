@@ -157,8 +157,8 @@
     <string name="afterburn_state_blocked_thermal">Blocked: heat</string>
     <string name="afterburn_state_blocked_battery">Blocked: battery</string>
     <string name="afterburn_header" translatable="false">AFTERBURN</string>
-    <string name="afterburn_enable_title">Enable Afterburn</string>
-    <string name="afterburn_enable_desc">While a selected app (Apps tab &gt; Afterburn list) is in front and the conditions below are met, the power-throttle cap is temporarily bypassed. Thermal throttling always stays in charge.</string>
+    <string name="afterburn_enable_title">Enable Afterburn (deprecated)</string>
+    <string name="afterburn_enable_desc">Inactive while Phoenix Boost runs. While a selected app (Apps tab &gt; Afterburn list) is in front and the conditions below are met, the power-throttle cap is temporarily bypassed. Thermal throttling always stays in charge.</string>
     <string name="afterburn_boost_strength">Boost strength</string>
     <string name="afterburn_per_app_title">Strength per app</string>
     <string name="afterburn_per_app_desc">Give one app its own strength. Default follows the setting above.</string>
@@ -314,41 +314,25 @@
     <string name="energy_design_auto_btn">Auto (0)</string>
     <string name="energy_model_cd">Power model status</string>
     <string name="energy_model_header">ON-DEVICE POWER MODEL</string>
-    <string name="energy_pill_paused_chg">PAUSED: CHARGING</string>
-    <string name="energy_pill_backoff">BACKOFF %1$ds</string>
     <string name="energy_pill_eff_on">EFFICIENCY ON</string>
     <string name="energy_pill_eff_armed">EFFICIENCY ARMED</string>
-    <string name="energy_pill_learning">LEARNING</string>
-    <string name="energy_pill_learn_ready">LEARN READY</string>
     <string name="energy_pill_paused">PAUSED</string>
-    <string name="energy_paused_chg_note">Learning paused: charging (settled discharging samples only)</string>
     <string name="energy_stat_samples">SAMPLES</string>
     <string name="energy_stat_confidence">CONFIDENCE</string>
     <string name="energy_stat_scenarios">SCENARIOS</string>
     <string name="energy_est_vs_meas">Estimated vs Measured</string>
     <string name="energy_meas_chg">0.00 W (chg)</string>
     <string name="energy_err_pct">%1$d%% err</string>
-    <string name="energy_est_saved">Est. saved ~%1$d%%</string>
     <string name="energy_not_yet">not yet</string>
-    <string name="energy_skipped_chg"> • Skipped (chg): %1$d</string>
-    <string name="energy_scenario_line">Scenario: %1$s • Baseline: %2$d mW • Saved: %3$s%4$s</string>
+    <string name="energy_scenario_line">Scenario: %1$s • Baseline: %2$d mW • Saved: %3$s</string>
     <string name="energy_eff_cd">Efficiency controls</string>
     <string name="energy_eff_header">ADAPTIVE RESOURCE ORCHESTRATION</string>
-    <string name="energy_learn_title">Learn power model</string>
-    <string name="energy_learn_desc">Passively learns device power vs frequency and load in the background while discharging. Takes hours of normal + game use for high confidence.</string>
-    <string name="energy_eff_title">Adaptive Resource Orchestration</string>
-    <string name="energy_eff_desc">Finds the bottleneck (CPU, GPU, power, heat, background work) and intervenes only there, within your min/max and thermal/power caps. Also picks lower-energy frequencies once the learned model is confident.</string>
     <string name="energy_opt_mode">Optimization Mode</string>
     <string name="energy_mode_balanced">Balanced</string>
     <string name="energy_mode_saver">Aggressive saver</string>
     <string name="energy_mode_perf">Performance-first</string>
     <string name="energy_min_conf">Minimum model confidence</string>
     <string name="energy_min_conf_desc">Standard scaling is kept for any frequency bucket below this confidence threshold.</string>
-    <string name="energy_explore_rate">Exploration Rate</string>
-    <string name="energy_explore_desc">Occasional safe adjacent-step probes while Efficiency governor is active.</string>
-    <string name="energy_explore_low">Low</string>
-    <string name="energy_explore_med">Medium</string>
-    <string name="energy_explore_high">High</string>
     <string name="energy_model_copied">Power model JSON copied</string>
     <string name="energy_export_json">Export JSON</string>
     <string name="energy_reset_model_btn">Reset model</string>
@@ -673,11 +657,6 @@
     <string name="power_comp_aware">Smart split by component</string>
     <string name="power_smooth_min_conf">Smooth limit: minimum model confidence</string>
     <string name="power_smooth_min_conf_desc">Average model confidence needed before the smooth limit alternates between two steps. Lower = it kicks in sooner (less exact), higher = it waits for a better-trained model. The log shows the current average when it is not active.</string>
-    <string name="power_smooth_slice">Smooth limit: slice length</string>
-    <string name="power_smooth_slice_start">%1$d ms (start)</string>
-    <string name="power_smooth_slice_desc">Shortest time the smooth limit stays on one of its two frequency steps. Shorter = finer, steadier average power but more frequency writes through the root shell. 50 ms is the behaviour before 4.0.9; the log line WriteLat shows how long writes really take.</string>
-    <string name="power_smooth_slice_auto">Learn the slice length automatically</string>
-    <string name="power_smooth_slice_auto_desc">Tries shorter slices one CPU cluster at a time, only during long steady game sessions under the power limit. A shorter slice is kept only while overshoot or FPS steadiness gets better and nothing gets worse; otherwise it goes back to the last good slice. Never below 30 ms. Each change is logged as SmoothSlice. The slider is the starting point.</string>
     <string name="power_smooth_fix_drift">Smooth limit: fix kernel overrides</string>
     <string name="power_smooth_fix_drift_desc">When the kernel or vendor code changes the frequency limits behind the smooth limit, write the value again (at most every 0.4 s per cluster, never while a temperature cap is active). Off = the override stays until the next switch. The log shows how many were fixed (CpuDrift).</string>
     <string name="power_smooth">Smooth power limit</string>
@@ -959,8 +938,6 @@
     <string name="gtc_auto_classify_desc">Fallback when no custom mappings exist: conservatively assigns Main/Render threads to Big (6-7) and Worker threads to Mid (3-5).</string>
     <string name="gtc_status_enabled">ACTIVE</string>
     <string name="gtc_status_disabled">OFF</string>
-    <string name="gtc_summary_desc">Pin game threads to specific CPU cores via taskset during Game mode.</string>
-    <string name="gtc_open_button">Open Game Threads (%1$d)</string>
     <string name="gtc_session_header">FOREGROUND GAME &amp; LIVE THREADS</string>
     <string name="gtc_refresh_btn">Refresh</string>
     <string name="gtc_refreshing_btn">Refreshing…</string>
@@ -1741,4 +1718,15 @@
     <string name="gov_warn_gpu_clock_mismatch">The GPU clock did not follow the requested OPP under this governor.</string>
     <string name="gov_warn_gpu_test_none">The GPU was overridden repeatedly, but no testable governor was offered.</string>
     <string name="gov_warn_gpu_test_done">The Auto GPU governor stability test finished.</string>
+    <string name="energy_orch_title">Adaptive resource control</string>
+    <string name="energy_orch_desc">Shifts CPU and GPU limits to whichever is the bottleneck. Needs calibration.</string>
+    <string name="phoenix_boost_badge">PHOENIX BOOST TECHNOLOGY</string>
+    <string name="phoenix_boost_title">Phoenix Boost</string>
+    <string name="phoenix_boost_desc">Holds a base clock under throttling and boosts above it on demand. Needs a calibrated phone. Replaces the safety floor and Afterburn while it runs. The emergency temperature cutoff can still go lower.</string>
+    <string name="phoenix_boost_budget">Sustained power budget</string>
+    <string name="phoenix_boost_budget_desc">Watts the phone can hold without getting hotter and hotter. Auto uses your power limit, or about half of full load. Never goes above the power limit.</string>
+    <string name="phoenix_boost_waiting">Waiting for the governor to run on a calibrated phone.</string>
+    <string name="phoenix_boost_over">Even the lowest clocks exceed this budget.</string>
+    <string name="safety_floor_deprecated_title">Safety floor (deprecated)</string>
+    <string name="safety_floor_deprecated_desc">Being replaced by Phoenix Boost. Off lets throttling go down to 5%.</string>
 </resources>

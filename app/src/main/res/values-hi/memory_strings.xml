@@ -3,8 +3,6 @@
     <string name="nav_memory">मेमोरी</string>
     <string name="log_sub_log">लॉग</string>
     <string name="log_sub_opps">OPPs</string>
-    <string name="mem_title_ram">RAM</string>
-    <string name="mem_ram_line">%1$s से मुक्त %2$s · कैश्ड %3$s</string>
     <string name="mem_swap_line">उपयोग में स्वैप: %1$s में से %2$s</string>
     <string name="mem_refresh">रीफ़्रेश करें</string>
     <string name="mem_title_zram">ZRAM</string>

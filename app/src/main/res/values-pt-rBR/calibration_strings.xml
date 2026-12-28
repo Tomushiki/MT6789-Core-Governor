@@ -27,4 +27,5 @@
     <string name="cal_point">%1$d MHz · pontuação %2$s · %3$d mW · %4$s por W acima do repouso</string>
     <string name="cal_half">%1$s com 50%% de carga: %2$d%% da potência em carga total</string>
     <string name="cal_combined_row">Juntas a %1$d%% do clock, %2$d%% de carga: medido %3$d mW, previsto %4$d mW</string>
+    <string name="cal_start_extended">Calibração estendida (mais longa)</string>
 </resources>
