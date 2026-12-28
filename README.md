@@ -1,148 +1,215 @@
 # CoreGovernor
 
-**New here? Read the [User Guide](USER_GUIDE.md).**
+**A root-powered CPU, GPU, thermal, power, overlay, memory, and diagnostics governor for MediaTek Android devices.**
 
-**Custom userspace CPU and GPU throttling governor for rooted MediaTek Helio G99 (`MT6789`) devices running Android 12+.**
+CoreGovernor is designed for rooted MediaTek Helio G99 (`MT6789`) phones and compatible kernels that expose standard Linux `cpufreq` policies plus MediaTek `gpufreqv2` interfaces. It is a userspace controller: one foreground service samples the device, computes a safe target, and writes the target through a persistent root shell.
 
----
-
-## What It Is
-
-CoreGovernor takes over as the single authoritative frequency controller for both CPU and GPU. By default (Auto base governor) it holds CPU clusters on `performance` when offered, falling back to `powersave`, or you can choose a specific CPU/GPU base governor in Tuning and it is re-asserted whenever the kernel changes it. Every `100–250 ms`, a foreground service reads live CPU/GPU load, thermal sensors, and battery wattage through a single persistent `su` root shell, then writes pinned frequencies directly to sysfs and `/proc/gpufreqv2/fix_target_opp_index`. GPU devfreq governors (`performance`/`simple_ondemand`/`dummy` etc.) are discovered and managed alongside the fix-OPP node.
-
-No external rule engine, profile daemon, or competing writer runs inside the app—only one controller loop owns the hardware nodes.
+> **Current release:** 12.3.0 · version code 201  
+> **Latest source and signed APK:** [GitHub Releases](../../releases)  
+> **New users:** start with the [User Guide](USER_GUIDE.md).
 
 ---
 
-## Features
+## What CoreGovernor does
 
-- **Automatic Hardware Discovery**:
-  - Scans all `/sys/devices/system/cpu/cpufreq/policy*` clusters (all 3 clusters on `MT6789`), reading `related_cpus` and `scaling_available_frequencies`.
-  - Reads the live GPU OPP table from `/proc/gpufreqv2/gpu_working_opp_table` (falling back to `gpu_signed_opp_table` and `stack_working_opp_table`), preserving real OPP indexes, frequencies (kHz), and voltages while sorting lowest-to-highest regardless of kernel order.
-  - Discovers `/sys/class/thermal/thermal_zone*` sensors, `/sys/class/power_supply/battery/temp`, and battery `current_now` / `voltage_now` nodes.
-- **Load-Based CPU & GPU Scaling**:
-  - Computes per-cluster CPU utilization from `/proc/stat` and GPU load from GED nodes (`/sys/kernel/ged/hal/gpu_utilization` or `/sys/module/ged/parameters/gpu_loading`, automatically selecting the first changing node).
-  - Grades available frequencies (or sorted OPP positions) from `0` to `100` inside your configured range with configurable **headroom**, fast **ramp-up speed**, and smooth **ramp-down speed**.
-  - Writes `scaling_min_freq = scaling_max_freq` only when the target changes.
-  - **Base governors (9.3.1):** Tuning > Control lets you choose Auto or any CPU governor offered by every cluster, and Auto or any GPU devfreq governor offered by the GPU node. Auto keeps the previous behavior (CPU: `performance` then `powersave`; GPU: `performance` when offered), while a specific choice is held strictly and frequency limits still apply on top. A GPU clock check verifies the chosen governor follows requested OPPs and Auto falls back to the previous governor if it does not. With repeated GPU overrides, Auto can run a one-per-boot 30 s-per-candidate stability test of `performance`, `dummy` and `simple_ondemand`, saving the best choice per kernel release. If a specific CPU governor ignores `scaling_min_freq`, CoreGovernor writes max only and shows a warning in Tuning.
-- **Per-Mode Frequency Ranges & App Detection**:
-  - Separate **Normal** and **Game** mode profiles with independent CPU/GPU min-max ranges, headroom, and ramp speeds.
-  - Configurable **Launch Burst** in Normal mode triggered by foreground app switches or sudden load spikes.
-  - Automatic mode switching via `UsageStatsManager` (with root `dumpsys window` fallback), plus a manual quick toggle (`Auto` / `Normal` / `Game`) and selectable installed-apps checklist.
-- **Dual Stacking Throttling Systems**:
-  - **Temperature Throttling**: Smooth continuous curve (`Linear`, `Gentle`, or `Aggressive`) between start and full-strength temperatures, independent CPU/GPU max reduction strength, reaction speed, and recovery hysteresis.
-  - **Power-Draw Throttling**: Rolling-average wattage (`current × voltage`) with unit-scale and sign-polarity calibration, sustain timer, small step-down cuts, and slow recovery below budget.
-  - Both caps stack (`min` cap wins) and never drop below your **Safety Floor %**.
-- **Energy Priority Controls** (Energy tab):
-  - **Hardware Composer priority** (off by default): gives the display Composer HAL its own elevated nice tier, independent of the foreground app.
-  - **Demote background user apps** (experimental, off by default): lowers the CPU priority of eligible background user apps and restores them when they come back to the foreground, including threads created while demoted.
-  - **Foreground priority was deprecated and removed in 9.2.0** (foreground/launcher/hog nice tiers, sliders and config keys). Saved nice records from 9.1.0/9.0.0 are restored once on the first same-boot start, and old configs, presets, imports and autosaves containing the removed keys still load with those keys ignored. FramePacer, Game Thread Controller, HogPinner and LauncherPinner remain.
-- **Performance Metrics**:
-  - A Metrics tab with live and saved-session graphs for power, temperature, FPS, FPS per watt and an estimated work-per-watt, with a shared drag-to-inspect cursor. Game sessions are saved automatically.
-- **Memory Tuning** (Memory tab, split into Usage, Swap, Kernel and LMK pages; every card collapses to a one-line summary):
-  - **Usage**: RAM, cache and swap overview, plus the apply-saved-setup-on-boot switch.
-  - **Swap**: ZRAM size and algorithm, ZRAM writeback to a backing file on disk with a live writeback monitor (rates, pressure, I/O, pass history and lifetime bytes), a swap file, zswap (compressor, pool, live debugfs counters) and the ZRAM/swap-file priority order.
-  - **Kernel**: `vm.swappiness`, VFS cache pressure, `min_free_kbytes` and dirty ratios, kswapd / kcompactd core pinning with throttle relief, ART compile-core limiting, and the **dex optimization manager** (about 17 providers, pick apps, live per-app progress).
-  - **LMK**: lmkd pressure-stall thresholds, free-swap floor and swap-use ceiling, thrashing and downgrade limits, kill timeout and heaviest-task switch, and the low/medium min-free levels, with Stock / Relaxed / Aggressive presets; the phone's own values are remembered and can be put back.
-- **Presets, JSON Backup & Diagnostics**:
-  - Built-in and user-named presets with full **JSON export and import** via Storage Access Framework.
-  - Dedicated **OPPs** screen showing every parsed GPU OPP entry and a copyable raw `/proc/gpufreqv2/gpufreq_status` debug readout.
-  - Timestamped, filterable, copyable **Log** screen and optional boot auto-start.
-  - Automatic restore of original CPU and GPU governors, original `min`/`max` limits, and GPU `-1` unpin on stop, exit, or crash.
-- **Languages**: English, Bahasa Indonesia, Español, Português (Brasil), Русский, Türkçe, हिन्दी, العربية, Français, Tiếng Việt and فارسی, with right-to-left layout for Arabic and Persian. Pick one under System › Appearance › Language.
+CoreGovernor owns the CPU/GPU frequency decisions while it is running. It discovers the device's actual CPU policies, frequency tables, GPU OPP table, thermal sensors, battery telemetry, and available governors instead of assuming a fixed vendor layout. It then combines workload demand with the selected profile, thermal state, power budget, calibration data, and Phoenix Boost policy.
+
+The control loop is intentionally centralized. A persistent `su` shell is used for root I/O, avoiding a collection of competing daemons that repeatedly open and close privileged shells. CPU targets are written to the appropriate `cpufreq` policy nodes; GPU targets are mapped back to the kernel's real OPP indexes and written through MediaTek's `gpufreqv2` fix-target interface.
+
+CoreGovernor does not replace the kernel's thermal protection. It adds a configurable userspace policy above the kernel and restores the governors, frequency limits, and GPU unpin state it changed when the service stops or recovers.
+
+## Highlights in 12.3.0
+
+- **Charging-speed telemetry:** while plugged in, the Minimal overlay power bar reports battery charging watts instead of `CHG`, with named and colour-coded speed bands: Slow, Moderate, Fast, Quick, Super, Ultra, and Extreme. A full battery is shown as `FULL`.
+- **Phoenix Boost replaces Afterburn:** the game-panel Afterburn tile is now a Phoenix Boost switch. Afterburn's card, app list, per-game strength, alert pill, overlay dot, and session setting have been removed; Phoenix Boost is the supported adaptive boost path.
+- **No artificial Safety Floor:** the old Safety Floor system has been removed. Throttling can now descend to 5% of the configured clock range unless Phoenix Boost is holding a calibrated base clock.
+- **Faster startup:** opening the app reuses the hardware scan just completed and re-reads only the GPU table when possible.
+- **Scan diagnostics:** the Logs tab reports the duration of each hardware-scan step, making slow or problematic vendor nodes easier to identify.
+- **12.0/12.1 foundation:** Phoenix Boost uses calibration and a sustained watt budget to choose CPU/GPU ceilings, while the 12.0 release added app-usage history, extended calibration, and a more efficient energy sampler.
 
 ---
 
-## Requirements
+## Core control model
 
-- **Rooted Android device** with working `su` binary (Magisk, KernelSU, or APatch)
-- **MediaTek Helio G99 (`MT6789`)** SoC (or compatible MediaTek `gpufreqv2` + `cpufreq` kernel exposing `/proc/gpufreqv2/*` and `/sys/devices/system/cpu/cpufreq/policy*`)
-- **Android 12 (API 31) or later**
+### CPU scaling
+
+CoreGovernor scans every `/sys/devices/system/cpu/cpufreq/policy*` policy, reads `related_cpus`, discovers the available frequency ladder, and calculates utilization from `/proc/stat`. Each policy receives a target derived from its own load and the active Normal/Game profile. Writes are de-duplicated: a `scaling_min_freq`/`scaling_max_freq` pair is changed only when the target changes.
+
+The control model supports:
+
+- Independent CPU cluster ranges for Normal and Game modes.
+- Configurable minimum and maximum percentages, headroom, ramp-up speed, and ramp-down smoothing.
+- Launch Burst for short foreground transitions and sudden demand spikes.
+- A selectable CPU base governor per policy, or Auto. Auto prefers `performance` when offered and falls back to `powersave`; an explicit governor is reasserted when the kernel changes it.
+- A warning path for governors that ignore `scaling_min_freq`; in that case CoreGovernor writes the maximum safely and reports the limitation instead of pretending the minimum was applied.
+
+### GPU scaling and real OPP indexes
+
+Vendor GPU tables are not assumed to be ordered in either direction. CoreGovernor checks the available sources in this order:
+
+1. `/proc/gpufreqv2/gpu_working_opp_table`
+2. `/proc/gpufreqv2/gpu_signed_opp_table`
+3. `/proc/gpufreqv2/stack_working_opp_table`
+
+It parses each entry's real OPP index, frequency, and voltage, normalizes the table into a lowest-to-highest frequency array, and performs range selection and smoothing in position space. Only at write time is the selected position translated back to the kernel's real `oppIndex` and sent to `/proc/gpufreqv2/fix_target_opp_index`.
+
+The GPU path also discovers available devfreq governors and can verify whether a selected governor actually follows requested clocks. Auto can test candidate governors on kernels where repeated overrides are unreliable. When CoreGovernor stops, it writes `-1` to release the GPU pin and return control to normal kernel DVFS.
+
+### Demand, thermal, and power limits
+
+The controller combines workload demand with several independent limits:
+
+- CPU utilization per policy and GPU utilization from GED nodes.
+- Thermal readings from vendor thermal zones and battery temperature.
+- Battery current, voltage, and calculated power draw.
+- Normal/Game frequency ranges and headroom.
+- Thermal throttling curves with configurable start/full-strength temperatures, response speed, recovery hysteresis, and separate CPU/GPU reductions.
+- Rolling-average power throttling with sustain time, calibrated unit scale, polarity handling, step-down cuts, and slower recovery.
+- Phoenix Boost's calibrated base clocks and sustained watt budget.
+
+The most restrictive applicable cap wins. In 12.3.0 there is no separate Safety Floor override: ordinary throttling may reach 5% of the configured range, while Phoenix Boost can preserve its calibrated base clock when active.
+
+### Phoenix Boost
+
+Phoenix Boost is the current adaptive boost system and is off by default. It uses calibration data and a sustained power budget to establish a base clock for the CPU and GPU, then raises ceilings as workload requires. Under a power limit, it selects ceilings from the calibrated device model and current load; smooth power limiting and its normal slice behavior stand down while Phoenix Boost owns that decision.
+
+Ceilings fall immediately when the device exceeds the budget and recover one step at a time to prevent oscillation. Phoenix Boost is intended to replace the older Afterburn workflow and is the system to configure for game-focused sustained performance.
 
 ---
 
-## Warning
+## Modes, apps, and startup
 
-> **USE AT YOUR OWN RISK — NO WARRANTY.**
->
-> CoreGovernor directly modifies kernel CPU frequency limits (`scaling_governor`, `scaling_min_freq`, `scaling_max_freq`) and pins GPU OPP states (`/proc/gpufreqv2/fix_target_opp_index`) as root. Incorrect ranges, aggressive overclocked OPPs, or disabled thermal/power caps can cause instability, thermal shutdowns, battery drain, or crashes. By using this software, you accept full responsibility for your device.
+CoreGovernor has separate Normal and Game profiles. Game mode can be selected manually, chosen automatically from the configured game list, or detected through `UsageStatsManager` with a root `dumpsys window` fallback. The foreground transition path supports Launch Burst so a new game or heavy app can receive a short controlled ramp without permanently raising the steady-state budget.
+
+The app can start the governor on boot. On app open, the current release reuses the hardware scan that was just completed and performs only the GPU-table refresh when possible, reducing startup latency and redundant privileged reads.
 
 ---
 
-## Installation and Build Instructions
+## Overlay and monitoring stack
 
-### Option 1: Install Prebuilt Release APK
-1. Download the signed release APK from the [GitHub Releases](../../releases) page.
-2. Install it on your device (`adb install CoreGovernor-v1.0.0-release.apk` or via your file manager).
+The overlay system is modular and can be enabled from Quick Settings or **Tuning → Overlay**:
 
-### Option 2: Build from Source
-**Prerequisites:** JDK 17+, Android SDK (Compile SDK 36 / Platform 36), and Gradle 9.3.1 (or Android Studio).
+- **Minimal overlay:** per-core CPU bars and a GPU bar, with height representing clock position and colour representing load.
+- **Power bar:** a wattage bar with charging-speed labels and colour bands while plugged in; it can show session peak scaling.
+- **Temperature bars:** CPU/GPU and battery temperature readings with independent visibility controls.
+- **Mini FPS pill:** a draggable, optional FPS indicator with separate portrait/landscape positions, edge snap, dimming, touch-through, and game-only behavior.
+- **Flagship/game HUD:** a larger tactical panel with CPU/GPU metrics, mode controls, brightness and volume controls, quick toggles, FPS/network/status information, and shortcuts into Home, HUD editing, and Tuning.
+
+Overlay settings are independent of the control loop. Touch-through, visibility, size, position, and landscape configuration can be adjusted without changing frequency policy.
+
+The Monitor, Metrics, OPPs, and Logs screens provide the supporting diagnostics:
+
+- Live CPU/GPU load, clocks, temperatures, power, and current mode.
+- Saved game sessions with power, temperature, FPS, FPS-per-watt, and estimated work-per-watt graphs.
+- A parsed GPU OPP table and copyable raw `gpufreq_status` output.
+- Timestamped, filterable, copyable logs, including per-step hardware-scan timing.
+
+---
+
+## Energy, memory, and system tuning
+
+### Energy controls
+
+The Energy area includes optional Hardware Composer priority and experimental background-app demotion. Background demotion restores eligible apps when they return to the foreground and tracks threads created while an app is demoted. FramePacer, Game Thread Controller, launcher pinning, and related game controls remain separate from the deprecated foreground-priority system.
+
+### Memory controls
+
+The Memory area is divided into Usage, Swap, Kernel, and LMK pages:
+
+- RAM, cache, swap, and saved-setup-on-boot status.
+- ZRAM size and algorithm, ZRAM writeback monitoring, swap files, zswap, compressors, pool settings, and priority order.
+- `vm.swappiness`, VFS cache pressure, `min_free_kbytes`, dirty ratios, kswapd/kcompactd pinning, throttle relief, ART compile-core limits, and DEX optimization management.
+- lmkd pressure-stall thresholds, free-swap and swap-use limits, thrashing/downgrade controls, kill timeout, heaviest-task behavior, min-free levels, and Stock/Relaxed/Aggressive presets.
+
+### Calibration, presets, and backup
+
+Calibration accounts for device-specific CPU/GPU power behavior and vendor telemetry units. Presets can be named and exported/imported as JSON through Android's Storage Access Framework. Autosave keeps recent configuration snapshots and can restore saved memory or governor settings after boot. Legacy configuration keys from older versions are tolerated and ignored where the associated feature has been removed.
+
+---
+
+## Requirements and compatibility
+
+- A rooted Android device with a working `su` implementation, such as Magisk, KernelSU, or APatch.
+- Android 12/API 31 or later.
+- MediaTek Helio G99 (`MT6789`) is the primary tested target.
+- Compatible devices must expose `cpufreq` policy directories under `/sys/devices/system/cpu/cpufreq/` and MediaTek `gpufreqv2` nodes under `/proc/gpufreqv2/`.
+- A kernel with readable frequency tables, GPU OPP data, thermal zones, and battery current/voltage telemetry.
+
+Vendor kernels differ in node names, units, sign conventions, OPP ordering, and governor behavior. Use **Tuning → Power** calibration and **OPPs → Raw `gpufreq_status`** when readings appear inverted or scaled by 1,000×.
+
+CoreGovernor assumes it is the only active frequency writer. Disable other CPU/GPU tuners, thermal modules, or kernel-manager profiles that write the same `cpufreq`, `devfreq`, or `gpufreqv2` nodes while CoreGovernor is active.
+
+---
+
+## Installation
+
+### Install the signed APK
+
+1. Download the APK from [Releases](../../releases).
+2. Install it through a file manager or with ADB:
+
+   ```bash
+   adb install app-release.apk
+   ```
+
+3. Open CoreGovernor and permanently grant root access when the root manager prompts.
+4. On Android 13+, allow notifications so the foreground service can remain visible and active.
+5. Grant Usage Access from the Apps screen if you want immediate foreground-app detection; otherwise the root window-manager fallback is used.
+6. Start conservatively: confirm Monitor telemetry and calibration before enabling Game mode, Phoenix Boost, aggressive thermal curves, or memory changes.
+
+### Build from source
+
+The project uses Gradle Kotlin DSL and the Gradle wrapper. The release configuration targets Android SDK 36, compiles with SDK 37.1, uses Java 11 source compatibility, and the release workflow runs on JDK 17.
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/<your-username>/CoreGovernor.git
-cd CoreGovernor
+git clone https://github.com/Tomushiki/MT6789-Core-Governor.git
+cd MT6789-Core-Governor
 
-# 2. Run unit tests
-gradle :app:testDebugUnitTest
+# Run the unit-test suite
+./gradlew :app:testDebugUnitTest
 
-# 3. Build a debug APK
-gradle :app:assembleDebug
-# Output: app/build/outputs/apk/debug/app-debug.apk
-
-# 4. Build a signed release APK (with keystore environment variables)
-export KEYSTORE_PATH=/path/to/your-release-key.jks
-export STORE_PASSWORD=your_store_password
-export KEY_PASSWORD=your_key_password
-gradle :app:assembleRelease
+# Build a debug APK
+./gradlew :app:assembleDebug
+# app/build/outputs/apk/debug/app-debug.apk
 ```
 
-*(If your local keystore alias is not `upload`, either use a keystore with alias `upload` or sign the unsigned APK with `apksigner`.)*
+For a signed release build, provide the signing environment expected by `app/build.gradle.kts`:
 
-### How to Grant Root & Permissions
-1. Open **CoreGovernor** on your phone.
-2. When your root manager (**Magisk**, **KernelSU**, or **APatch**) prompts for superuser (`su`) access, tap **Grant** permanently.
-   - If you missed the prompt, open your root manager app, enable superuser access for `CoreGovernor`, then tap the **Refresh** button on the **Monitor** screen.
-3. On Android 13+, allow **Notifications** so the foreground governor service remains active without being killed by the system.
-4. *(Optional)* In the **Apps** tab, tap **Grant** to enable **Usage Access** for instant foreground app switching (otherwise CoreGovernor uses its root `dumpsys window` fallback).
+```bash
+export KEYSTORE_PATH=/path/to/release-keystore.jks
+export STORE_PASSWORD='your-store-password'
+export KEY_ALIAS='upload'
+export KEY_PASSWORD='your-key-password'
+./gradlew :app:assembleRelease
+# app/build/outputs/apk/release/app-release.apk
+```
 
----
-
-## How the GPU Control Works
-
-Unlike generic devfreq tuners, MediaTek Helio G99 (`MT6789`) devices—especially those with custom vendor boot images and extended 40+ entry OPP tables—do not reliably follow `devfreq` or `GED` upper-bound writes.
-
-CoreGovernor handles GPU scaling purely through real **OPP indexes**:
-
-1. **Table Discovery**: Reads `/proc/gpufreqv2/gpu_working_opp_table` (falling back to `gpu_signed_opp_table`, then `stack_working_opp_table`). Each row's real `oppIndex`, frequency in kHz, and voltage are parsed.
-2. **Order Normalization**: Without assuming index `0` is fastest or slowest, CoreGovernor detects the table's direction and builds one sorted array ordered from **lowest to highest frequency**, keeping each item's real kernel `oppIndex`.
-3. **Position-Space Scaling**: All allowed range filtering, thermal/power cap stepping, headroom, and ramp-up/ramp-down smoothing run on array positions `0 .. N-1`.
-4. **OPP Pinning**: Only at write time does CoreGovernor map the chosen position back to its real `oppIndex` and write it to `/proc/gpufreqv2/fix_target_opp_index` (only when the target changes).
-5. **Restore**: Writing `-1` to `/proc/gpufreqv2/fix_target_opp_index` hands GPU DVFS control back to the kernel when stopping, exiting, or recovering from a crash.
+Do not commit keystores, passwords, or `.env` secrets. The release signing configuration is intentionally kept in the project because it is required by the Android build and release workflow.
 
 ---
 
-## Known Limitations & Tested Devices
+## Safety and recovery
 
-- **Tested Target**: MediaTek Helio G99 (`MT6789`) devices running Android 12–15 with `gpufreqv2` kernel interfaces and custom vendor OPP tables (~42 OPPs).
-- **Root Dependency**: Non-rooted devices cannot read or write `/sys/devices/system/cpu/cpufreq/*` or `/proc/gpufreqv2/*`.
-- **Kernel Variations**: `gpufreq_status`, `gpu_utilization`, and `battery/current_now` units/signs vary slightly across vendor kernels; use the **Calibration** toggles under **Tuning → Power** and check **OPPs → Raw `gpufreq_status`** if readings look inverted or scaled by `1000×`.
-- **Single-Controller Assumption**: Other kernel managers (e.g., Franco Kernel Manager, Scene, Konabess, or Magisk thermal modules) writing to `cpufreq` or `gpufreqv2` simultaneously will conflict with CoreGovernor—disable other tuners while CoreGovernor is active.
+> **USE AT YOUR OWN RISK — NO WARRANTY.**
+
+CoreGovernor writes privileged CPU and GPU controls. Incorrect ranges, unsupported OPPs, kernel bugs, simultaneous tuning daemons, or disabled thermal/power protection can cause instability, thermal shutdowns, battery drain, data loss, or crashes. Do not use it to bypass physical device limits, and do not enable aggressive settings until telemetry and calibration are confirmed.
+
+The service records the original governors and limits it changes, restores CPU policy values on stop, and unpins the GPU with `-1` during normal recovery. A crash or forced reboot can still leave vendor-specific state behind, so reboot and check the kernel manager if a device behaves unexpectedly. Keep a recovery path available before experimenting with kernel nodes or memory settings.
 
 ---
 
 ## Contributing
 
-Contributions, bug reports, and device-compatibility fixes are welcome!
+Issues and device-compatibility reports are most useful when they include:
 
-Because CoreGovernor is licensed under **GNU GPL v3.0**, **any forks, modified versions, or redistributed APKs must also release their complete corresponding source code under the GNU GPL v3.0 license**.
+- Device model, Android version, kernel version, and root implementation.
+- CoreGovernor version and active profile/settings.
+- The OPPs raw status output and relevant Logs entries.
+- Whether another tuner, thermal module, or kernel manager was active.
+- Reproducible steps and whether the problem survives a reboot with CoreGovernor disabled.
 
-1. Fork the repository and create a feature branch.
-2. Ensure all new source files carry the GPL-3.0 copyright/license header.
-3. Run `gradle :app:testDebugUnitTest` before opening a pull request.
-
----
+Run the unit tests before opening a pull request. New source files should retain the project license header and avoid assuming a fixed cluster count, OPP order, thermal-zone name, or vendor unit convention.
 
 ## License
 
-Licensed under the GNU GPL v3.0 — see the [LICENSE](LICENSE) file.
+CoreGovernor is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE). Forks, modified versions, and redistributed APKs must provide the corresponding source under the GPL-3.0 terms.
