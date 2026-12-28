@@ -144,40 +144,6 @@
     <string name="batt_opt_fallback_prompt">The root method did not work, so Android\'s own prompt is opening. Choose Allow.</string>
     <string name="batt_opt_oem_note">Some phone brands also have their own Autostart or Background settings. If the governor still stops, check them in Open app settings.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN ACTIVE</string>
-    <string name="afterburn_toast_subtitle">%1$s • %2$s boost</string>
-    <string name="boost_strength_light">Light</string>
-    <string name="boost_strength_medium">Medium</string>
-    <string name="boost_strength_max">Max</string>
-    <string name="afterburn_state_off">Off</string>
-    <string name="afterburn_state_idle">Idle</string>
-    <string name="afterburn_state_boosting">Boosting</string>
-    <string name="afterburn_state_reduced">Reduced</string>
-    <string name="afterburn_state_blocked_thermal">Blocked: heat</string>
-    <string name="afterburn_state_blocked_battery">Blocked: battery</string>
-    <string name="afterburn_header" translatable="false">AFTERBURN</string>
-    <string name="afterburn_enable_title">Enable Afterburn (deprecated)</string>
-    <string name="afterburn_enable_desc">Inactive while Phoenix Boost runs. While a selected app (Apps tab &gt; Afterburn list) is in front and the conditions below are met, the power-throttle cap is temporarily bypassed. Thermal throttling always stays in charge.</string>
-    <string name="afterburn_boost_strength">Boost strength</string>
-    <string name="afterburn_per_app_title">Strength per app</string>
-    <string name="afterburn_per_app_desc">Give one app its own strength. Default follows the setting above.</string>
-    <string name="afterburn_per_app_default">Default</string>
-    <string name="afterburn_thermal_title">Thermal condition</string>
-    <string name="afterburn_thermal_desc">Only boost when the temperature is at least this many degrees below your thermal throttle start (%1$s °C). More headroom means a stronger boost.</string>
-    <string name="afterburn_margin_title">Required temperature margin</string>
-    <string name="afterburn_margin_val">%1$s °C below throttle</string>
-    <string name="afterburn_margin_desc">3 to 8 °C. When the battery is low this margin is raised by 2 °C, so the two conditions decide together.</string>
-    <string name="afterburn_battery_title">Battery condition</string>
-    <string name="afterburn_battery_desc">Boost less when the battery is below the threshold (discharging). Close to empty there is no boost. Charging ignores this condition.</string>
-    <string name="afterburn_battery_threshold_title">Low battery threshold</string>
-    <string name="afterburn_battery_threshold_desc">Below this level the boost is reduced.</string>
-    <string name="afterburn_sag_title">Voltage sag awareness</string>
-    <string name="afterburn_sag_desc">Boost less when the battery voltage drops a lot under load (learned from the battery\'s own behaviour). Protects a weak or cold cell. Stops the boost at about 400 mV of sag.</string>
-    <string name="afterburn_toast_setting_title">Afterburn toast</string>
-    <string name="afterburn_toast_setting_desc">Briefly shows a floating pill at the top when Afterburn engages for a selected app (requires Display over other apps permission).</string>
-    <string name="afterburn_footer_real">(real ~%1$d%%)</string>
-    <string name="afterburn_footer">Now: %1$s °C, battery %2$s%3$s, sag %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">PROBING HW</string>
@@ -512,8 +478,6 @@
     <string name="tuning_poll_max_desc">The longest sleep adaptive polling may use after a long calm (200–1500 ms). It grows towards this over 3 seconds, and the stretch ends on the first touch, app change or real CPU load spike. Higher saves more battery while idle; lower reacts sooner.</string>
     <string name="tuning_ui_feed">Screen update rate</string>
     <string name="tuning_ui_feed_desc">How often the screens take a new sample (100–2000 ms; 500 is about twice a second). The governor, overlay and recording keep their own speed; a lower rate only makes the app redraw less, which saves CPU while it is open.</string>
-    <string name="tuning_safety_floor">Safety Floor Cap</string>
-    <string name="tuning_safety_floor_desc">Hard minimum ceiling percentage so thermal or power throttling can never stall the phone.</string>
     <string name="tuning_cpu_headroom">CPU Load Headroom (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">Adds extra load margin before grading CPU frequencies to avoid sluggishness on sudden demand.</string>
     <string name="tuning_cpu_ramp_up">CPU Ramp-Up Speed (%1$s)</string>
@@ -797,8 +761,6 @@
     <string name="apps_usage_optional_desc">Grant Usage Access for instant app-switch detection, or rely on root dumpsys window fallback.</string>
     <string name="apps_grant_btn">Grant</string>
     <string name="apps_list_games">Games list (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">Tick the apps and games Afterburn may work on. Set it up in Tuning &gt; Power.</string>
     <string name="apps_hint_games">Tick the games that switch the governor into Game mode.</string>
     <string name="apps_search_hint">Search installed apps or package name…</string>
     <string name="apps_search_cd">Search</string>
@@ -905,11 +867,6 @@
     <string name="hunter_res_gov_thermal">Governor: heat limit</string>
     <string name="hunter_res_gov_battery">Governor: battery limit</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → governor</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN REDUCED</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • boost lowered</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN STOPPED</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • blocked by heat</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • blocked by battery</string>
     <string name="cg_header">CHARGE SLEEP GUARD</string>
     <string name="cg_enable">Charge sleep guard</string>
     <string name="cg_enable_desc">While the screen is off and the phone is charging, stops background apps that wake the CPU and heat the phone. Needs root.</string>
@@ -1017,7 +974,6 @@
 
     <!-- v4.0.0 Settings Snapshot Labels -->
     <string name="snap_adaptive_refresh">Adaptive refresh</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">Auto-tune</string>
     <string name="snap_cpu_headroom">CPU headroom</string>
     <string name="snap_cpu_ramp_down">CPU ramp down</string>
@@ -1536,7 +1492,6 @@
     <string name="hud_flagship_cd_tweaks">Toggle quick tweaks</string>
     <string name="hud_flagship_cd_collapse">Close HUD</string>
     <string name="hud_tile_mode">Mode</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">Refresh</string>
     <string name="hud_tile_refresh_auto">Auto Hz</string>
     <string name="hud_tile_notif_off">Alerts On</string>
@@ -1564,7 +1519,7 @@
     <string name="agree_comp_start_desc">Die temperature where the per-part cut begins. It grows until it reaches the full reduction at the safety cutoff.</string>
     <string name="agree_cpu_cutoff">CPU safety cutoff</string>
     <string name="agree_gpu_cutoff">GPU safety cutoff</string>
-    <string name="agree_cutoff_desc">At or above this temperature the part is forced to the safety floor at once, and is released 5 °C below it. Works even if temperature throttling is off. Range 70-95 °C.</string>
+    <string name="agree_cutoff_desc">At or above this temperature the part is forced to its lowest clocks at once, and is released 5 °C below it. Works even if temperature throttling is off. Range 70-95 °C.</string>
     <string name="agree_enable">Thermal and power agree</string>
     <string name="agree_enable_desc">Both limits are combined: the stronger cut is the base and the weaker one still adds a share. Off = the lowest cap wins alone (old behaviour).</string>
     <string name="agree_blend">Weaker limit adds</string>
@@ -1722,12 +1677,10 @@
     <string name="energy_orch_desc">Shifts CPU and GPU limits to whichever is the bottleneck. Needs calibration.</string>
     <string name="phoenix_boost_badge">PHOENIX BOOST TECHNOLOGY</string>
     <string name="phoenix_boost_title">Phoenix Boost</string>
-    <string name="phoenix_boost_desc">Holds a base clock under throttling and boosts above it on demand. Needs a calibrated phone. Replaces the safety floor and Afterburn while it runs. The emergency temperature cutoff can still go lower.</string>
+    <string name="phoenix_boost_desc">Holds a base clock under throttling and boosts above it on demand. Needs a calibrated phone. The emergency temperature cutoff can still go lower.</string>
     <string name="phoenix_boost_budget">Sustained power budget</string>
     <string name="phoenix_boost_budget_desc">Watts the phone can hold without getting hotter and hotter. Auto uses your power limit, or about half of full load. Never goes above the power limit.</string>
     <string name="phoenix_boost_waiting">Waiting for the governor to run on a calibrated phone.</string>
     <string name="phoenix_boost_driving">Driving the power limit: about %1$s W of %2$s W. Smooth limit is handled here.</string>
     <string name="phoenix_boost_over">Even the lowest clocks exceed this budget.</string>
-    <string name="safety_floor_deprecated_title">Safety floor (deprecated)</string>
-    <string name="safety_floor_deprecated_desc">Being replaced by Phoenix Boost. Off lets throttling go down to 5%.</string>
 </resources>

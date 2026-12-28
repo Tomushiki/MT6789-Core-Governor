@@ -141,36 +141,6 @@
     <string name="batt_opt_fallback_prompt">لم تنجح طريقة root، جارٍ فتح نافذة Android. اختر السماح.</string>
     <string name="batt_opt_oem_note">بعض شركات الهواتف لديها إعدادات بدء تلقائي أو خلفية خاصة بها. إذا استمر توقف الحاكم، تحقق منها في فتح إعدادات التطبيق.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN نشط</string>
-    <string name="afterburn_toast_subtitle">%1$s • تعزيز %2$s</string>
-    <string name="boost_strength_light">خفيف</string>
-    <string name="boost_strength_medium">متوسط</string>
-    <string name="boost_strength_max">أقصى</string>
-    <string name="afterburn_state_off">متوقف</string>
-    <string name="afterburn_state_idle">خامل</string>
-    <string name="afterburn_state_boosting">يعزّز</string>
-    <string name="afterburn_state_reduced">مخفّض</string>
-    <string name="afterburn_state_blocked_thermal">محجوب: حرارة</string>
-    <string name="afterburn_state_blocked_battery">محجوب: بطارية</string>
-    <string name="afterburn_enable_title">تفعيل Afterburn</string>
-    <string name="afterburn_enable_desc">بينما يكون تطبيق محدد (تبويب التطبيقات &gt; قائمة Afterburn) في المقدمة وتتحقق الشروط أدناه، يتم تجاوز حد خنق الطاقة مؤقتاً. الخنق الحراري يظل دائماً له الأولوية.</string>
-    <string name="afterburn_boost_strength">قوة التعزيز</string>
-    <string name="afterburn_thermal_title">الشرط الحراري</string>
-    <string name="afterburn_thermal_desc">عزّز فقط عندما تكون الحرارة أقل من بداية الخنق الحراري (%1$s °C) بهذا المقدار على الأقل. الهامش الأكبر يعني تعزيزاً أقوى.</string>
-    <string name="afterburn_margin_title">هامش الحرارة المطلوب</string>
-    <string name="afterburn_margin_val">أقل بـ %1$s °C من الخنق</string>
-    <string name="afterburn_margin_desc">من 3 إلى 8 °C. عند انخفاض البطارية يُرفع هذا الهامش بمقدار 2 °C، فيقرر الشرطان معاً.</string>
-    <string name="afterburn_battery_title">شرط البطارية</string>
-    <string name="afterburn_battery_desc">قلل التعزيز عندما تكون البطارية دون الحد (أثناء التفريغ). عند اقترابها من الفارغ يتوقف التعزيز. يتجاهل الشحن هذا الشرط.</string>
-    <string name="afterburn_battery_threshold_title">حد البطارية المنخفضة</string>
-    <string name="afterburn_battery_threshold_desc">دون هذا المستوى يتم تقليل التعزيز.</string>
-    <string name="afterburn_sag_title">مراعاة هبوط الجهد</string>
-    <string name="afterburn_sag_desc">قلل التعزيز عندما ينخفض جهد البطارية كثيراً تحت الحمل (يُتعلّم من سلوك البطارية نفسها). يحمي الخلايا الضعيفة أو الباردة. يوقف التعزيز عند هبوط نحو 400 mV.</string>
-    <string name="afterburn_toast_setting_title">تنبيه Afterburn العائم</string>
-    <string name="afterburn_toast_setting_desc">يعرض شريطاً عائماً في الأعلى لفترة وجيزة عند تفعيل Afterburn لتطبيق محدد (يتطلب إذن العرض فوق التطبيقات الأخرى).</string>
-    <string name="afterburn_footer_real">(فعلي ~%1$d%%)</string>
-    <string name="afterburn_footer">الآن: %1$s °C، البطارية %2$s%3$s، الهبوط %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">فحص العتاد</string>
@@ -494,8 +464,6 @@
     <string name="tuning_poll_interval_desc">عدد مرات قراءة الحلقة لـ /proc/stat وحمل GPU والحرارة وتحديث الترددات (يوصى بـ 100–250 ms).</string>
     <string name="tuning_adaptive_poll">استطلاع متكيّف</string>
     <string name="tuning_adaptive_poll_desc">عندما يكون الهاتف ساكناً وخاملاً لبضع ثوانٍ، تفحص الحلقة بوتيرة أقل قليلاً (حتى ~350 ms) لتوفير البطارية والمعالج. وتعود فوراً إلى فاصل الاستطلاع عند اللمس أو فتح تطبيق أو ارتفاع الحمل أو بدء الخنق.</string>
-    <string name="tuning_safety_floor">سقف الأمان الأدنى</string>
-    <string name="tuning_safety_floor_desc">نسبة سقف دنيا صارمة حتى لا يتجمد الهاتف أبداً بسبب الخنق الحراري أو خنق الطاقة.</string>
     <string name="tuning_cpu_headroom">هامش حمل CPU (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">يضيف هامش حمل إضافياً قبل تقييم ترددات CPU لتفادي البطء عند الطلب المفاجئ.</string>
     <string name="tuning_cpu_ramp_up">سرعة صعود CPU (%1$s)</string>
@@ -745,8 +713,6 @@
     <string name="apps_usage_optional_desc">امنح إذن الوصول للاستخدام للاكتشاف الفوري، أو اعتمد على احتياطي root dumpsys window.</string>
     <string name="apps_grant_btn">منح</string>
     <string name="apps_list_games">قائمة الألعاب (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">حدّد التطبيقات والألعاب التي يمكن لـ Afterburn العمل عليها. اضبطه في الضبط &gt; الطاقة.</string>
     <string name="apps_hint_games">حدّد الألعاب التي تحوّل الحاكم إلى وضع الألعاب.</string>
     <string name="apps_search_hint">ابحث في التطبيقات المثبتة أو اسم الحزمة…</string>
     <string name="apps_search_cd">بحث</string>
@@ -879,11 +845,6 @@
     <string name="hunter_res_gov_thermal">المنظّم: حد الحرارة</string>
     <string name="hunter_res_gov_battery">المنظّم: حد البطارية</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → المنظّم</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN مخفَّض</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • تم خفض التعزيز</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN متوقف</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • محظور بسبب الحرارة</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • محظور بسبب البطارية</string>
     <string name="cg_header">حارس الشحن أثناء السكون</string>
     <string name="cg_enable">حارس الشحن أثناء السكون</string>
     <string name="cg_enable_desc">عندما تكون الشاشة مطفأة والهاتف يشحن، يوقف تطبيقات الخلفية التي توقظ المعالج وتسخّن الهاتف. يتطلب صلاحيات الروت.</string>
@@ -904,7 +865,6 @@
     <string name="common_on">تشغيل</string>
     <string name="common_yes">نعم</string>
     <string name="snap_adaptive_refresh">معدل التحديث التكيفي</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">الضبط التلقائي</string>
     <string name="snap_cpu_headroom">هامش المعالج</string>
     <string name="snap_cpu_ramp_down">سرعة خفض المعالج</string>
@@ -1198,7 +1158,6 @@
     <string name="hud_flagship_cd_tweaks">تبديل التعديلات السريعة</string>
     <string name="hud_flagship_cd_collapse">إغلاق HUD</string>
     <string name="hud_tile_mode">الوضع</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">التردد</string>
     <string name="hud_tile_refresh_auto">تلقائي Hz</string>
     <string name="hud_tile_notif_off">تنبيهات مفعلة</string>

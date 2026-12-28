@@ -12,10 +12,6 @@
     <string name="gt_hud_level_saver">Power-saving</string>
     <string name="gt_hud_level_balanced">Balanced</string>
     <string name="gt_hud_level_gt">GT</string>
-    <string name="gt_hud_touch_title">Touch response</string>
-    <string name="gt_hud_touch_desc">Ultra uses the Afterburn boost. May increase the device\'s power consumption and temperature.</string>
-    <string name="gt_hud_touch_smart">Smart</string>
-    <string name="gt_hud_touch_ultra">Ultra touch response</string>
     <string name="gt_hud_refresh_title">Screen refresh rate</string>
     <string name="gt_hud_refresh_auto">Auto</string>
     <string name="gt_hud_keep_colour">Keep the colour settings? Tap to confirm</string>

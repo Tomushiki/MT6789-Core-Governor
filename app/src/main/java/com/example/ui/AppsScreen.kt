@@ -69,8 +69,6 @@ fun AppsScreen(
     gamePackages: Set<String>,
     usageStatsGranted: Boolean,
     onToggleGamePackage: (String) -> Unit,
-    boostPackages: Set<String> = emptySet(),
-    onToggleBoostPackage: (String) -> Unit = {},
     onRefreshUsageStats: () -> Unit,
     modifier: Modifier = Modifier,
     smartControls: Map<String, com.example.governor.AppControlInfo> = emptyMap(),
@@ -84,12 +82,10 @@ fun AppsScreen(
     val ext = LocalExtendedColors.current
     var query by rememberSaveable { mutableStateOf("") }
     var showOnlyGames by rememberSaveable { mutableStateOf(false) }
-    // v3.0.0: false = Games list (Normal/Game mode), true = Afterburn list
-    var boostMode by rememberSaveable { mutableStateOf(false) }
-    val selectedPackages = if (boostMode) boostPackages else gamePackages
-    val onToggleSelected: (String) -> Unit = if (boostMode) onToggleBoostPackage else onToggleGamePackage
-    val selectColor = if (boostMode) ext.optimal else ext.warning
-    val selectContainer = if (boostMode) ext.optimalContainer else ext.warningContainer
+    val selectedPackages = gamePackages
+    val onToggleSelected: (String) -> Unit = onToggleGamePackage
+    val selectColor = ext.warning
+    val selectContainer = ext.warningContainer
 
     val filteredApps = remember(installedApps, query, showOnlyGames, selectedPackages) {
         installedApps
@@ -153,24 +149,8 @@ fun AppsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !boostMode,
-                onClick = { boostMode = false },
-                label = { Text(stringResource(R.string.apps_list_games, gamePackages.size)) },
-                modifier = Modifier.testTag("mode_games_chip")
-            )
-            FilterChip(
-                selected = boostMode,
-                onClick = { boostMode = true },
-                label = { Text(stringResource(R.string.apps_list_afterburn, boostPackages.size)) },
-                modifier = Modifier.testTag("mode_afterburn_chip")
-            )
-        }
         Text(
-            text = stringResource(
-                if (boostMode) R.string.apps_hint_afterburn else R.string.apps_hint_games
-            ),
+            text = stringResource(R.string.apps_hint_games),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp)
@@ -209,8 +189,7 @@ fun AppsScreen(
                     onClick = { showOnlyGames = true },
                     label = {
                         Text(
-                            if (boostMode) stringResource(R.string.apps_filter_selected, boostPackages.size)
-                            else stringResource(R.string.apps_filter_games, gamePackages.size)
+                            stringResource(R.string.apps_filter_games, gamePackages.size)
                         )
                     },
                     modifier = Modifier.testTag("filter_games_only_chip")
@@ -278,7 +257,7 @@ fun AppsScreen(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
-                                    if (!boostMode && isGame && (atState?.enabled == true || hasOverride)) {
+                                    if (isGame && (atState?.enabled == true || hasOverride)) {
                                         val pillText = when {
                                             atState?.enabled == true && atState.paused -> stringResource(R.string.autotune_badge_paused)
                                             atState?.enabled == true && atState.converged -> stringResource(R.string.autotune_badge_converged)
@@ -305,7 +284,7 @@ fun AppsScreen(
                                     onSet = { c, o -> onSmartSet(app.packageName, c, o) },
                                     onReset = { onSmartReset(app.packageName) }
                                 )
-                                if (!boostMode && app.packageName in gamePackages) {
+                                if (app.packageName in gamePackages) {
                                     androidx.compose.material3.TextButton(
                                         onClick = { onOpenAutoTune(app) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)

@@ -266,37 +266,6 @@ data class PowerThrottleConfig(
     val smartPowerPriority: Boolean = false
 )
 
-enum class BoostStrength(val label: String, val factor: Float, @StringRes val labelRes: Int) {
-    LIGHT("Light", 0.45f, R.string.boost_strength_light),
-    MEDIUM("Medium", 0.75f, R.string.boost_strength_medium),
-    MAX("Max", 1.0f, R.string.boost_strength_max)
-}
-
-enum class AfterburnState(val label: String, @StringRes val labelRes: Int) {
-    OFF("Off", R.string.afterburn_state_off),
-    IDLE("Idle", R.string.afterburn_state_idle),
-    BOOSTING("Boosting", R.string.afterburn_state_boosting),
-    REDUCED("Reduced", R.string.afterburn_state_reduced),
-    BLOCKED_THERMAL("Blocked: heat", R.string.afterburn_state_blocked_thermal),
-    BLOCKED_BATTERY("Blocked: battery", R.string.afterburn_state_blocked_battery)
-}
-
-/** v3.0.0 Afterburn: temporarily relaxes power-cap banding while the conditions below are met. */
-data class AfterburnConfig(
-    val enabled: Boolean = false,
-    val strength: BoostStrength = BoostStrength.MEDIUM,
-    val thermalConditionEnabled: Boolean = true,
-    /** Boost only while the temperature is at least this many degrees C below the thermal throttle start (3..8). */
-    val thermalMarginC: Float = 5f,
-    val batteryConditionEnabled: Boolean = true,
-    /** Below this battery % (discharging) the boost is reduced. */
-    val batteryThresholdPct: Int = 40,
-    /** Boost less when the battery voltage sags a lot under load (uses the learned internal resistance). */
-    val voltageSagEnabled: Boolean = true,
-    /** Show a brief neon overlay pill when Afterburn engages for a selected app. */
-    val toastEnabled: Boolean = true
-)
-
 enum class StutterHunterMode(@StringRes val labelRes: Int) {
     NOTIFY(R.string.hunter_mode_notify),
     STOP(R.string.hunter_mode_stop)
@@ -361,8 +330,7 @@ data class PerGameProfile(
     val gpuRangeKhz: FreqRange? = null,
     val powerLimitWatts: Float? = null,
     val tempStartC: Float? = null,
-    val tempFullC: Float? = null,
-    val afterburnStrength: BoostStrength? = null
+    val tempFullC: Float? = null
 ) {
     val isEmpty: Boolean
         get() = headroomPct == null &&
@@ -375,8 +343,7 @@ data class PerGameProfile(
             gpuRangeKhz == null &&
             powerLimitWatts == null &&
             tempStartC == null &&
-            tempFullC == null &&
-            afterburnStrength == null
+            tempFullC == null
 }
 
 enum class AutoTuneMode(@StringRes val labelRes: Int) {
@@ -463,7 +430,6 @@ data class EffectiveGameConfig(
     val gameMode: ModeProfile,
     val tempThrottle: TempThrottleConfig,
     val powerThrottle: PowerThrottleConfig,
-    val afterburnStrength: BoostStrength,
     val hasPerGameOverride: Boolean,
     val autoTuneActive: Boolean,
     val autoTuneTrialId: Int
@@ -572,9 +538,6 @@ data class GovernorConfig(
     val overlayY: Int = 120,
     val ramPinMax: Boolean = false,
     val ramPinGameOnly: Boolean = true,
-    val safetyFloorPct: Float = 20f,
-    /** v12.0.0: deprecated safety floor switch. Off = throttling may go down to 5 %. */
-    val safetyFloorEnabled: Boolean = true,
     /** v12.0.0 Phoenix Boost: base clock from calibration, boost above it. Off by default. */
     val phoenixBoostEnabled: Boolean = false,
     /** Sustained watt budget for the base clock; 0 = automatic. */
@@ -673,11 +636,6 @@ data class GovernorConfig(
     val adaptiveIdleDelayMs: Int = 1500,
     // v2.7.1 Screen-off power analysis (passive, default ON)
     val screenOffAnalysisEnabled: Boolean = true,
-    // v3.0.0 Afterburn (default OFF); boostPackages = apps/games it is allowed to work on
-    val afterburn: AfterburnConfig = AfterburnConfig(),
-    val boostPackages: Set<String> = emptySet(),
-    // v3.7.2: optional Afterburn strength per boosted app (an app without an entry uses afterburn.strength).
-    val boostStrengthByPkg: Map<String, BoostStrength> = emptyMap(),
     val stutterHunter: StutterHunterConfig = StutterHunterConfig(),
     val gameThreadController: GameThreadControllerConfig = GameThreadControllerConfig(),
     // v4.0.0 Per-game override profiles, per-game auto-tune state, and composite score weights.
@@ -902,8 +860,6 @@ data class TelemetryState(
     val splitCpuW: Float = 0f,
     val splitGpuW: Float = 0f,
     val splitRestW: Float = 0f,
-    val afterburnState: AfterburnState = AfterburnState.OFF,
-    val afterburnLevelPct: Int = 0,
     val truePct: Float = -1f,
     val trueHeadroomPct: Float = 0f,
     val batteryChemistry: String = "Detecting",
@@ -1148,20 +1104,6 @@ fun GovernorConfig.withOverlayTextScaleFor(style: OverlayStyle, pct: Int): Gover
         OverlayStyle.EXPANDED -> copy(overlayExpandedTextScalePct = v)
         OverlayStyle.DETAILED -> copy(overlayDetailedTextScalePct = v)
     }
-}
-
-// ---- Per-app Afterburn strength (v3.7.2) ----
-
-/** Afterburn strength used for one app: its own choice if it has one, otherwise the main setting. */
-fun GovernorConfig.boostStrengthFor(packageName: String): BoostStrength =
-    boostStrengthByPkg[packageName] ?: afterburn.strength
-
-/** Returns a copy with one app's strength set; null removes it so the app follows the main setting again. */
-fun GovernorConfig.withBoostStrengthFor(packageName: String, strength: BoostStrength?): GovernorConfig {
-    if (packageName.isBlank()) return this
-    val next = boostStrengthByPkg.toMutableMap()
-    if (strength == null) next.remove(packageName) else next[packageName] = strength
-    return copy(boostStrengthByPkg = next)
 }
 
 fun GovernorConfig.minimalSizeFor(landscape: Boolean): Int =

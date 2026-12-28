@@ -17,7 +17,7 @@
     <string name="tuning_hub_overlay">Overlay</string>
     <string name="tuning_hub_overlay_d">A pílula de estatísticas na tela: estilo, tamanho, posição e o que mostra.</string>
     <string name="tuning_hub_nifty">Impulsos e extras de jogo</string>
-    <string name="tuning_hub_nifty_d">Afterburn, caçador de gagueira e fixação de sensor.</string>
+    <string name="tuning_hub_nifty_d">Caçador de gagueira e fixação de sensor.</string>
     <string name="tuning_hub_threads">Tópicos do jogo</string>
     <string name="tuning_hub_threads_d">Escolha em quais núcleos cada thread do jogo é executado.</string>
     <string name="tuning_hub_presets">Predefinições e hardware</string>

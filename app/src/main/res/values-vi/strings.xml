@@ -141,36 +141,6 @@
     <string name="batt_opt_fallback_prompt">Cách root không hoạt động, đang mở hộp thoại hệ thống Android. Hãy chọn Cho phép.</string>
     <string name="batt_opt_oem_note">Một số hãng điện thoại có cài đặt Tự khởi chạy hoặc Chạy nền riêng. Nếu bộ điều tốc vẫn bị tắt, hãy kiểm tra trong Mở cài đặt ứng dụng.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN ĐANG BẬT</string>
-    <string name="afterburn_toast_subtitle">%1$s • tăng tốc %2$s</string>
-    <string name="boost_strength_light">Nhẹ</string>
-    <string name="boost_strength_medium">Vừa</string>
-    <string name="boost_strength_max">Tối đa</string>
-    <string name="afterburn_state_off">Tắt</string>
-    <string name="afterburn_state_idle">Chờ</string>
-    <string name="afterburn_state_boosting">Đang tăng tốc</string>
-    <string name="afterburn_state_reduced">Đã giảm</string>
-    <string name="afterburn_state_blocked_thermal">Chặn: nhiệt</string>
-    <string name="afterburn_state_blocked_battery">Chặn: pin</string>
-    <string name="afterburn_enable_title">Bật Afterburn</string>
-    <string name="afterburn_enable_desc">Khi một ứng dụng đã chọn (tab Ứng dụng &gt; danh sách Afterburn) ở tiền cảnh và thỏa các điều kiện dưới đây, giới hạn công suất tạm thời được bỏ qua. Giới hạn nhiệt luôn được ưu tiên hàng đầu.</string>
-    <string name="afterburn_boost_strength">Mức tăng tốc</string>
-    <string name="afterburn_thermal_title">Điều kiện nhiệt độ</string>
-    <string name="afterburn_thermal_desc">Chỉ tăng tốc khi nhiệt độ thấp hơn ngưỡng bắt đầu giảm xung nhiệt (%1$s °C) ít nhất từng này độ. Dư địa càng lớn, mức tăng càng mạnh.</string>
-    <string name="afterburn_margin_title">Biên độ nhiệt yêu cầu</string>
-    <string name="afterburn_margin_val">Thấp hơn ngưỡng %1$s °C</string>
-    <string name="afterburn_margin_desc">3 đến 8 °C. Khi pin yếu biên độ này tăng thêm 2 °C để hai điều kiện cùng quyết định.</string>
-    <string name="afterburn_battery_title">Điều kiện pin</string>
-    <string name="afterburn_battery_desc">Giảm mức tăng tốc khi pin dưới ngưỡng (lúc đang xả). Gần cạn pin sẽ không tăng tốc. Đang sạc sẽ bỏ qua điều kiện này.</string>
-    <string name="afterburn_battery_threshold_title">Ngưỡng pin yếu</string>
-    <string name="afterburn_battery_threshold_desc">Dưới mức này sức tăng tốc sẽ bị giảm bớt.</string>
-    <string name="afterburn_sag_title">Theo dõi sụt áp pin</string>
-    <string name="afterburn_sag_desc">Giảm tăng tốc khi điện áp pin sụt nhiều lúc tải nặng (học từ hành vi thực tế của pin). Bảo vệ cell pin yếu hoặc lạnh. Dừng tăng tốc khi sụt khoảng 400 mV.</string>
-    <string name="afterburn_toast_setting_title">Thông báo nổi Afterburn</string>
-    <string name="afterburn_toast_setting_desc">Hiển thị nhanh một thẻ nổi ở trên cùng khi Afterburn kích hoạt cho ứng dụng đã chọn (cần quyền Hiển thị trên ứng dụng khác).</string>
-    <string name="afterburn_footer_real">(thực tế ~%1$d%%)</string>
-    <string name="afterburn_footer">Hiện tại: %1$s °C, pin %2$s%3$s, sụt áp %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">ĐANG QUÉT PHẦN CỨNG</string>
@@ -494,8 +464,6 @@
     <string name="tuning_poll_interval_desc">Tần suất vòng lặp đọc /proc/stat, tải GPU, nhiệt độ và cập nhật xung (khuyên dùng 100–250 ms).</string>
     <string name="tuning_adaptive_poll">Lấy mẫu thích ứng</string>
     <string name="tuning_adaptive_poll_desc">Khi máy rỗi và yên tĩnh vài giây, vòng lặp kiểm tra thưa hơn một chút (tới ~350 ms) để tiết kiệm pin và CPU. Tự động quay về Chu kỳ lấy mẫu ngay khi chạm màn hình, mở ứng dụng, tăng tải hoặc bắt đầu giảm xung.</string>
-    <string name="tuning_safety_floor">Sàn an toàn</string>
-    <string name="tuning_safety_floor_desc">Phần trăm trần tối thiểu cứng để giới hạn nhiệt hoặc công suất không bao giờ làm đơ máy.</string>
     <string name="tuning_cpu_headroom">Dư tải CPU (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">Cộng thêm biên tải trước khi chọn xung CPU để tránh khựng khi tải tăng đột ngột.</string>
     <string name="tuning_cpu_ramp_up">Tốc độ tăng CPU (%1$s)</string>
@@ -745,8 +713,6 @@
     <string name="apps_usage_optional_desc">Cấp quyền Truy cập sử dụng để nhận diện chuyển app tức thì, hoặc dùng dự phòng root dumpsys window.</string>
     <string name="apps_grant_btn">Cấp quyền</string>
     <string name="apps_list_games">Danh sách game (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">Chọn các ứng dụng và game mà Afterburn có thể hoạt động. Thiết lập ở Tinh chỉnh &gt; Công suất.</string>
     <string name="apps_hint_games">Chọn các game giúp chuyển bộ điều tốc sang chế độ Game.</string>
     <string name="apps_search_hint">Tìm ứng dụng đã cài hoặc tên gói…</string>
     <string name="apps_search_cd">Tìm kiếm</string>
@@ -839,11 +805,6 @@
     <string name="hunter_res_gov_thermal">Governor: giới hạn nhiệt</string>
     <string name="hunter_res_gov_battery">Governor: giới hạn pin</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → governor</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN GIẢM</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • đã giảm tăng cường</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN DỪNG</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • bị chặn do nhiệt</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • bị chặn do pin</string>
     <string name="cg_header">BẢO VỆ NGỦ KHI SẠC</string>
     <string name="cg_enable">Bảo vệ ngủ khi sạc</string>
     <string name="cg_enable_desc">Khi màn hình tắt và máy đang sạc, dừng các ứng dụng nền đánh thức CPU và làm máy nóng. Cần root.</string>
@@ -864,7 +825,6 @@
     <string name="common_on">BẬT</string>
     <string name="common_yes">Có</string>
     <string name="snap_adaptive_refresh">Tần số quét thích ứng</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">Tự tinh chỉnh</string>
     <string name="snap_cpu_headroom">Khoảng dự phòng CPU</string>
     <string name="snap_cpu_ramp_down">Tốc độ giảm CPU</string>
@@ -1158,7 +1118,6 @@
     <string name="hud_flagship_cd_tweaks">Bật/tắt tinh chỉnh nhanh</string>
     <string name="hud_flagship_cd_collapse">Đóng HUD</string>
     <string name="hud_tile_mode">Chế độ</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">Tần số quét</string>
     <string name="hud_tile_refresh_auto">Tự động Hz</string>
     <string name="hud_tile_notif_off">Bật T.báo</string>

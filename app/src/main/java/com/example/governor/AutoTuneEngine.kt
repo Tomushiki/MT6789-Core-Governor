@@ -24,7 +24,6 @@ import com.example.model.EffectiveGameConfig
 import com.example.model.GovernorConfig
 import com.example.model.PerGameAutoTuneState
 import com.example.model.PerGameProfile
-import com.example.model.boostStrengthFor
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -99,7 +98,6 @@ object AutoTuneLogic {
         } ?: pt.limitWatts
         val effPower = if (ov == null) pt else pt.copy(limitWatts = effPowerLimit)
 
-        val effBoost = ov?.afterburnStrength ?: cfg.boostStrengthFor(packageName)
 
         val atActive = at != null && at.enabled && !at.paused
         val trialId = if (atActive) at?.pendingTrialId ?: 0 else 0
@@ -108,7 +106,6 @@ object AutoTuneLogic {
             gameMode = effGameMode,
             tempThrottle = effTemp,
             powerThrottle = effPower,
-            afterburnStrength = effBoost,
             hasPerGameOverride = ov != null && !ov.isEmpty,
             autoTuneActive = atActive,
             autoTuneTrialId = trialId

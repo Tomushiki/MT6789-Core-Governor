@@ -19,7 +19,7 @@ package com.example.governor
  * v6.4.2 power-cap engagement baseline (pure, no Android dependencies).
  *
  * The base power cap is described before the CPU/GPU split, the per-cluster cut factors, Kswapd relief
- * and Afterburn relief. A cap of 100% means "no cap"; lowering it by a few points barely moves a
+ *. A cap of 100% means "no cap"; lowering it by a few points barely moves a
  * component whose factor is small. Starting the first power step from 100% therefore spent several
  * steps just reaching the clock a cluster or the GPU was already running at (the dead zone).
  *
@@ -34,14 +34,13 @@ object PowerCapEngagement {
      * One controlled part (a CPU cluster or the GPU) with the transforms that apply to it right now.
      * [splitFactor] and [clusterFactor] are the multipliers from [GovernorMath.splitPowerCap] and
      * [GovernorMath.clusterCutFactor] (1 for no split/no cluster factor). [thermalCapPct] and [mergeBlend]
-     * describe the thermal agreement step. [afterburnLevel] is 0..1 Afterburn relief.
+     * describe the thermal agreement step.
      */
     data class Part(
         val name: String,
         val actualPosPct: Float?,
         val splitFactor: Float = 1f,
         val clusterFactor: Float = 1f,
-        val afterburnLevel: Float = 0f,
         val thermalCapPct: Float = 100f,
         val mergeBlend: Float = 0f,
         val reliefPct: Int = 0
@@ -56,16 +55,11 @@ object PowerCapEngagement {
         return ((curKhz - allowedMinKhz).toFloat() / span * 100f).coerceIn(0f, 100f)
     }
 
-    /** Cap after the CPU/GPU split, Afterburn relief, cluster cut factor and Kswapd relief (before thermal merge). */
+    /** Cap after the CPU/GPU split, cluster cut factor and Kswapd relief (before thermal merge). */
     fun powerChainCap(part: Part, baseCapPct: Float, floorPct: Float): Float {
         val floor = floorPct.coerceIn(0f, 99f)
         val split = (100f - (100f - baseCapPct) * part.splitFactor.coerceAtLeast(0.01f)).coerceIn(floor, 100f)
-        val relieved = if (part.afterburnLevel > 0f) {
-            AfterburnLogic.relieveCap(split, part.afterburnLevel).coerceIn(floor, 100f)
-        } else {
-            split
-        }
-        val clustered = (100f - (100f - relieved) * part.clusterFactor.coerceAtLeast(0.01f)).coerceIn(floor, 100f)
+        val clustered = (100f - (100f - split) * part.clusterFactor.coerceAtLeast(0.01f)).coerceIn(floor, 100f)
         return if (part.reliefPct > 0) KswapdRelief.relieve(clustered, part.reliefPct) else clustered
     }
 

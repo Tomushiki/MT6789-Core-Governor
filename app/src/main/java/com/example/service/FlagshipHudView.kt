@@ -72,7 +72,7 @@ class FlagshipHudView(
     private val onNavigateTuning: () -> Unit,
     private val onCycleMode: () -> Unit,
     private val onSelectPreset: (PresetItem) -> Unit,
-    private val onToggleAfterburn: () -> Unit,
+    private val onTogglePhoenix: () -> Unit,
     private val onCycleRefreshHz: () -> Unit,
     private val onCycleNotifications: () -> Unit,
     private val onToggleBrightnessLock: () -> Unit,
@@ -841,7 +841,7 @@ class FlagshipHudView(
         tileHolders.clear()
         val defs = listOf(
             TileDef(TileIconKind.MODE) { onCycleMode() },
-            TileDef(TileIconKind.AFTERBURN) { onToggleAfterburn() },
+            TileDef(TileIconKind.AFTERBURN) { onTogglePhoenix() },
             TileDef(TileIconKind.REFRESH) { onCycleRefreshHz() },
             TileDef(TileIconKind.ALERTS) { onCycleNotifications() },
             TileDef(TileIconKind.BRIGHTNESS_LOCK) { onToggleBrightnessLock() },
@@ -933,7 +933,7 @@ class FlagshipHudView(
             ModeOverride.FORCE_NORMAL -> context.getString(R.string.mode_normal)
         }
         setTileState(0, modeActive, modeLabel)
-        setTileState(1, cfg.afterburn.enabled, context.getString(R.string.hud_tile_afterburn))
+        setTileState(1, cfg.phoenixBoostEnabled, context.getString(R.string.phoenix_boost_title))
 
         val refreshActive = cfg.adaptiveRefreshEnabled && supportedRefreshRates.size >= 2
         val refreshLabel = when {

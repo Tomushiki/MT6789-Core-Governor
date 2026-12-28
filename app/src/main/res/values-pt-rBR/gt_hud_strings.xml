@@ -11,10 +11,6 @@
     <string name="gt_hud_level_saver">Economia de energia</string>
     <string name="gt_hud_level_balanced">Equilibrado</string>
     <string name="gt_hud_level_gt">GT</string>
-    <string name="gt_hud_touch_title">Resposta ao toque</string>
-    <string name="gt_hud_touch_desc">Ultra usa o impulso Afterburn. Pode aumentar o consumo de energia e a temperatura do dispositivo.</string>
-    <string name="gt_hud_touch_smart">Inteligente</string>
-    <string name="gt_hud_touch_ultra">Resposta ultra-toque</string>
     <string name="gt_hud_refresh_title">Taxa de atualização da tela</string>
     <string name="gt_hud_refresh_auto">Auto</string>
     <string name="gt_hud_keep_colour">Manter as configurações de cores? Toque para confirmar</string>

@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.example.governor.GovernorEngine
+import com.example.model.BatteryState
 import com.example.model.GovernorConfig
 import com.example.model.GovernorMode
 import com.example.model.TelemetryState
@@ -43,11 +44,13 @@ class MinimalOverlayController(
     private var job: Job? = null
     private var peakW = 0f
     private var hud = Hud()
+    private var chargeGrade = -1
 
-    /** What is drawn above the bars. watts: -1 = no reading yet, -2 = charging. Temps: -1 = unavailable. */
+    /** What is drawn above the bars. watts: -1 = no reading yet. grade: -1 = none. Temps: -1 = unavailable. */
     private data class Hud(
         val power: Boolean = false, val temps: Boolean = false,
         val watts: Int = -1, val peak: Int = 0,
+        val charging: Boolean = false, val full: Boolean = false, val grade: Int = -1,
         val cpu: Int = -1, val gpu: Int = -1, val gpuIsSoc: Boolean = false,
         val battery: Int = -1, val tempMode: Int = 0
     )
@@ -94,15 +97,20 @@ class MinimalOverlayController(
     private fun readHud(cfg: GovernorConfig, t: TelemetryState): Hud {
         val charging = t.batteryState.isPluggedOrCharging
         if (!charging && t.liveWatts > peakW) peakW = t.liveWatts
+        val inW = if (t.batteryState == BatteryState.CHARGING) t.chargeWatts else 0f
+        chargeGrade = if (inW > 0f) MinimalHud.grade(inW, chargeGrade) else -1
         return Hud(
             power = cfg.minimalPower,
             temps = cfg.minimalTemps,
             watts = when {
-                charging -> -2
+                charging -> if (inW > 0f) MinimalHud.tenths(inW) else -1
                 t.liveWatts > 0f -> MinimalHud.tenths(t.liveWatts)
                 else -> -1
             },
             peak = MinimalHud.tenths(peakW),
+            charging = charging,
+            full = t.batteryState == BatteryState.FULL_PLUGGED,
+            grade = chargeGrade,
             cpu = if (t.cpuTempC > 0f) t.cpuTempC.roundToInt() else -1,
             gpu = if (t.gpuTempC > 0f) t.gpuTempC.roundToInt() else -1,
             gpuIsSoc = t.gpuTempIsSocFallback,
@@ -114,6 +122,7 @@ class MinimalOverlayController(
     private fun remove() {
         // The peak belongs to one viewing session.
         peakW = 0f
+        chargeGrade = -1
         view?.let {
             try {
                 wm.removeView(it)
@@ -222,7 +231,10 @@ class MinimalOverlayController(
             val top = pad + (if (hud.temps) TEMP_H * unit else 0f) + (if (hud.power) POWER_H * unit else 0f)
             val full = bottom - top
             if (hud.temps) drawTemps(canvas, pad)
-            if (hud.power) drawPower(canvas, top - POWER_H * unit)
+            if (hud.power) {
+                val y = top - POWER_H * unit
+                if (hud.charging) drawCharge(canvas, y) else drawPower(canvas, y)
+            }
             val cpuGroups = bars.filterNot { it.gpu }.map { it.group }.distinct().size
             var x = pad
             var group = bars.firstOrNull()?.group ?: return
@@ -297,11 +309,7 @@ class MinimalOverlayController(
             // Markers and the peak line stay clear of the rounded ends.
             fun at(w: Float) = (left + (right - left) * (w / scale)).coerceIn(left + 3f * unit, right - 3f * unit)
 
-            val now = when (hud.watts) {
-                -2 -> "CHG"
-                -1 -> "--W"
-                else -> "${watts}W"
-            }
+            val now = if (hud.watts < 0) "--W" else "${watts}W"
             label(canvas, now, left, y + 8.5f * unit, Paint.Align.LEFT, 10f)
             if (hud.peak > 0) label(canvas, "PK $peak", right, y + 8.5f * unit, Paint.Align.RIGHT, 8f)
 
@@ -314,6 +322,33 @@ class MinimalOverlayController(
             }
             for (mark in MinimalHud.markers(scale)) {
                 label(canvas, mark.toString(), at(mark.toFloat()), barBottom - unit * 1.1f, Paint.Align.CENTER, 7.5f)
+            }
+        }
+
+        /** Watts into the battery, the grade's name, and one lit segment per grade reached. */
+        private fun drawCharge(canvas: Canvas, y: Float) {
+            val left = pad
+            val right = width - pad
+            val barTop = y + 10f * unit
+            val barBottom = barTop + 7.5f * unit
+            val half = (right - left - unit * 2) / 2f
+            val now = when {
+                hud.full -> "FULL"
+                hud.watts < 0 -> "\u26A1--W"
+                else -> "\u26A1${hud.watts / 10f}W"
+            }
+            label(canvas, now, left, y + 8.5f * unit, Paint.Align.LEFT, 10f, half)
+            val grade = MinimalHud.GRADES.getOrNull(hud.grade)
+            if (grade != null) label(canvas, grade.label, right, y + 8.5f * unit, Paint.Align.RIGHT, 9f, half)
+
+            val count = MinimalHud.GRADES.size
+            val space = unit
+            val segment = (right - left - space * (count - 1)) / count
+            for (i in 0 until count) {
+                val x = left + i * (segment + space)
+                val lit = hud.full || i <= hud.grade
+                val color = if (hud.full) 0xFF2ED573.toInt() else grade?.color ?: 0
+                cell(canvas, x, barTop, x + segment, barBottom, if (lit) 1f else 0f, color)
             }
         }
 

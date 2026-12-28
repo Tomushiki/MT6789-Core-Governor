@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="afterburn_per_app_title">Сила для каждого приложения</string>
-    <string name="afterburn_per_app_desc">Задайте приложению собственную силу. По умолчанию действует настройка выше.</string>
-    <string name="afterburn_per_app_default">По умолчанию</string>
     <string name="batt_truth_cal_running_chg">Калибровка ёмкости: идёт зарядка, сейчас %1$d%%. Остановиться на 100%% нормально, прогресс сохраняется</string>
     <string name="batt_truth_cal_running_disch">Изучение кривой разрядки: %1$d из 16 шагов. Подключать зарядку можно, прогресс сохраняется</string>
     <string name="batt_truth_cal_chg_done">Зарядка откалибрована (%1$d мВ). Кривая разрядки строится сама, пока вы пользуетесь телефоном: %2$d из 16 шагов</string>

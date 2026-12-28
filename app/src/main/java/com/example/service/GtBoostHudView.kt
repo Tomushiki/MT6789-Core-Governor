@@ -70,7 +70,7 @@ class GtBoostHudView(
     private val onNavigateHudSettings: () -> Unit,
     private val onCycleMode: () -> Unit,
     private val onSelectPreset: (PresetItem) -> Unit,
-    private val onToggleAfterburn: () -> Unit,
+    private val onTogglePhoenix: () -> Unit,
     private val onCycleRefreshHz: () -> Unit,
     private val onCycleNotifications: () -> Unit,
     private val onToggleBrightnessLock: () -> Unit,
@@ -102,7 +102,6 @@ class GtBoostHudView(
     private var supportedRefreshRates: List<Int> = emptyList()
     private var tab = 0 // 0 = Performance, 1 = Tools
     private var level = -1 // 0 saver, 1 balanced, 2 GT, -1 custom
-    private var ultraTouch = false
     private var ramFlashUntilMs = 0L
     private var revealed = false
     private var draggingSlider = false
@@ -121,8 +120,6 @@ class GtBoostHudView(
     private val pingGauge = RingGaugeView(context)
     private val batteryValue = TextView(context)
     private val levelViews = ArrayList<TextView>(3)
-    private val touchSmart = TextView(context)
-    private val touchUltra = TextView(context)
     private val refreshChip = TextView(context)
     private val keepBanner = TextView(context)
     private val tabPerf = TextView(context)
@@ -220,7 +217,6 @@ class GtBoostHudView(
         lastConfig = cfg
         presets = currentPresets
         level = levelOf(cfg)
-        ultraTouch = cfg.afterburn.enabled
         render()
         refreshChipState(cfg)
         refreshTiles(cfg)
@@ -408,42 +404,6 @@ class GtBoostHudView(
                 .apply { topMargin = dp(10) }
         )
 
-        perfPage.addView(
-            label(context.getString(R.string.gt_hud_touch_title), 13f, GT_TEXT, bold = true),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(14) }
-        )
-        perfPage.addView(label(context.getString(R.string.gt_hud_touch_desc), 10f, GT_TEXT_DIM))
-
-        val touchRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        touchSmart.apply {
-            text = context.getString(R.string.gt_hud_touch_smart)
-            gravity = Gravity.CENTER
-            textSize = 12f
-            setPadding(dp(4), dp(10), dp(4), dp(10))
-            setOnClickListener { if (ultraTouch) onToggleAfterburn() }
-        }
-        touchUltra.apply {
-            text = context.getString(R.string.gt_hud_touch_ultra)
-            gravity = Gravity.CENTER
-            textSize = 12f
-            maxLines = 2
-            setPadding(dp(4), dp(10), dp(4), dp(10))
-            setOnClickListener { if (!ultraTouch) onToggleAfterburn() }
-        }
-        touchRow.addView(
-            touchSmart,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) }
-        )
-        touchRow.addView(
-            touchUltra,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f).apply { marginStart = dp(5) }
-        )
-        perfPage.addView(
-            touchRow,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(8) }
-        )
 
         perfPage.addView(
             label(context.getString(R.string.gt_hud_refresh_title), 13f, GT_TEXT, bold = true),
@@ -499,7 +459,7 @@ class GtBoostHudView(
 
         val specs = listOf(
             Triple("◐", { onCycleMode() }, 0),
-            Triple("✦", { onToggleAfterburn() }, 1),
+            Triple("✦", { onTogglePhoenix() }, 1),
             Triple("↻", { onCycleRefreshHz() }, 2),
             Triple("✉", { onCycleNotifications() }, 3),
             Triple("☀", { onToggleBrightnessLock() }, 4),
@@ -626,10 +586,6 @@ class GtBoostHudView(
             levelViews[i].background = if (sel) bg(a, 18) else null
             levelViews[i].setTextColor(if (sel) 0xFF0B0D10.toInt() else GT_TEXT)
         }
-        touchSmart.background = bgTouch(!ultraTouch, a)
-        touchSmart.setTextColor(if (!ultraTouch) a else GT_TEXT)
-        touchUltra.background = bgTouch(ultraTouch, a)
-        touchUltra.setTextColor(if (ultraTouch) a else GT_TEXT)
 
         fpsGauge.accent = a
         pingGauge.accent = a
@@ -692,7 +648,7 @@ class GtBoostHudView(
             ModeOverride.FORCE_NORMAL -> context.getString(R.string.mode_normal)
         }
         setTile(0, modeActive, modeLabel)
-        setTile(1, cfg.afterburn.enabled, context.getString(R.string.hud_tile_afterburn))
+        setTile(1, cfg.phoenixBoostEnabled, context.getString(R.string.phoenix_boost_title))
         val refreshActive = cfg.adaptiveRefreshEnabled && supportedRefreshRates.size >= 2
         val refreshLabel = when {
             !cfg.adaptiveRefreshEnabled -> context.getString(R.string.hud_tile_refresh_auto)

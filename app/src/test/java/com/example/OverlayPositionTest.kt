@@ -18,14 +18,9 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.ConfigStorage
-import com.example.governor.AfterburnLogic
-import com.example.model.AfterburnConfig
-import com.example.model.BoostStrength
 import com.example.model.GameHudConfig
 import com.example.model.GameHudStyle
 import com.example.model.GovernorConfig
-import com.example.model.boostStrengthFor
-import com.example.model.withBoostStrengthFor
 import com.example.model.withOverlayPositionsReset
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -170,24 +165,6 @@ class OverlayPositionTest {
         assertEquals(80, d.overlayActiveBgOpacityPct()) // compact is showing
         assertEquals(30, d.copy(overlayDetailed = true).overlayActiveBgOpacityPct())
         assertEquals(100, d.withOverlayBgOpacityFor(OverlayStyle.COMPACT, 250).overlayBgOpacityFor(OverlayStyle.COMPACT))
-    }
-
-    @Test fun perAppBoostStrengthFallsBackToMainAndDrivesTheLevel() {
-        val c = GovernorConfig(afterburn = AfterburnConfig(enabled = true, strength = BoostStrength.MEDIUM))
-            .withBoostStrengthFor("com.heavy", BoostStrength.MAX)
-            .withBoostStrengthFor("com.light", BoostStrength.LIGHT)
-        assertEquals(BoostStrength.MAX, c.boostStrengthFor("com.heavy"))
-        assertEquals(BoostStrength.LIGHT, c.boostStrengthFor("com.light"))
-        assertEquals(BoostStrength.MEDIUM, c.boostStrengthFor("com.other"))
-        assertEquals(BoostStrength.MEDIUM, c.boostStrengthFor(""))
-        assertEquals(BoostStrength.MEDIUM, c.withBoostStrengthFor("com.heavy", null).boostStrengthFor("com.heavy"))
-        fun level(pkg: String) = AfterburnLogic.decide(
-            cfg = c.afterburn.copy(strength = c.boostStrengthFor(pkg)),
-            appSelected = true, tempC = 30f, throttleStartC = 50f,
-            batteryPct = 100, pluggedOrCharging = false, wasActive = false
-        ).level
-        assertEquals(true, level("com.heavy") > level("com.other"))
-        assertEquals(true, level("com.other") > level("com.light"))
     }
 
     private fun styled(compact: Boolean = false, expanded: Boolean = false, detailed: Boolean = false) =
@@ -354,22 +331,6 @@ class OverlayConfigStorageTest {
             val c = storage.loadConfig()
             assertEquals(25, c.overlayBgOpacityFor(OverlayStyle.EXPANDED))
             assertEquals(-1, c.overlayCompactBgOpacityPct)
-        } finally {
-            f.delete()
-        }
-    }
-
-    @Test fun perAppBoostStrengthRoundTripsAndBadValuesAreIgnored() {
-        withFile("""{"boostPackages": ["a"], "boostStrengthByPkg": {"a": "MAX", "b": "NOPE"}}""") { c ->
-            assertEquals(BoostStrength.MAX, c.boostStrengthByPkg["a"])
-            assertEquals(false, c.boostStrengthByPkg.containsKey("b"))
-        }
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val f = File(ctx.filesDir, "core_governor_config.json")
-        try {
-            val storage = ConfigStorage(ctx)
-            storage.saveConfig(GovernorConfig().withBoostStrengthFor("com.x", BoostStrength.LIGHT))
-            assertEquals(BoostStrength.LIGHT, storage.loadConfig().boostStrengthFor("com.x"))
         } finally {
             f.delete()
         }

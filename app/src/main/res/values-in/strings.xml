@@ -141,36 +141,6 @@
     <string name="batt_opt_fallback_prompt">Metode root tidak berhasil, dialog Android akan dibuka. Pilih Izinkan.</string>
     <string name="batt_opt_oem_note">Beberapa merek ponsel punya setelan Mulai Otomatis atau Latar Belakang sendiri. Jika governor masih berhenti, periksa di Buka setelan aplikasi.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN AKTIF</string>
-    <string name="afterburn_toast_subtitle">%1$s • dorongan %2$s</string>
-    <string name="boost_strength_light">Ringan</string>
-    <string name="boost_strength_medium">Sedang</string>
-    <string name="boost_strength_max">Maks</string>
-    <string name="afterburn_state_off">Mati</string>
-    <string name="afterburn_state_idle">Siaga</string>
-    <string name="afterburn_state_boosting">Mendorong</string>
-    <string name="afterburn_state_reduced">Dikurangi</string>
-    <string name="afterburn_state_blocked_thermal">Diblokir: panas</string>
-    <string name="afterburn_state_blocked_battery">Diblokir: baterai</string>
-    <string name="afterburn_enable_title">Aktifkan Afterburn</string>
-    <string name="afterburn_enable_desc">Saat aplikasi terpilih (tab Aplikasi &gt; daftar Afterburn) berada di depan dan syarat di bawah terpenuhi, batas daya dilewati sementara. Pembatasan termal selalu tetap berkuasa.</string>
-    <string name="afterburn_boost_strength">Kekuatan dorongan</string>
-    <string name="afterburn_thermal_title">Kondisi termal</string>
-    <string name="afterburn_thermal_desc">Hanya mendorong jika suhu minimal sekian derajat di bawah awal throttle termal (%1$s °C). Ruang suhu lebih besar memberi dorongan lebih kuat.</string>
-    <string name="afterburn_margin_title">Margin suhu yang diperlukan</string>
-    <string name="afterburn_margin_val">%1$s °C di bawah batas</string>
-    <string name="afterburn_margin_desc">3 hingga 8 °C. Saat baterai rendah margin ini dinaikkan 2 °C sehingga kedua kondisi saling menentukan.</string>
-    <string name="afterburn_battery_title">Kondisi baterai</string>
-    <string name="afterburn_battery_desc">Mengurangi dorongan saat baterai di bawah ambang (saat dipakai). Mendekati habis tidak ada dorongan. Mengisi daya mengabaikan kondisi ini.</string>
-    <string name="afterburn_battery_threshold_title">Ambang baterai lemah</string>
-    <string name="afterburn_battery_threshold_desc">Di bawah tingkat ini dorongan dikurangi.</string>
-    <string name="afterburn_sag_title">Kesadaran penurunan tegangan</string>
-    <string name="afterburn_sag_desc">Mengurangi dorongan jika tegangan baterai turun drastis di bawah beban (dipelajari dari perilaku baterai sendiri). Melindungi sel lemah atau dingin. Berhenti sekitar 400 mV sag.</string>
-    <string name="afterburn_toast_setting_title">Toast Afterburn</string>
-    <string name="afterburn_toast_setting_desc">Menampilkan pil mengambang singkat di atas saat Afterburn aktif untuk aplikasi terpilih (memerlukan izin Tampil di atas aplikasi lain).</string>
-    <string name="afterburn_footer_real">(asli ~%1$d%%)</string>
-    <string name="afterburn_footer">Saat ini: %1$s °C, baterai %2$s%3$s, sag %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">MEMINDAI HW</string>
@@ -494,8 +464,6 @@
     <string name="tuning_poll_interval_desc">Seberapa sering loop membaca /proc/stat, beban GPU, termal, dan memperbarui frekuensi (disarankan 100–250 md).</string>
     <string name="tuning_adaptive_poll">Polling adaptif</string>
     <string name="tuning_adaptive_poll_desc">Saat ponsel tenang beberapa detik, loop memeriksa sedikit lebih jarang (hingga ~350 md) untuk menghemat baterai dan CPU. Kembali ke Interval Polling seketika saat layar disentuh, membuka game/aplikasi, beban naik, atau throttling aktif. Matikan untuk selalu polling sesuai Interval Polling.</string>
-    <string name="tuning_safety_floor">Batas Dasar Keamanan</string>
-    <string name="tuning_safety_floor_desc">Persentase plafon minimum keras agar throttling termal atau daya tidak pernah membuat ponsel macet.</string>
     <string name="tuning_cpu_headroom">Margin Beban CPU (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">Menambah margin beban sebelum menilai frekuensi CPU untuk mencegah tersendat saat beban mendadak.</string>
     <string name="tuning_cpu_ramp_up">Kecepatan Naik CPU (%1$s)</string>
@@ -745,8 +713,6 @@
     <string name="apps_usage_optional_desc">Berikan Akses Penggunaan untuk deteksi instan, atau andalkan cadangan root dumpsys window.</string>
     <string name="apps_grant_btn">Izinkan</string>
     <string name="apps_list_games">Daftar game (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">Centang aplikasi dan game yang dapat memakai Afterburn. Atur di Setelan &gt; Daya.</string>
     <string name="apps_hint_games">Centang game yang mengalihkan governor ke mode Game.</string>
     <string name="apps_search_hint">Cari aplikasi terpasang atau nama paket…</string>
     <string name="apps_search_cd">Cari</string>
@@ -839,11 +805,6 @@
     <string name="hunter_res_gov_thermal">Governor: batas panas</string>
     <string name="hunter_res_gov_battery">Governor: batas baterai</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → governor</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN DIKURANGI</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • boost diturunkan</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN BERHENTI</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • diblokir panas</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • diblokir baterai</string>
     <string name="cg_header">PENJAGA TIDUR SAAT CHARGING</string>
     <string name="cg_enable">Penjaga tidur saat charging</string>
     <string name="cg_enable_desc">Saat layar mati dan ponsel sedang di-charge, menghentikan aplikasi latar belakang yang membangunkan CPU dan memanaskan ponsel. Perlu root.</string>
@@ -864,7 +825,6 @@
     <string name="common_on">AKTIF</string>
     <string name="common_yes">Ya</string>
     <string name="snap_adaptive_refresh">Refresh rate adaptif</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">Setel otomatis</string>
     <string name="snap_cpu_headroom">Headroom CPU</string>
     <string name="snap_cpu_ramp_down">Kecepatan turun CPU</string>
@@ -1158,7 +1118,6 @@
     <string name="hud_flagship_cd_tweaks">Buka/tutup penyetelan cepat</string>
     <string name="hud_flagship_cd_collapse">Tutup HUD</string>
     <string name="hud_tile_mode">Mode</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">Refresh</string>
     <string name="hud_tile_refresh_auto">Auto Hz</string>
     <string name="hud_tile_notif_off">Notif Aktif</string>

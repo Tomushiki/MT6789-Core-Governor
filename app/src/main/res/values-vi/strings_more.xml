@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="afterburn_per_app_title">Cường độ theo ứng dụng</string>
-    <string name="afterburn_per_app_desc">Đặt cường độ riêng cho một ứng dụng. Mặc định theo cài đặt ở trên.</string>
-    <string name="afterburn_per_app_default">Mặc định</string>
     <string name="batt_truth_cal_running_chg">Đang hiệu chỉnh dung lượng: đang sạc, hiện ở %1$d%%. Dừng ở 100%% cũng được, tiến trình được giữ lại</string>
     <string name="batt_truth_cal_running_disch">Đang học đường cong xả: %1$d trên 16 bước. Cắm sạc cũng được, tiến trình được giữ lại</string>
     <string name="batt_truth_cal_chg_done">Đã hiệu chỉnh sạc (%1$d mV). Đường cong xả tự hình thành khi bạn dùng điện thoại: %2$d trên 16 bước</string>

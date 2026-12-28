@@ -141,36 +141,6 @@
     <string name="batt_opt_fallback_prompt">Root yöntemi çalışmadı, Android\'in kendi istemi açılıyor. İzin Ver\'i seçin.</string>
     <string name="batt_opt_oem_note">Bazı telefon markalarının kendi Otomatik Başlatma veya Arka Plan ayarları vardır. Governor hâlâ duruyorsa Uygulama ayarlarını aç içinden kontrol edin.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN AKTİF</string>
-    <string name="afterburn_toast_subtitle">%1$s • %2$s güçlendirme</string>
-    <string name="boost_strength_light">Hafif</string>
-    <string name="boost_strength_medium">Orta</string>
-    <string name="boost_strength_max">Maks.</string>
-    <string name="afterburn_state_off">Kapalı</string>
-    <string name="afterburn_state_idle">Boşta</string>
-    <string name="afterburn_state_boosting">Güçlendiriyor</string>
-    <string name="afterburn_state_reduced">Azaltıldı</string>
-    <string name="afterburn_state_blocked_thermal">Engelli: ısı</string>
-    <string name="afterburn_state_blocked_battery">Engelli: pil</string>
-    <string name="afterburn_enable_title">Afterburn\'ü Etkinleştir</string>
-    <string name="afterburn_enable_desc">Seçili bir uygulama (Uyg. sekmesi &gt; Afterburn listesi) öndeyken ve aşağıdaki koşullar sağlanırken güç kısma sınırı geçici olarak aşılır. Termal kısma her zaman önceliklidir.</string>
-    <string name="afterburn_boost_strength">Güçlendirme şiddeti</string>
-    <string name="afterburn_thermal_title">Termal koşul</string>
-    <string name="afterburn_thermal_desc">Yalnızca sıcaklık termal kısma başlangıcınızın (%1$s °C) en az bu kadar derece altındayken güçlendirir. Daha fazla pay daha güçlü artış demektir.</string>
-    <string name="afterburn_margin_title">Gerekli sıcaklık payı</string>
-    <string name="afterburn_margin_val">Kısmanın %1$s °C altı</string>
-    <string name="afterburn_margin_desc">3 ila 8 °C. Pil düşükken bu pay 2 °C artırılır, böylece iki koşul birlikte karar verir.</string>
-    <string name="afterburn_battery_title">Pil koşulu</string>
-    <string name="afterburn_battery_desc">Pil eşik değerinin altındayken (deşarj olurken) güçlendirmeyi azaltır. Boşa yakınken güçlendirme yapılmaz. Şarj olurken bu koşul yok sayılır.</string>
-    <string name="afterburn_battery_threshold_title">Düşük pil eşiği</string>
-    <string name="afterburn_battery_threshold_desc">Bu seviyenin altında güçlendirme azaltılır.</string>
-    <string name="afterburn_sag_title">Voltaj düşüşü duyarlılığı</string>
-    <string name="afterburn_sag_desc">Yük altında pil voltajı çok düştüğünde (pilin kendi davranışından öğrenilir) güçlendirmeyi azaltır. Zayıf veya soğuk hücreyi korur. Yaklaşık 400 mV düşüşte durdurur.</string>
-    <string name="afterburn_toast_setting_title">Afterburn bildirimi</string>
-    <string name="afterburn_toast_setting_desc">Seçili bir uygulama için Afterburn devreye girdiğinde üstte kısa bir yüzen hap gösterir (Diğer uygulamaların üzerinde göster izni gerekir).</string>
-    <string name="afterburn_footer_real">(gerçek ~%1$d%%)</string>
-    <string name="afterburn_footer">Şimdi: %1$s °C, pil %2$s%3$s, düşüş %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">DONANIM TARANIYOR</string>
@@ -494,8 +464,6 @@
     <string name="tuning_poll_interval_desc">Döngünün /proc/stat, GPU yükü, ısı değerlerini okuyup saat hızlarını güncelleme sıklığı (100–250 ms önerilir).</string>
     <string name="tuning_adaptive_poll">Uyarlanabilir yoklama</string>
     <string name="tuning_adaptive_poll_desc">Telefon birkaç saniye boşta ve sakinken pil ve CPU tasarrufu için döngü biraz daha seyrek kontrol eder (~350 ms\'ye kadar). Ekrana dokunduğunuzda, uygulama açtığınızda, yük arttığında veya kısma başladığında anında Yoklama Aralığına döner.</string>
-    <string name="tuning_safety_floor">Güvenlik Taban Sınırı</string>
-    <string name="tuning_safety_floor_desc">Termal veya güç kısmanın telefonu asla kilitlememesi için sert minimum tavan yüzdesi.</string>
     <string name="tuning_cpu_headroom">CPU Yük Payı (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">Ani taleplerde takılmayı önlemek için CPU frekanslarını derecelendirmeden önce ek yük payı ekler.</string>
     <string name="tuning_cpu_ramp_up">CPU Yükselme Hızı (%1$s)</string>
@@ -745,8 +713,6 @@
     <string name="apps_usage_optional_desc">Anında uygulama geçişi algılama için Kullanım Erişimi verin veya root dumpsys window yedeğine güvenin.</string>
     <string name="apps_grant_btn">İzin Ver</string>
     <string name="apps_list_games">Oyun listesi (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">Afterburn\'ün çalışabileceği uygulamaları ve oyunları işaretleyin. Ayarlar &gt; Güç altından yapılandırın.</string>
     <string name="apps_hint_games">Governor\'ı Oyun moduna geçiren oyunları işaretleyin.</string>
     <string name="apps_search_hint">Yüklü uygulamaları veya paket adını ara…</string>
     <string name="apps_search_cd">Ara</string>
@@ -847,11 +813,6 @@
     <string name="hunter_res_gov_thermal">Governor: ısı sınırı</string>
     <string name="hunter_res_gov_battery">Governor: pil sınırı</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → governor</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN AZALTILDI</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • boost düşürüldü</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN DURDU</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • ısı nedeniyle engellendi</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • pil nedeniyle engellendi</string>
     <string name="cg_header">ŞARJ UYKU KORUMASI</string>
     <string name="cg_enable">Şarj uyku koruması</string>
     <string name="cg_enable_desc">Ekran kapalı ve telefon şarj olurken, CPU\'yu uyandırıp telefonu ısıtan arka plan uygulamalarını durdurur. Root gerekir.</string>
@@ -872,7 +833,6 @@
     <string name="common_on">AÇIK</string>
     <string name="common_yes">Evet</string>
     <string name="snap_adaptive_refresh">Uyarlanabilir yenileme hızı</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">Otomatik ayar</string>
     <string name="snap_cpu_headroom">CPU payı</string>
     <string name="snap_cpu_ramp_down">CPU düşüş hızı</string>
@@ -1166,7 +1126,6 @@
     <string name="hud_flagship_cd_tweaks">Hızlı ayarları aç/kapat</string>
     <string name="hud_flagship_cd_collapse">HUD\'u Kapat</string>
     <string name="hud_tile_mode">Mod</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">Yenileme</string>
     <string name="hud_tile_refresh_auto">Oto Hz</string>
     <string name="hud_tile_notif_off">Uyarı Açık</string>

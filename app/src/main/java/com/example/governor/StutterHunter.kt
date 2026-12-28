@@ -21,7 +21,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.telecom.TelecomManager
-import com.example.model.AfterburnState
 import com.example.model.LogLevel
 import com.example.model.StutterHunterConfig
 import com.example.model.StutterHunterMode
@@ -274,16 +273,15 @@ object StutterLogic {
     }
 
     /**
-     * Governor-caused throttling only. Requires an actual active cap or Afterburn block;
+     * Governor-caused throttling only. Requires an actual active cap;
      * a low battery percentage alone never counts.
      */
     fun classifyThrottle(
         tempThrottleActive: Boolean,
-        powerThrottleActive: Boolean,
-        afterburnState: AfterburnState = AfterburnState.OFF
+        powerThrottleActive: Boolean
     ): GovernorThrottleCause = when {
-        tempThrottleActive || afterburnState == AfterburnState.BLOCKED_THERMAL -> GovernorThrottleCause.THERMAL
-        powerThrottleActive || afterburnState == AfterburnState.BLOCKED_BATTERY -> GovernorThrottleCause.BATTERY
+        tempThrottleActive -> GovernorThrottleCause.THERMAL
+        powerThrottleActive -> GovernorThrottleCause.BATTERY
         else -> GovernorThrottleCause.NONE
     }
 
@@ -306,10 +304,9 @@ object StutterLogic {
             dipPct: Int,
             tempThrottleActive: Boolean,
             powerThrottleActive: Boolean,
-            gpuLoadPct: Float,
-            afterburnState: AfterburnState = AfterburnState.OFF
+            gpuLoadPct: Float
         ): Boolean {
-            when (classifyThrottle(tempThrottleActive, powerThrottleActive, afterburnState)) {
+            when (classifyThrottle(tempThrottleActive, powerThrottleActive)) {
                 GovernorThrottleCause.THERMAL -> { lastThrottleMs = nowMs; lastThermalMs = nowMs }
                 GovernorThrottleCause.BATTERY -> { lastThrottleMs = nowMs; lastBatteryMs = nowMs }
                 GovernorThrottleCause.NONE -> Unit
@@ -543,8 +540,7 @@ class StutterHunterRunner(
                         dipPct = hunterCfg.dipPct,
                         tempThrottleActive = tel.tempThrottleActive,
                         powerThrottleActive = tel.powerThrottleActive,
-                        gpuLoadPct = tel.gpu.loadPct,
-                        afterburnState = tel.afterburnState
+                        gpuLoadPct = tel.gpu.loadPct
                     )
                     // Read under the same lock: onStop() resets the detector from the main thread.
                     suppressedCause = detector.lastSuppressedCause

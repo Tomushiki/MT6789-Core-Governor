@@ -50,9 +50,6 @@ data class SessionTweakSnapshot(
     val powerSustainMs: Long,
     val powerStepPct: Float,
     val smoothPowerLimit: Boolean,
-    val afterburnEnabled: Boolean,
-    val afterburnPkgEnabled: Boolean,
-    val afterburnStrength: String,
     val ramPinMax: Boolean,
     val ramPinGameOnly: Boolean,
     val stutterHunterEnabled: Boolean,
@@ -68,13 +65,6 @@ data class SessionTweakSnapshot(
     fun toEntries(): List<SnapshotFieldEntry> {
         val l = Locale.US
         fun fmtF(v: Float, dec: Int = 1) = String.format(l, "%.${dec}f", v)
-        val afterburnText = if (!afterburnEnabled) {
-            "Off"
-        } else if (!afterburnPkgEnabled) {
-            "On (not selected for app)"
-        } else {
-            afterburnStrength
-        }
         val refreshText = if (!adaptiveRefreshEnabled) {
             "Off"
         } else {
@@ -119,7 +109,6 @@ data class SessionTweakSnapshot(
                 if (powerThrottleEnabled) "${powerSustainMs}ms / ${fmtF(powerStepPct, 1)}%" else "Off"
             ),
             SnapshotFieldEntry(KEY_SMOOTH_POWER, if (smoothPowerLimit) "On" else "Off"),
-            SnapshotFieldEntry(KEY_AFTERBURN, afterburnText),
             SnapshotFieldEntry(KEY_RAM_PIN, ramText),
             SnapshotFieldEntry(KEY_STUTTER_HUNTER, hunterText),
             SnapshotFieldEntry(KEY_GAME_THREADS, if (gameThreadControllerEnabled) "On" else "Off"),
@@ -158,9 +147,6 @@ data class SessionTweakSnapshot(
             "ps=$powerSustainMs",
             "pst=${f1(powerStepPct)}",
             "sm=${b(smoothPowerLimit)}",
-            "abe=${b(afterburnEnabled)}",
-            "abp=${b(afterburnPkgEnabled)}",
-            "abs=${clean(afterburnStrength)}",
             "rp=${b(ramPinMax)}",
             "rpg=${b(ramPinGameOnly)}",
             "she=${b(stutterHunterEnabled)}",
@@ -191,7 +177,6 @@ data class SessionTweakSnapshot(
         const val KEY_POWER_LIMIT = "power_limit"
         const val KEY_POWER_TIMING = "power_timing"
         const val KEY_SMOOTH_POWER = "smooth_power"
-        const val KEY_AFTERBURN = "afterburn"
         const val KEY_RAM_PIN = "ram_pin"
         const val KEY_STUTTER_HUNTER = "stutter_hunter"
         const val KEY_GAME_THREADS = "game_threads"
@@ -219,7 +204,6 @@ data class SessionTweakSnapshot(
             val gm = effective.gameMode
             val tt = effective.tempThrottle
             val pt = effective.powerThrottle
-            val pkgInBoost = packageName.isNotBlank() && packageName in cfg.boostPackages
             return SessionTweakSnapshot(
                 cpuHeadroomPct = gm.headroomPct,
                 cpuRampUp = gm.rampUpSpeed,
@@ -241,9 +225,6 @@ data class SessionTweakSnapshot(
                 powerSustainMs = pt.sustainMs,
                 powerStepPct = pt.stepPct,
                 smoothPowerLimit = pt.smoothPowerLimit,
-                afterburnEnabled = cfg.afterburn.enabled,
-                afterburnPkgEnabled = pkgInBoost,
-                afterburnStrength = effective.afterburnStrength.label,
                 ramPinMax = cfg.ramPinMax,
                 ramPinGameOnly = cfg.ramPinGameOnly,
                 stutterHunterEnabled = cfg.stutterHunter.enabled,
@@ -298,9 +279,6 @@ data class SessionTweakSnapshot(
                 powerSustainMs = lg("ps", 2000L),
                 powerStepPct = fl("pst", 3f),
                 smoothPowerLimit = bl("sm", true),
-                afterburnEnabled = bl("abe", false),
-                afterburnPkgEnabled = bl("abp", false),
-                afterburnStrength = map["abs"] ?: "Medium",
                 ramPinMax = bl("rp", false),
                 ramPinGameOnly = bl("rpg", true),
                 stutterHunterEnabled = bl("she", false),

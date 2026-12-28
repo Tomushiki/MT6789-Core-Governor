@@ -37,8 +37,7 @@ class SessionComparisonTest {
 
     private fun snap(
         powerWatts: Float = 6.0f,
-        tempStart: Float = 42.0f,
-        afterburn: String = "Medium"
+        tempStart: Float = 42.0f
     ) = SessionTweakSnapshot(
         cpuHeadroomPct = 22f,
         cpuRampUp = 0.92f,
@@ -60,9 +59,6 @@ class SessionComparisonTest {
         powerSustainMs = 2000L,
         powerStepPct = 3f,
         smoothPowerLimit = true,
-        afterburnEnabled = true,
-        afterburnPkgEnabled = true,
-        afterburnStrength = afterburn,
         ramPinMax = false,
         ramPinGameOnly = true,
         stutterHunterEnabled = false,
@@ -129,8 +125,8 @@ class SessionComparisonTest {
 
     @Test
     fun comparisonDetectsDeltasDiffsVerdictsAndWarnings() {
-        val a = session("a.csv", pkg = "com.game1", durMs = 300_000L, avgFps = 52f, avgWatts = 4.6f, avgTemp = 43f, snapshot = snap(6.0f, afterburn = "Medium"))
-        val b = session("b.csv", pkg = "com.game2", durMs = 700_000L, samples = 15, avgFps = 57f, avgWatts = 4.0f, avgTemp = 40.5f, charging = true, midChanges = 1, snapshot = snap(6.5f, afterburn = "High"))
+        val a = session("a.csv", pkg = "com.game1", durMs = 300_000L, avgFps = 52f, avgWatts = 4.6f, avgTemp = 43f, snapshot = snap(6.0f))
+        val b = session("b.csv", pkg = "com.game2", durMs = 700_000L, samples = 15, avgFps = 57f, avgWatts = 4.0f, avgTemp = 40.5f, charging = true, midChanges = 1, snapshot = snap(6.5f))
 
         val res = SessionComparisonLogic.compare(listOf(a, b))
 
@@ -144,8 +140,7 @@ class SessionComparisonTest {
 
         val diffKeys = res.settingsDiffs.map { it.fieldKey }
         assertTrue(SessionTweakSnapshot.KEY_POWER_LIMIT in diffKeys)
-        assertTrue(SessionTweakSnapshot.KEY_AFTERBURN in diffKeys)
-        assertEquals(2, diffKeys.size)
+        assertEquals(1, diffKeys.size)
 
         assertTrue(ComparisonWarning.DIFFERENT_GAMES in res.warnings)
         assertTrue(ComparisonWarning.INCLUDES_CHARGING in res.warnings)

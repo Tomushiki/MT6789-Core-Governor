@@ -58,7 +58,6 @@ class GovernorService : Service() {
     private var overlayNotifyJob: Job? = null
     private var protectionJob: Job? = null
     private var appControlJob: Job? = null
-    private var afterburnToastJob: Job? = null
     private var stutterHunterJob: Job? = null
     private var stutterHunterRunner: StutterHunterRunner? = null
     @Volatile
@@ -72,7 +71,6 @@ class GovernorService : Service() {
     private lateinit var colorMatrixController: ColorMatrixController
     private lateinit var gameExtrasController: GameExtrasController
     private lateinit var gamePingMonitor: GamePingMonitor
-    private lateinit var afterburnToastController: AfterburnToastController
     private var screenReceiverRegistered = false
     private var lastNotificationKey: String? = null
     @Volatile
@@ -200,16 +198,6 @@ class GovernorService : Service() {
         colorMatrixController = ColorMatrixController(this, engine, serviceScope)
         colorMatrixController.setScreenInteractive(interactive)
         colorMatrixController.start()
-        afterburnToastController = AfterburnToastController(
-            this,
-            serviceScope,
-            contextWrapper = { LocaleHelper.wrap(it) }
-        )
-        afterburnToastJob = serviceScope.launch {
-            engine.afterburnEvents.collect { evt ->
-                afterburnToastController.onEvent(evt)
-            }
-        }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -599,7 +587,6 @@ class GovernorService : Service() {
         colorMatrixController.stop()
         gameExtrasController.stop()
         gamePingMonitor.stop()
-        afterburnToastController.dismissNow()
         engine.stopAndRestore()
         engine.storage.flush()
         engine.powerModel.flush()
@@ -613,7 +600,6 @@ class GovernorService : Service() {
         stutterHunterJob?.cancel()
         stutterHunterJob = null
         stutterHunterRunner?.onStop()
-        afterburnToastJob?.cancel()
         overlayNotifyJob?.cancel()
         telemetryJob?.cancel()
         serviceScope.cancel()

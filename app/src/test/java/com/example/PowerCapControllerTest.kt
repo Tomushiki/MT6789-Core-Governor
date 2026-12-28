@@ -87,13 +87,6 @@ class PowerCapControllerTest {
         assertEquals(80f, step(s, 20_000L, 5.8f).capPct, 0.001f)
     }
 
-    @Test fun afterburnBypassHoldsTheCap() {
-        val s = PowerCapController.State(capPct = 80f, overSinceMs = 0L, lastStepMs = 0L, lastOverMs = 0L)
-        val r = step(s, 5000L, 9f, bypass = true, baseline = 50f)
-        assertEquals(80f, r.capPct, 0.001f)
-        assertEquals(-1L, r.overSinceMs)
-    }
-
     // ---- v6.4.2 power-cap lag fixes ----
 
     @Test fun spikeFromIdleStartsSustainFromFastWatts() {
@@ -123,7 +116,7 @@ class PowerCapControllerTest {
         assertTrue(s.capPct >= 20f)
     }
 
-    @Test fun engagementBaselineSupportsFactorsThermalMergeAndAfterburn() {
+    @Test fun engagementBaselineSupportsFactorsAndThermalMerge() {
         // Cluster cut factor 1.25 on a 0.5 split -> 0.625 effective; target 90% needs base 84%.
         val clustered = PowerCapEngagement.computeBaseline(
             listOf(PowerCapEngagement.Part("cpu", 90f, splitFactor = 0.5f, clusterFactor = 1.25f)),
@@ -153,12 +146,6 @@ class PowerCapControllerTest {
         )
         assertEquals(60f, thermalHeld.capPct, 0.2f)
 
-        // Partial Afterburn relief lifts a base cut once; invert it for the baseline.
-        val afterburn = PowerCapEngagement.computeBaseline(
-            listOf(PowerCapEngagement.Part("cpu", 80f, afterburnLevel = 0.5f)),
-            20f
-        )
-        assertEquals(60f, afterburn.capPct, 0.2f)
     }
 
     @Test fun staleFuelGaugeBlocksNextStepUntilNewValueOrTimeout() {

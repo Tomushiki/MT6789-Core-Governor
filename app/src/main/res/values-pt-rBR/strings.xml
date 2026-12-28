@@ -141,36 +141,6 @@
     <string name="batt_opt_fallback_prompt">O método root não funcionou; o aviso do Android será aberto. Escolha Permitir.</string>
     <string name="batt_opt_oem_note">Algumas fabricantes têm ajustes próprios de início automático ou segundo plano. Se continuar parando, confira em Abrir ajustes do app.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN ATIVO</string>
-    <string name="afterburn_toast_subtitle">%1$s • impulso %2$s</string>
-    <string name="boost_strength_light">Leve</string>
-    <string name="boost_strength_medium">Médio</string>
-    <string name="boost_strength_max">Máximo</string>
-    <string name="afterburn_state_off">Desligado</string>
-    <string name="afterburn_state_idle">Ocioso</string>
-    <string name="afterburn_state_boosting">Impulsionando</string>
-    <string name="afterburn_state_reduced">Reduzido</string>
-    <string name="afterburn_state_blocked_thermal">Bloqueado: calor</string>
-    <string name="afterburn_state_blocked_battery">Bloqueado: bateria</string>
-    <string name="afterburn_enable_title">Ativar Afterburn</string>
-    <string name="afterburn_enable_desc">Enquanto um app selecionado (Apps &gt; lista Afterburn) estiver em primeiro plano e as condições abaixo forem atendidas, o limite de potência é ignorado temporariamente. O limite térmico sempre prevalece.</string>
-    <string name="afterburn_boost_strength">Força do impulso</string>
-    <string name="afterburn_thermal_title">Condição térmica</string>
-    <string name="afterburn_thermal_desc">Só impulsiona quando a temperatura estiver pelo menos estes graus abaixo do início térmico (%1$s °C). Mais folga gera impulso mais forte.</string>
-    <string name="afterburn_margin_title">Margem de temperatura exigida</string>
-    <string name="afterburn_margin_val">%1$s °C abaixo do limite</string>
-    <string name="afterburn_margin_desc">3 a 8 °C. Com bateria baixa essa margem sobe 2 °C, combinando as duas condições.</string>
-    <string name="afterburn_battery_title">Condição de bateria</string>
-    <string name="afterburn_battery_desc">Reduz o impulso abaixo do limite (descarregando). Perto de zerar não há impulso. Carregando ignora esta condição.</string>
-    <string name="afterburn_battery_threshold_title">Limite de bateria baixa</string>
-    <string name="afterburn_battery_threshold_desc">Abaixo desse nível o impulso é reduzido.</string>
-    <string name="afterburn_sag_title">Proteção contra queda de tensão</string>
-    <string name="afterburn_sag_desc">Reduz o impulso se a tensão da bateria cair muito sob carga (aprendido da própria bateria). Protege células fracas ou frias. Interrompe perto de 400 mV de queda.</string>
-    <string name="afterburn_toast_setting_title">Aviso do Afterburn</string>
-    <string name="afterburn_toast_setting_desc">Exibe brevemente uma pílula flutuante no topo quando o Afterburn entra em ação (requer permissão de sobreposição).</string>
-    <string name="afterburn_footer_real">(real ~%1$d%%)</string>
-    <string name="afterburn_footer">Agora: %1$s °C, bateria %2$s%3$s, queda %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">SONDANDO HW</string>
@@ -494,8 +464,6 @@
     <string name="tuning_poll_interval_desc">Frequência com que o loop lê /proc/stat, GPU, térmica e atualiza clocks (100–250 ms recomendado).</string>
     <string name="tuning_adaptive_poll">Leitura adaptativa</string>
     <string name="tuning_adaptive_poll_desc">Quando o celular fica calmo por alguns segundos, checa um pouco menos (até ~350 ms) para poupar bateria. Volta ao normal no instante em que tocar na tela, abrir jogo ou a carga subir.</string>
-    <string name="tuning_safety_floor">Piso de segurança</string>
-    <string name="tuning_safety_floor_desc">Percentual mínimo rígido para que a limitação térmica ou de energia nunca trave o aparelho.</string>
     <string name="tuning_cpu_headroom">Margem de carga CPU (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">Adiciona margem extra antes de escalar frequências da CPU para evitar engasgos súbitos.</string>
     <string name="tuning_cpu_ramp_up">Subida da CPU (%1$s)</string>
@@ -745,8 +713,6 @@
     <string name="apps_usage_optional_desc">Conceda Acesso ao uso para detecção instantânea ou confie na reserva via root dumpsys window.</string>
     <string name="apps_grant_btn">Conceder</string>
     <string name="apps_list_games">Lista de jogos (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">Marque apps e jogos onde o Afterburn pode atuar. Configure em Ajustes &gt; Energia.</string>
     <string name="apps_hint_games">Marque os jogos que colocam o governador no modo Jogo.</string>
     <string name="apps_search_hint">Buscar apps instalados ou nome do pacote…</string>
     <string name="apps_search_cd">Buscar</string>
@@ -847,11 +813,6 @@
     <string name="hunter_res_gov_thermal">Governor: limite térmico</string>
     <string name="hunter_res_gov_battery">Governor: limite de bateria</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → governor</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN REDUZIDO</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • boost reduzido</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN PARADO</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • bloqueado por calor</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • bloqueado pela bateria</string>
     <string name="cg_header">PROTEÇÃO DE SUSPENSÃO NA CARGA</string>
     <string name="cg_enable">Proteção de suspensão na carga</string>
     <string name="cg_enable_desc">Com a tela apagada e o celular carregando, interrompe apps em segundo plano que acordam a CPU e esquentam o celular. Requer root.</string>
@@ -872,7 +833,6 @@
     <string name="common_on">LIG</string>
     <string name="common_yes">Sim</string>
     <string name="snap_adaptive_refresh">Taxa de atualização adaptativa</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">Autoajuste</string>
     <string name="snap_cpu_headroom">Folga da CPU</string>
     <string name="snap_cpu_ramp_down">Descida da CPU</string>
@@ -1166,7 +1126,6 @@
     <string name="hud_flagship_cd_tweaks">Alternar ajustes rápidos</string>
     <string name="hud_flagship_cd_collapse">Fechar HUD</string>
     <string name="hud_tile_mode">Modo</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">Taxa Hz</string>
     <string name="hud_tile_refresh_auto">Auto Hz</string>
     <string name="hud_tile_notif_off">Alertas On</string>

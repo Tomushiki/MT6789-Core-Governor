@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="afterburn_per_app_title">Intensidad por app</string>
-    <string name="afterburn_per_app_desc">Da a una app su propia intensidad. Por defecto sigue el ajuste de arriba.</string>
-    <string name="afterburn_per_app_default">Predeterminado</string>
     <string name="batt_truth_cal_running_chg">Calibrando capacidad: cargando, ahora al %1$d%%. Parar al 100%% está bien, el progreso se conserva</string>
     <string name="batt_truth_cal_running_disch">Aprendiendo la curva de descarga: %1$d de 16 pasos. Conectar el cargador está bien, el progreso se conserva</string>
     <string name="batt_truth_cal_chg_done">Carga calibrada (%1$d mV). La curva de descarga se construye sola mientras usas el teléfono: %2$d de 16 pasos</string>

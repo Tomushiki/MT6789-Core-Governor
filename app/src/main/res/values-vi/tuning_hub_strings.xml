@@ -17,7 +17,7 @@
     <string name="tuning_hub_overlay">Lớp phủ</string>
     <string name="tuning_hub_overlay_d">Bảng thống kê trên màn hình: kiểu dáng, kích thước, vị trí và nội dung nó hiển thị.</string>
     <string name="tuning_hub_nifty">Tăng cường và bổ sung trò chơi</string>
-    <string name="tuning_hub_nifty_d">Afterburn, giảm giật hình và ghim cảm biến.</string>
+    <string name="tuning_hub_nifty_d">Giảm giật hình và ghim cảm biến.</string>
     <string name="tuning_hub_threads">Luồng trò chơiLuồng trò chơi</string>
     <string name="tuning_hub_threads_d">Chọn lõi mà mỗi luồng trò chơi chạy trên đó.</string>
     <string name="tuning_hub_presets">Cài đặt trước &amp; phần cứng</string>

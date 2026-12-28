@@ -39,10 +39,8 @@ import com.example.model.EffectiveGameConfig
 import com.example.model.GovernorConfig
 import com.example.model.GovernorMode
 import com.example.model.ModeProfile
-import com.example.model.boostStrengthFor
 import com.example.model.GpuLiveState
 import com.example.model.HardwareSpec
-import com.example.model.AfterburnState
 import com.example.model.LogEntry
 import com.example.model.LogLevel
 import com.example.model.ModeOverride
@@ -85,10 +83,10 @@ import kotlin.math.roundToInt
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
+/** No throttle cap goes below this share of the allowed clock range. */
+private const val MIN_CAP_PCT = 5f
 private const val EARLY_MAX_CUT_PCT = 12f
 
-/** How long the Afterburn app stays counted as in front after the foreground package briefly changes. */
-private const val BOOST_FG_GRACE_MS = 3_000L
 
 /** How long a power reading may be reused when a fresh one cannot be read. */
 private const val STALE_POWER_REUSE_MS = 2_500L
@@ -561,9 +559,6 @@ class GovernorEngine(context: Context) {
         return prev.gameMode != next.gameMode ||
             prev.tempThrottle != next.tempThrottle ||
             prev.powerThrottle != next.powerThrottle ||
-            prev.afterburn != next.afterburn ||
-            prev.boostPackages != next.boostPackages ||
-            prev.boostStrengthByPkg != next.boostStrengthByPkg ||
             prev.ramPinMax != next.ramPinMax ||
             prev.ramPinGameOnly != next.ramPinGameOnly ||
             prev.stutterHunter != next.stutterHunter ||
@@ -573,7 +568,6 @@ class GovernorEngine(context: Context) {
             prev.adaptiveIdleHz != next.adaptiveIdleHz ||
             prev.adaptiveActiveHz != next.adaptiveActiveHz ||
             prev.perGameProfiles != next.perGameProfiles ||
-            prev.safetyFloorPct != next.safetyFloorPct ||
             prev.orchestratorEnabled != next.orchestratorEnabled ||
             prev.efficiencyMode != next.efficiencyMode ||
             prev.hwcPriorityEnabled != next.hwcPriorityEnabled ||
@@ -676,8 +670,6 @@ class GovernorEngine(context: Context) {
     private val _telemetry = MutableStateFlow(TelemetryState(modeOverride = _config.value.modeOverride))
     val telemetry: StateFlow<TelemetryState> = _telemetry.asStateFlow()
 
-    private val _afterburnEvents = MutableSharedFlow<com.example.service.AfterburnTransitionEvent>(extraBufferCapacity = 8)
-    val afterburnEvents: SharedFlow<com.example.service.AfterburnTransitionEvent> = _afterburnEvents.asSharedFlow()
 
     // Loop internal state
     private var prevCpuTicks: Map<Int, CpuTickSnapshot> = emptyMap()
@@ -837,13 +829,6 @@ class GovernorEngine(context: Context) {
     private var lastHeatZoneLogMs = 0L
     private var lastLoggedHeatZone = com.example.model.HeatZone.NONE
 
-    // v3.0.0 Afterburn state
-    private var afterburnDecision = AfterburnDecision(0f, AfterburnState.OFF)
-    private var boostSelectedUntilMs = 0L
-    private var lastBoostPkg = ""
-    private var smoothedSagMv = 0f
-    private var lastSagSampleMs = 0L
-    private var lastAfterburnWhyMs = 0L
     private val batteryTruthModel = BatteryTruthModel().also {
         it.load(appContext.getSharedPreferences("battery_truth", 0).getString("profile", null))
     }
@@ -1529,7 +1514,6 @@ class GovernorEngine(context: Context) {
         hw: HardwareSpec,
         modeProfile: ModeProfile,
         batch: Map<String, String>,
-        boostLevel: Float,
         powerCfg: PowerThrottleConfig,
         mergeBlend: Float
     ): PowerActualSnapshot {
@@ -1554,7 +1538,6 @@ class GovernorEngine(context: Context) {
                     actualPosPct = PowerCapEngagement.actualPositionPct(cur, allowedMin, allowedMax),
                     splitFactor = cpuSplit,
                     clusterFactor = if (powerCfg.componentAware) GovernorMath.clusterCutFactor(share) else 1f,
-                    afterburnLevel = boostLevel,
                     thermalCapPct = currentTempCpuCapPct,
                     mergeBlend = mergeBlend,
                     reliefPct = reliefPct
@@ -1579,7 +1562,6 @@ class GovernorEngine(context: Context) {
                         actualPosPct = PowerCapEngagement.actualPositionPct(cur, allowedMin, allowedMax),
                         splitFactor = gpuSplit,
                         clusterFactor = 1f,
-                        afterburnLevel = boostLevel,
                         thermalCapPct = currentTempGpuCapPct,
                         mergeBlend = mergeBlend
                     )
@@ -1853,6 +1835,24 @@ class GovernorEngine(context: Context) {
      * Only one hardware scan at a time. Opening the app and starting the governor both ask for one, so a
      * caller that had to wait takes the result of the scan that finished meanwhile.
      */
+    /** True when the last scan read untouched clocks and governors, so the next start may reuse it. */
+    @Volatile private var idleScanFresh = false
+
+    /**
+     * v12.3.0: a start reuses the scan made when the app was opened (at most 10 minutes old) and re-reads only the
+     * GPU table, which an overclock module can change. Any other start scans everything, as before.
+     */
+    private suspend fun hardwareForStart(): HardwareSpec {
+        // Waits for a scan already in progress instead of running a second one after it.
+        val known = discoveryMutex.withLock { _hardwareSpec.value }
+        val reuse = idleScanFresh && known.gpu.gpufreqStatusPath != null &&
+            System.currentTimeMillis() - known.discoveredAtMs < 600_000L
+        val hw = if (reuse) refreshGpuOppTable() else discoverHardware(forceRefresh = true)
+        // The governor changes clocks from here on.
+        idleScanFresh = false
+        return hw
+    }
+
     suspend fun discoverHardware(forceRefresh: Boolean = false): HardwareSpec {
         val askedMs = System.currentTimeMillis()
         return discoveryMutex.withLock {
@@ -1867,6 +1867,7 @@ class GovernorEngine(context: Context) {
         _telemetry.update { it.copy(isDiscovering = true) }
         log(LogLevel.INFO, "Discovery", "Probing CPU policies, gpufreqv2 OPP table, GED loading nodes, thermals, and battery...")
 
+        idleScanFresh = false
         val hw = discovery.discover()
         _hardwareSpec.value = hw
         powerModel.updateHardwareSpec(hw)
@@ -1879,6 +1880,8 @@ class GovernorEngine(context: Context) {
             if (staleBackup != null) {
                 log(LogLevel.WARN, "Recovery", "Found un-restored hardware backup from previous session; restoring.")
                 restoreFromBackup(staleBackup)
+            } else {
+                idleScanFresh = controlJob?.isActive != true
             }
         }
 
@@ -1957,8 +1960,7 @@ class GovernorEngine(context: Context) {
             val startedMs = android.os.SystemClock.elapsedRealtime()
             rootShell.ensureSession()
             val suMs = android.os.SystemClock.elapsedRealtime() - startedMs
-            // Always re-read hardware & real OPP table on startup so custom/boot-image OPPs are fresh
-            val hw = discoverHardware(forceRefresh = true)
+            val hw = hardwareForStart()
 
             val discoveryMs = android.os.SystemClock.elapsedRealtime() - startedMs
 
@@ -3203,7 +3205,7 @@ class GovernorEngine(context: Context) {
             lastAutoTunePrepPkg = ""
             rawCfg
         }
-        val cfg = if (pickedCfg.safetyFloorEnabled) pickedCfg else pickedCfg.copy(safetyFloorPct = 5f)
+        val cfg = pickedCfg
         val effGame = resolveEffectiveGameCached(cfg, activeMode, fgPkg)
         val modeProfile = if (activeMode == GovernorMode.GAME) (effGame?.gameMode ?: cfg.gameMode) else cfg.normalMode
         val effTempThrottle = if (activeMode == GovernorMode.GAME && effGame != null) effGame.tempThrottle else cfg.tempThrottle
@@ -3444,7 +3446,7 @@ class GovernorEngine(context: Context) {
             prevCapCpuPct = sysTempCpuCapPct,
             prevCapGpuPct = sysTempGpuCapPct,
             config = effTempThrottle,
-            safetyFloorPct = cfg.safetyFloorPct,
+            safetyFloorPct = MIN_CAP_PCT,
             isChargingOrPlugged = stableBatteryState.isPluggedOrCharging,
             sampleChanged = sysSample?.changed ?: true,
             sampleTicks = sampleTicks(sysSample, tickDtMs)
@@ -3459,7 +3461,7 @@ class GovernorEngine(context: Context) {
             gpuTempC = gpuTempC,
             systemTempC = tempC,
             cfg = effTempThrottle,
-            safetyFloorPct = cfg.safetyFloorPct,
+            safetyFloorPct = MIN_CAP_PCT,
             isChargingOrPlugged = stableBatteryState.isPluggedOrCharging,
             cpuSampleFresh = cpuSample?.fresh ?: true,
             gpuSampleFresh = gpuSample?.fresh ?: true,
@@ -3510,7 +3512,7 @@ class GovernorEngine(context: Context) {
             val earlyCap = heatPredictor.step(
                 nowMs, tempC, effTempThrottle.startTempC, effTempThrottle.fullTempC,
                 predictCfg.predictLeadS, EARLY_MAX_CUT_PCT
-            ).coerceAtLeast(cfg.safetyFloorPct)
+            ).coerceAtLeast(MIN_CAP_PCT)
             currentTempCpuCapPct = minOf(currentTempCpuCapPct, earlyCap)
             currentTempGpuCapPct = minOf(currentTempGpuCapPct, earlyCap)
         } else {
@@ -3520,7 +3522,7 @@ class GovernorEngine(context: Context) {
             (currentTempCpuCapPct < 99.5f || currentTempGpuCapPct < 99.5f)) ||
             arbiterState.cpuCutoff || arbiterState.gpuCutoff
 
-        // 4b. v3.0.0 Afterburn: decided from temperature + battery together, per selected app.
+        // 4b. Battery level graded from voltage.
         batteryTruth = batteryTruthModel.update(
             nowMs = nowMs,
             voltageMv = if (rawReading.voltageMv > 0f) rawReading.voltageMv else cachedBattVoltMv,
@@ -3538,82 +3540,7 @@ class GovernorEngine(context: Context) {
                 log(LogLevel.INFO, "Battery", "Battery calibration saved (full-charge ${batteryTruth.fullChargeMv.roundToInt()} mV, capacity ${batteryTruth.calCapacityMah.roundToInt()} mAh).")
             }
         }
-        // Decisions use the voltage-graded level when it is trustworthy, otherwise the gauge.
-        // The charge-side grade (v3.6.6) is shown only: the charger inflates voltage, so Afterburn never uses it.
-        // v3.7.0: the voltage-graded level may sit at most 10 points under the gauge, so one sag-distorted
-        // estimate can never push a healthy phone into the low-battery rules or the 5% cutoff.
-        val effBattPct = if (batteryTruth.valid && !batteryTruth.charging && batteryTruth.confidencePct >= 50) {
-            batteryTruth.truePct.roundToInt().coerceIn(0, 100).coerceAtLeast((cachedBatteryPct - 10).coerceAtLeast(0))
-        } else cachedBatteryPct
-        val prevBoostState = afterburnDecision.state
-        // v3.7.0: a game that briefly shows another package (login page, WebView, overlay, shade) must not drop
-        // the boost: the selected app counts as still in front for a short grace period.
-        if (fgPkg in cfg.boostPackages) {
-            boostSelectedUntilMs = nowMs + BOOST_FG_GRACE_MS
-            lastBoostPkg = fgPkg
-        }
-        // v3.7.2: the app being boosted (also during the grace period) decides the strength.
-        val boostPkg = if (fgPkg in cfg.boostPackages) fgPkg else lastBoostPkg
-        val boostStrength = if (effGame != null && boostPkg == fgPkg) effGame.afterburnStrength else cfg.boostStrengthFor(boostPkg)
-        val boostAppSelected = fgPkg in cfg.boostPackages || nowMs < boostSelectedUntilMs
-        // v3.7.0: one load spike must not trip the voltage-sag cut: judge the sag on a ~2 s average.
-        val sagDt = (nowMs - lastSagSampleMs).coerceIn(0L, 2_000L)
-        lastSagSampleMs = nowMs
-        val sagAlpha = (sagDt / 2_000f).coerceIn(0.05f, 1f)
-        smoothedSagMv += (batteryTruth.sagMv - smoothedSagMv) * sagAlpha
-        afterburnDecision = AfterburnLogic.decide(
-            cfg = cfg.afterburn.copy(strength = boostStrength),
-            appSelected = boostAppSelected,
-            tempC = tempC,
-            throttleStartC = effTempThrottle.startTempC,
-            batteryPct = effBattPct,
-            pluggedOrCharging = stableBatteryState.isPluggedOrCharging,
-            wasActive = afterburnDecision.active,
-            sagMv = smoothedSagMv
-        )
-        // v3.7.0: say why it is not boosting (the state log skips IDLE, so a missed foreground match was invisible).
-        if (cfg.afterburn.enabled && fgPkg in cfg.boostPackages && !afterburnDecision.active &&
-            nowMs - lastAfterburnWhyMs >= 10_000L
-        ) {
-            lastAfterburnWhyMs = nowMs
-            log(
-                LogLevel.INFO,
-                "Afterburn",
-                "Afterburn waiting (${afterburnDecision.state.label}): ${"%.1f".format(Locale.US, tempC)}C vs start ${"%.1f".format(Locale.US, effTempThrottle.startTempC)}C (needs ${"%.1f".format(Locale.US, cfg.afterburn.thermalMarginC)}C margin), batt ${effBattPct}% (gauge ${cachedBatteryPct}%), sag ${smoothedSagMv.roundToInt()}mV"
-            )
-        }
-        // v5.3.1: a hard CPU/GPU safety cutoff always wins over Afterburn.
-        // v12.0.0: only one of Phoenix Boost and Afterburn is in control at a time.
         val phoenix = phoenixPlan(cfg, hw, modeProfile, effPowerThrottle)
-        val boostLevel = if (phoenix != null || arbiterState.cpuCutoff || arbiterState.gpuCutoff) 0f else afterburnDecision.level
-        if (afterburnDecision.state != prevBoostState) {
-            _afterburnEvents.tryEmit(
-                com.example.service.AfterburnTransitionEvent(
-                    packageName = fgPkg,
-                    prevState = prevBoostState,
-                    newState = afterburnDecision.state,
-                    strength = boostStrength,
-                    toastEnabled = cfg.afterburn.toastEnabled,
-                    timestampMs = nowMs,
-                    // v3.7.1: any boosted app (Games or Boost list) gets the pill, not only Games-list apps.
-                    inSelectedGame = com.example.service.AfterburnToastPolicy.isBoostedAppForeground(
-                        eventPkg = fgPkg,
-                        gamePackages = cfg.gamePackages,
-                        boostPackages = cfg.boostPackages,
-                        foregroundPkg = fgPkg
-                    )
-                )
-            )
-        }
-        if (afterburnDecision.state != prevBoostState &&
-            afterburnDecision.state != AfterburnState.IDLE && prevBoostState != AfterburnState.IDLE
-        ) {
-            log(
-                LogLevel.INFO,
-                "Afterburn",
-                "Afterburn: ${prevBoostState.label} -> ${afterburnDecision.state.label} (${(boostLevel * 100f).roundToInt()}%, ${"%.1f".format(Locale.US, tempC)}C, batt ${effBattPct}%, sag ${batteryTruth.sagMv.roundToInt()}mV)"
-            )
-        }
 
         // 5b. Gentle Power Throttle (discharging ONLY; release cleanly while charging/plugged)
         val maxWin = effPowerThrottle.averagingSamples.coerceIn(2, 40)
@@ -3636,7 +3563,7 @@ class GovernorEngine(context: Context) {
                 var actualSnapshot: PowerActualSnapshot? = null
                 if (overNow) {
                     val blendNow = if (effTempThrottle.agreementEnabled) effTempThrottle.agreementBlend.coerceIn(0f, 1f) else 0f
-                    val snap = collectPowerActuals(hw, modeProfile, batch, boostLevel, effPowerThrottle, blendNow)
+                    val snap = collectPowerActuals(hw, modeProfile, batch, effPowerThrottle, blendNow)
                     actualSnapshot = snap
                     if (!overTraceActive) {
                         startOverTrace(nowMs, fastWatts, avgWatts, snap.freqs)
@@ -3649,12 +3576,12 @@ class GovernorEngine(context: Context) {
                     // Check the real clocks once more on the tick the draw returns under, so a drop on
                     // this tick is still reported before the summary line is logged.
                     val underBlend = if (effTempThrottle.agreementEnabled) effTempThrottle.agreementBlend.coerceIn(0f, 1f) else 0f
-                    val snap = collectPowerActuals(hw, modeProfile, batch, boostLevel, effPowerThrottle, underBlend)
+                    val snap = collectPowerActuals(hw, modeProfile, batch, effPowerThrottle, underBlend)
                     updateOverTraceFreqDrop(nowMs, snap.freqs)
                     finishOverTrace(nowMs, fastWatts, avgWatts, "under")
                 }
                 val baselinePct = if (overNow && prevCap >= PowerCapController.ENGAGED_BELOW_PCT) {
-                    PowerCapEngagement.computeBaseline(actualSnapshot?.parts.orEmpty(), cfg.safetyFloorPct).capPct
+                    PowerCapEngagement.computeBaseline(actualSnapshot?.parts.orEmpty(), MIN_CAP_PCT).capPct
                 } else {
                     100f
                 }
@@ -3668,8 +3595,8 @@ class GovernorEngine(context: Context) {
                     avgWatts = avgWatts,
                     fastWatts = fastWatts,
                     cfg = effPowerThrottle,
-                    floorPct = maxOf(cfg.safetyFloorPct, phoenix?.lowestCapPct ?: 0f),
-                    bypassed = boostLevel > 0f,
+                    floorPct = maxOf(MIN_CAP_PCT, phoenix?.lowestCapPct ?: 0f),
+                    bypassed = false,
                     // v5.3.1: listen to the thermal side. If it is the tighter limiter the low draw is its doing, so
                     // the power cap must not release (it used to climb to 100% and then overshoot when thermal let go).
                     thermalHolding = ThermalArbiter.thermalIsHolding(
@@ -3766,7 +3693,7 @@ class GovernorEngine(context: Context) {
         )
         // The split drives the caps and the watt budget only while the limit is engaged and the user wants a component-aware limit.
         val modelSplitInUse = splitModelBacked && effPowerThrottle.componentAware && effPowerThrottle.powerAwareSplit && powerThrottleActive
-        splitAllowActive = modelSplitInUse && effPowerThrottle.budgetAware && boostLevel <= 0f && effPowerThrottle.limitWatts > 0f
+        splitAllowActive = modelSplitInUse && effPowerThrottle.budgetAware  && effPowerThrottle.limitWatts > 0f
         splitLimitW = effPowerThrottle.limitWatts
 
         // v12.1.0: with a power limit on battery, Phoenix Boost plans the clocks itself; smooth limit and slicing stand down.
@@ -3911,18 +3838,18 @@ class GovernorEngine(context: Context) {
             GovernorMath.splitPowerCap(
                 basePowerCapPct = currentPowerCapPct,
                 gpuShare = gpuShareSmoothed,
-                floorPct = cfg.safetyFloorPct
+                floorPct = MIN_CAP_PCT
             )
         } else {
             currentPowerCapPct to currentPowerCapPct
         }
 
-        val cpuPowerCap = AfterburnLogic.relieveCap(cpuPowerCapRaw, boostLevel)
-        val gpuPowerCap = AfterburnLogic.relieveCap(gpuPowerCapRaw, boostLevel)
-        // v7.0.0: smart mode works from the pre-Afterburn caps, then applies Afterburn/relief/thermal to the result.
+        val cpuPowerCap = cpuPowerCapRaw
+        val gpuPowerCap = gpuPowerCapRaw
+        // v7.0.0: smart mode works from the raw power caps, then applies relief/thermal to the result.
         val smartBaseCaps: HashMap<String, Float>? = if (smartPowerWanted) HashMap() else null
         if (smartBaseCaps != null) {
-            smartBaseCaps["gpu"] = gpuPowerCapRaw.coerceIn(cfg.safetyFloorPct, 100f)
+            smartBaseCaps["gpu"] = gpuPowerCapRaw.coerceIn(MIN_CAP_PCT, 100f)
         }
 
         val clusterCount = hw.cpuPolicies.size.coerceAtLeast(1)
@@ -3965,16 +3892,16 @@ class GovernorEngine(context: Context) {
                 1.0f
             }
             if (smartBaseCaps != null) {
-                smartBaseCaps["cpu_${p.policyId}"] = (100f - cpuBaseCutRaw * factor).coerceIn(cfg.safetyFloorPct, 100f)
+                smartBaseCaps["cpu_${p.policyId}"] = (100f - cpuBaseCutRaw * factor).coerceIn(MIN_CAP_PCT, 100f)
             }
-            val rawClusterPowerCap = (100f - cpuBaseCut * factor).coerceIn(cfg.safetyFloorPct, 100f)
+            val rawClusterPowerCap = (100f - cpuBaseCut * factor).coerceIn(MIN_CAP_PCT, 100f)
             // v5.4.1: the cluster holding the pinned kswapd keeps more speed under every throttle source.
             val reliefPct = if (KswapdRelief.appliesTo(p.relatedCpus)) KswapdRelief.reliefPct else 0
             val clusterThermalCap = KswapdRelief.relieve(currentTempCpuCapPct, reliefPct)
             val clusterPowerCap = KswapdRelief.relieve(rawClusterPowerCap, reliefPct)
             smoothClusterPowerOnlyCap[p.policyId] = clusterPowerCap
             smoothClusterThermalCap[p.policyId] = clusterThermalCap
-            clusterCapPct[p.policyId] = ThermalArbiter.merge(clusterThermalCap, clusterPowerCap, cfg.safetyFloorPct, agreementBlend)
+            clusterCapPct[p.policyId] = ThermalArbiter.merge(clusterThermalCap, clusterPowerCap, MIN_CAP_PCT, agreementBlend)
             if (reliefPct > 0 && (clusterThermalCap > currentTempCpuCapPct + 0.5f || clusterPowerCap > rawClusterPowerCap + 0.5f) &&
                 nowMs - lastKswapdReliefLogMs >= 30_000L
             ) {
@@ -3987,8 +3914,8 @@ class GovernorEngine(context: Context) {
             }
         }
 
-        var effectiveCpuCapPct = ThermalArbiter.merge(currentTempCpuCapPct, cpuPowerCap, cfg.safetyFloorPct, agreementBlend)
-        var effectiveGpuCapPct = ThermalArbiter.merge(currentTempGpuCapPct, gpuPowerCap, cfg.safetyFloorPct, agreementBlend)
+        var effectiveCpuCapPct = ThermalArbiter.merge(currentTempCpuCapPct, cpuPowerCap, MIN_CAP_PCT, agreementBlend)
+        var effectiveGpuCapPct = ThermalArbiter.merge(currentTempGpuCapPct, gpuPowerCap, MIN_CAP_PCT, agreementBlend)
 
         if (powerThrottleActive && effPowerThrottle.componentAware) {
             val dominant = if (gpuShareSmoothed >= 0.5f) "GPU" else "CPU"
@@ -4195,7 +4122,7 @@ class GovernorEngine(context: Context) {
                                 modelErrorPct = modelErrorPct,
                                 modelTrusted = splitModelBacked,
                                 attributionReliable = attributionOk,
-                                safetyFloorPct = cfg.safetyFloorPct,
+                                safetyFloorPct = MIN_CAP_PCT,
                                 minConfidencePct = cfg.smoothMinConfidencePct.toFloat(),
                                 parts = smartParts
                             )
@@ -4214,25 +4141,25 @@ class GovernorEngine(context: Context) {
                                 val chosen = smartOut.capsPct[id] ?: continue
                                 val reliefPct = if (KswapdRelief.appliesTo(p.relatedCpus)) KswapdRelief.reliefPct else 0
                                 val clusterThermalCap = KswapdRelief.relieve(currentTempCpuCapPct, reliefPct)
-                                val relieved = AfterburnLogic.relieveCap(chosen, boostLevel)
+                                val relieved = chosen
                                 val powerCap = KswapdRelief.relieve(relieved, reliefPct)
                                 smoothClusterPowerOnlyCap[p.policyId] = powerCap
                                 smoothClusterThermalCap[p.policyId] = clusterThermalCap
                                 clusterCapPct[p.policyId] = ThermalArbiter.merge(
                                     clusterThermalCap,
                                     powerCap,
-                                    cfg.safetyFloorPct,
+                                    MIN_CAP_PCT,
                                     agreementBlend
                                 )
                             }
                             effectiveCpuCapPct = clusterCapPct.values.minOrNull() ?: effectiveCpuCapPct
                             val chosenGpu = smartOut.capsPct["gpu"]
                             if (chosenGpu != null) {
-                                val relievedGpu = AfterburnLogic.relieveCap(chosenGpu, boostLevel)
+                                val relievedGpu = chosenGpu
                                 effectiveGpuCapPct = ThermalArbiter.merge(
                                     currentTempGpuCapPct,
                                     relievedGpu,
-                                    cfg.safetyFloorPct,
+                                    MIN_CAP_PCT,
                                     agreementBlend
                                 )
                             }
@@ -5400,8 +5327,6 @@ class GovernorEngine(context: Context) {
                     splitCpuW = splitCpuW,
                     splitGpuW = splitGpuW,
                     splitRestW = splitRestW,
-                    afterburnState = afterburnDecision.state,
-                    afterburnLevelPct = (boostLevel * 100f).roundToInt(),
                     truePct = if (batteryTruth.valid) batteryTruth.truePct else -1f,
                     trueHeadroomPct = batteryTruth.headroomPct,
                     batteryChemistry = batteryTruth.chemistry.label,
@@ -6862,7 +6787,7 @@ class GovernorEngine(context: Context) {
     /**
      * v7.4.2: applies only the performance part of a preset (CPU/GPU ranges for both modes, power and
      * temperature throttle, poll interval). Unlike [loadPreset] it leaves overlay settings, the game list,
-     * Afterburn, refresh-rate and every other setting untouched. Used by the GT Boost HUD level selector.
+     * refresh-rate and every other setting untouched. Used by the GT Boost HUD level selector.
      */
     fun applyPresetPerformanceOnly(preset: PresetItem) {
         val p = preset.config
@@ -7017,10 +6942,6 @@ class GovernorEngine(context: Context) {
         thermalGate.reset()
         floorBook.reset()
         lastControlTickMs = 0L
-        afterburnDecision = AfterburnDecision(0f, AfterburnState.OFF)
-        boostSelectedUntilMs = 0L
-        smoothedSagMv = 0f
-        lastSagSampleMs = 0L
         lastPowerStepMs = 0L
         lastPowerOverMs = 0L
         overTraceActive = false

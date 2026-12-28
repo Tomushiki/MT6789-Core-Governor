@@ -21,13 +21,11 @@ import com.example.governor.AppControlSettings
 import com.example.governor.AppControlStore
 import com.example.governor.GameThreadLogic
 import com.example.governor.PollPolicy
-import com.example.model.AfterburnConfig
 import com.example.model.AutoTuneCandidateSpec
 import com.example.model.AutoTuneMode
 import com.example.model.AutoTuneParam
 import com.example.model.AutoTuneTrialRecord
 import com.example.model.AutoTuneTrialStatus
-import com.example.model.BoostStrength
 import com.example.model.CompositeScoreWeights
 import com.example.model.FreqRange
 import com.example.model.GameThreadControllerConfig
@@ -582,8 +580,6 @@ class ConfigStorage(private val context: Context) {
             put("overlayY", c.overlayY)
             put("ramPinMax", c.ramPinMax)
             put("ramPinGameOnly", c.ramPinGameOnly)
-            put("safetyFloorPct", c.safetyFloorPct.toDouble())
-            put("safetyFloorEnabled", c.safetyFloorEnabled)
             put("phoenixBoostEnabled", c.phoenixBoostEnabled)
             put("phoenixBudgetW", c.phoenixBudgetW.toDouble())
             put("selectedTempSensorPath", c.selectedTempSensorPath)
@@ -710,22 +706,6 @@ class ConfigStorage(private val context: Context) {
                     put("redPct", k.redPct); put("greenPct", k.greenPct); put("bluePct", k.bluePct); put("method", k.method); put("warned", k.warned)
                 })
             })
-            put("afterburn", JSONObject().apply {
-                put("enabled", c.afterburn.enabled)
-                put("strength", c.afterburn.strength.name)
-                put("thermalConditionEnabled", c.afterburn.thermalConditionEnabled)
-                put("thermalMarginC", c.afterburn.thermalMarginC.toDouble())
-                put("batteryConditionEnabled", c.afterburn.batteryConditionEnabled)
-                put("batteryThresholdPct", c.afterburn.batteryThresholdPct)
-                put("voltageSagEnabled", c.afterburn.voltageSagEnabled)
-                put("toast", c.afterburn.toastEnabled)
-            })
-            val boostArr = JSONArray()
-            c.boostPackages.sorted().forEach { boostArr.put(it) }
-            put("boostPackages", boostArr)
-            put("boostStrengthByPkg", JSONObject().apply {
-                c.boostStrengthByPkg.toSortedMap().forEach { (pkg, st) -> put(pkg, st.name) }
-            })
             put("stutterHunter", JSONObject().apply {
                 put("enabled", c.stutterHunter.enabled)
                 put("mode", c.stutterHunter.mode.name)
@@ -839,7 +819,6 @@ class ConfigStorage(private val context: Context) {
         p.powerLimitWatts?.let { putFinite("powerLimitWatts", it) }
         p.tempStartC?.let { putFinite("tempStartC", it) }
         p.tempFullC?.let { putFinite("tempFullC", it) }
-        p.afterburnStrength?.let { put("afterburnStrength", it.name) }
     }
 
     private fun trialRecordToJson(t: AutoTuneTrialRecord): JSONObject = JSONObject().apply {
@@ -937,20 +916,6 @@ class ConfigStorage(private val context: Context) {
                 games.add(gamesArr.getString(i))
             }
         }
-        val boostPkgs = mutableSetOf<String>()
-        val boostArr = obj.optJSONArray("boostPackages")
-        if (boostArr != null) {
-            for (i in 0 until boostArr.length()) boostPkgs.add(boostArr.getString(i))
-        }
-        val boostStrengths = mutableMapOf<String, BoostStrength>()
-        obj.optJSONObject("boostStrengthByPkg")?.let { o ->
-            val keys = o.keys()
-            while (keys.hasNext()) {
-                val pkg = keys.next()
-                BoostStrength.values().firstOrNull { it.name == o.optString(pkg) }?.let { boostStrengths[pkg] = it }
-            }
-        }
-        val ibObj = obj.optJSONObject("afterburn")
         val shObj = obj.optJSONObject("stutterHunter")
         val gtcObj = obj.optJSONObject("gameThreadController")
         val tObj = obj.optJSONObject("tempThrottle")
@@ -1055,8 +1020,6 @@ class ConfigStorage(private val context: Context) {
             overlayY = obj.optInt("overlayY", default.overlayY),
             ramPinMax = obj.optBoolean("ramPinMax", default.ramPinMax),
             ramPinGameOnly = obj.optBoolean("ramPinGameOnly", default.ramPinGameOnly),
-            safetyFloorPct = obj.optDouble("safetyFloorPct", default.safetyFloorPct.toDouble()).toFloat().coerceIn(5f, 95f),
-            safetyFloorEnabled = obj.optBoolean("safetyFloorEnabled", default.safetyFloorEnabled),
             phoenixBoostEnabled = obj.optBoolean("phoenixBoostEnabled", default.phoenixBoostEnabled),
             phoenixBudgetW = obj.optDouble("phoenixBudgetW", default.phoenixBudgetW.toDouble()).toFloat().coerceIn(0f, 25f),
             selectedTempSensorPath = obj.optString("selectedTempSensorPath", ""),
@@ -1150,18 +1113,6 @@ class ConfigStorage(private val context: Context) {
             adaptiveActiveHz = obj.optInt("adaptiveActiveHz", default.adaptiveActiveHz).coerceIn(0, 360),
             adaptiveIdleDelayMs = obj.optInt("adaptiveIdleDelayMs", default.adaptiveIdleDelayMs).coerceIn(500, 5000),
             screenOffAnalysisEnabled = obj.optBoolean("screenOffAnalysisEnabled", default.screenOffAnalysisEnabled),
-            afterburn = if (ibObj != null) AfterburnConfig(
-                enabled = ibObj.optBoolean("enabled", false),
-                strength = enumOrDefault(ibObj.optString("strength"), BoostStrength.MEDIUM),
-                thermalConditionEnabled = ibObj.optBoolean("thermalConditionEnabled", true),
-                thermalMarginC = ibObj.optDouble("thermalMarginC", 5.0).toFloat().coerceIn(3f, 8f),
-                batteryConditionEnabled = ibObj.optBoolean("batteryConditionEnabled", true),
-                batteryThresholdPct = ibObj.optInt("batteryThresholdPct", 40).coerceIn(10, 90),
-                voltageSagEnabled = ibObj.optBoolean("voltageSagEnabled", true),
-                toastEnabled = ibObj.optBoolean("toast", true)
-            ) else default.afterburn,
-            boostPackages = boostPkgs,
-            boostStrengthByPkg = boostStrengths,
             stutterHunter = if (shObj != null) {
                 val wl = mutableSetOf<String>()
                 val wlArr = shObj.optJSONArray("whitelist")
@@ -1284,9 +1235,6 @@ class ConfigStorage(private val context: Context) {
         val gpuRange = obj.optJSONObject("gpuRangeKhz")?.let {
             FreqRange(it.optLong("minKhz"), it.optLong("maxKhz"))
         }
-        val abStr = obj.optString("afterburnStrength", "").let { name ->
-            BoostStrength.values().firstOrNull { it.name == name }
-        }
         return PerGameProfile(
             headroomPct = optFloat("headroomPct"),
             rampUpSpeed = optFloat("rampUpSpeed"),
@@ -1298,8 +1246,7 @@ class ConfigStorage(private val context: Context) {
             gpuRangeKhz = gpuRange,
             powerLimitWatts = optFloat("powerLimitWatts"),
             tempStartC = optFloat("tempStartC"),
-            tempFullC = optFloat("tempFullC"),
-            afterburnStrength = abStr
+            tempFullC = optFloat("tempFullC")
         )
     }
 

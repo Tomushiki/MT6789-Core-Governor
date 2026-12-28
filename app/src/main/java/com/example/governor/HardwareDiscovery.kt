@@ -40,17 +40,33 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             )
         }
 
+        // v12.3.0: each step is timed so a slow start can be traced from the Logs tab.
+        val timings = StringBuilder()
+        var mark = android.os.SystemClock.elapsedRealtime()
+        fun lap(name: String) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            timings.append(' ').append(name).append(' ').append(now - mark).append("ms")
+            mark = now
+        }
+
         val capabilities = discoverCapabilities(notes)
+        lap("kernel")
         val cpuPolicies = discoverCpuPolicies(notes)
+        lap("cpu")
         val gpuSpec = discoverGpu(notes, capabilities)
+        lap("gpu")
         val thermalSensors = discoverThermalSensors(notes)
+        lap("thermal")
         val batteryPower = discoverBatteryPower(notes)
+        lap("battery")
         val ddrSpec = if (capabilities.ddrDevfreq) {
             discoverDdr(notes)
         } else {
             notes.add("Memory (DDR) devfreq node not available.")
             null
         }
+        lap("memory")
+        notes.add("Hardware scan steps:$timings.")
 
         return HardwareSpec(
             discoveredAtMs = System.currentTimeMillis(),

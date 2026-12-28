@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="afterburn_per_app_title">القوة لكل تطبيق</string>
-    <string name="afterburn_per_app_desc">امنح تطبيقًا واحدًا قوته الخاصة. الافتراضي يتبع الإعداد أعلاه.</string>
-    <string name="afterburn_per_app_default">افتراضي</string>
     <string name="batt_truth_cal_running_chg">جارٍ معايرة السعة: قيد الشحن، الآن عند %1$d%%. لا بأس بالتوقف عند 100%%، فالتقدم محفوظ</string>
     <string name="batt_truth_cal_running_disch">جارٍ تعلّم منحنى التفريغ: %1$d من 16 خطوة. لا بأس بتوصيل الشاحن، فالتقدم محفوظ</string>
     <string name="batt_truth_cal_chg_done">تمت معايرة الشحن (%1$d mV). يتكوّن منحنى التفريغ تلقائيًا أثناء استخدامك الهاتف: %2$d من 16 خطوة</string>

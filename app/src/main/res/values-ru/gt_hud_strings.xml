@@ -11,10 +11,6 @@
     <string name="gt_hud_level_saver">Энергосбережение</string>
     <string name="gt_hud_level_balanced">Сбалансированный</string>
     <string name="gt_hud_level_gt">GT</string>
-    <string name="gt_hud_touch_title">Сенсорный отклик</string>
-    <string name="gt_hud_touch_desc">Ультра использует усиление Afterburn. Может увеличиться энергопотребление и температура устройства.</string>
-    <string name="gt_hud_touch_smart">Умный</string>
-    <string name="gt_hud_touch_ultra">Ультра сенсорный отклик</string>
     <string name="gt_hud_refresh_title">Частота обновления экрана</string>
     <string name="gt_hud_refresh_auto">Авто</string>
     <string name="gt_hud_keep_colour">Сохранить настройки цвета? Нажмите, чтобы подтвердить</string>

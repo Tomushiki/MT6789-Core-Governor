@@ -43,7 +43,6 @@ import com.example.model.BatteryState
 import com.example.model.GovernorConfig
 import com.example.model.LogLevel
 import com.example.model.GovernorMode
-import com.example.model.AfterburnState
 import com.example.model.overlayActiveBgOpacityPct
 import com.example.model.overlayCompactScaleFor
 import com.example.model.overlayDetailedScaleFor
@@ -473,7 +472,6 @@ class OverlayController(
         val ddrMhz: Long = 0L,
         val fps: Float = -1f,
         val refreshHz: Int = 60,
-        val afterburn: AfterburnState = AfterburnState.OFF,
         /** v4.6.5: the launch boost (launch burst or wake boost) is holding clocks at the top right now. */
         val launchBoost: Boolean = false,
         val clusters: List<ClusterDisplay> = emptyList(),
@@ -906,7 +904,6 @@ class OverlayController(
             ddrMhz = state.ddrFreqMhz,
             fps = state.fps,
             refreshHz = refreshHz,
-            afterburn = state.afterburnState,
             launchBoost = boostShown,
             clusters = clusters,
             showPing = showPing,
@@ -943,7 +940,6 @@ class OverlayController(
             prev.ddrMhz != next.ddrMhz ||
             prevFpsTenth != nextFpsTenth ||
             prev.refreshHz != next.refreshHz ||
-            prev.afterburn != next.afterburn ||
             prev.launchBoost != next.launchBoost ||
             prev.clusters != next.clusters ||
             prev.showPing != next.showPing ||
@@ -1099,7 +1095,6 @@ class OverlayController(
             typeface = monoBoldTypeface
         }
 
-        private val afterburnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val launchBoostPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val launchBoostRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val launchBoostPath = Path()
@@ -1499,7 +1494,6 @@ class OverlayController(
                 expanded -> drawExpanded(canvas, d)
                 else -> drawCompact(canvas, d)
             }
-            drawAfterburnDot(canvas, d)
             drawLaunchBoostBolt(canvas, d)
         }
 
@@ -1525,26 +1519,6 @@ class OverlayController(
             launchBoostPath.close()
             launchBoostPaint.color = LAUNCH_BOOST_COLOR
             canvas.drawPath(launchBoostPath, launchBoostPaint)
-        }
-
-        /**
-         * v3.7.1: a small dot in the top-right corner shows what Afterburn is doing for the app in front:
-         * green = boosting, amber = reduced, red = blocked (heat or battery). Nothing is drawn while it is
-         * off or idle. It sits inside the padding, so it never changes the measured size of any style.
-         */
-        private fun drawAfterburnDot(canvas: Canvas, d: Float) {
-            val color = when (data.afterburn) {
-                AfterburnState.BOOSTING -> 0xFF3DDC84.toInt()
-                AfterburnState.REDUCED -> 0xFFFFB300.toInt()
-                AfterburnState.BLOCKED_THERMAL, AfterburnState.BLOCKED_BATTERY -> 0xFFFF5252.toInt()
-                else -> return
-            }
-            val compact = !expanded && !detailed
-            val r = (if (compact) 2.5f else 3.5f) * d
-            val cx = width - (if (compact) 7f else 9f) * d
-            val cy = (if (compact) 6f else 9f) * d
-            afterburnPaint.color = color
-            canvas.drawCircle(cx, cy, r, afterburnPaint)
         }
 
         private fun drawCompact(canvas: Canvas, d: Float) {

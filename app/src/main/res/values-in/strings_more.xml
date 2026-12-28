@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="afterburn_per_app_title">Kekuatan per aplikasi</string>
-    <string name="afterburn_per_app_desc">Beri satu aplikasi kekuatannya sendiri. Default mengikuti pengaturan di atas.</string>
-    <string name="afterburn_per_app_default">Default</string>
     <string name="batt_truth_cal_running_chg">Mengkalibrasi kapasitas: mengisi daya, sekarang %1$d%%. Berhenti di 100%% tidak masalah, kemajuan tersimpan</string>
     <string name="batt_truth_cal_running_disch">Mempelajari kurva pengosongan: %1$d dari 16 langkah. Mencolokkan pengisi daya tidak masalah, kemajuan tersimpan</string>
     <string name="batt_truth_cal_chg_done">Pengisian terkalibrasi (%1$d mV). Kurva pengosongan terbentuk sendiri saat Anda memakai ponsel: %2$d dari 16 langkah</string>

@@ -17,7 +17,7 @@
     <string name="tuning_hub_overlay">Overlay</string>
     <string name="tuning_hub_overlay_d">La pilule de statistiques à l\'écran : style, taille, position et ce qu\'elle affiche.</string>
     <string name="tuning_hub_nifty">Boosts et extras de jeu</string>
-    <string name="tuning_hub_nifty_d">Afterburn, chasseur de bégaiement et épinglage de capteur.</string>
+    <string name="tuning_hub_nifty_d">Chasseur de bégaiement et épinglage de capteur.</string>
     <string name="tuning_hub_threads">Threads de jeu</string>
     <string name="tuning_hub_threads_d">Choisissez sur quels cœurs chaque thread de jeu s\'exécute.</string>
     <string name="tuning_hub_presets">Préréglages et matériel</string>

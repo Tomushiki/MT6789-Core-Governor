@@ -90,7 +90,6 @@ object SessionExport {
         SessionTweakSnapshot.KEY_TEMP_REDUCTION -> "Temp reduction"
         SessionTweakSnapshot.KEY_TEMP_CURVE -> "Temp curve"
         SessionTweakSnapshot.KEY_TEMP_REACTION -> "Temp reaction"
-        SessionTweakSnapshot.KEY_AFTERBURN -> "Afterburn"
         SessionTweakSnapshot.KEY_CPU_HEADROOM -> "CPU headroom"
         SessionTweakSnapshot.KEY_CPU_RAMP_UP -> "CPU ramp up"
         SessionTweakSnapshot.KEY_CPU_RAMP_DOWN -> "CPU ramp down"

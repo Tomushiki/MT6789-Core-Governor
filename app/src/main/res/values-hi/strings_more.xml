@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="afterburn_per_app_title">प्रति ऐप ताकत</string>
-    <string name="afterburn_per_app_desc">किसी एक ऐप को उसकी अपनी ताकत दें। डिफ़ॉल्ट ऊपर की सेटिंग का पालन करता है।</string>
-    <string name="afterburn_per_app_default">डिफ़ॉल्ट</string>
     <string name="batt_truth_cal_running_chg">क्षमता कैलिब्रेट हो रही है: चार्ज हो रहा है, अभी %1$d%% पर। 100%% पर रुकना ठीक है, प्रगति सुरक्षित रहती है</string>
     <string name="batt_truth_cal_running_disch">डिस्चार्ज कर्व सीखा जा रहा है: 16 में से %1$d चरण। चार्जर लगाना ठीक है, प्रगति सुरक्षित रहती है</string>
     <string name="batt_truth_cal_chg_done">चार्ज कैलिब्रेट हो गया (%1$d mV)। फ़ोन इस्तेमाल करते हुए डिस्चार्ज कर्व अपने आप बनता है: 16 में से %2$d चरण</string>

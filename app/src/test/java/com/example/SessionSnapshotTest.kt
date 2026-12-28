@@ -20,7 +20,6 @@ import com.example.governor.MetricsMath
 import com.example.governor.MetricsRecorder
 import com.example.governor.SessionTweakSnapshot
 import com.example.model.BatteryState
-import com.example.model.BoostStrength
 import com.example.model.FreqRange
 import com.example.model.GameThreadControllerConfig
 import com.example.model.GovernorConfig
@@ -62,8 +61,6 @@ class SessionSnapshotTest {
         val pkg = "com.example.game"
         val cfg = GovernorConfig(
             gamePackages = setOf(pkg),
-            boostPackages = setOf(pkg),
-            boostStrengthByPkg = mapOf(pkg to BoostStrength.MAX),
             ramPinMax = true,
             ramPinGameOnly = true,
             stutterHunter = StutterHunterConfig(enabled = true, mode = StutterHunterMode.STOP),
@@ -90,7 +87,6 @@ class SessionSnapshotTest {
         assertEquals(28f, decoded!!.cpuHeadroomPct, 0.01f)
         assertEquals(6.5f, decoded.powerLimitWatts, 0.01f)
         assertEquals(43.5f, decoded.tempStartC, 0.01f)
-        assertEquals("Max", decoded.afterburnStrength)
         assertTrue(decoded.ramPinMax)
         assertTrue(decoded.ramPinGameOnly)
         assertTrue(decoded.stutterHunterEnabled)

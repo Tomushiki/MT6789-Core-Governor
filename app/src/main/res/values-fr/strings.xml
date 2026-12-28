@@ -141,36 +141,6 @@
     <string name="batt_opt_fallback_prompt">La méthode root a échoué, ouverture de l\'invite Android. Choisissez Autoriser.</string>
     <string name="batt_opt_oem_note">Certaines marques ont leurs propres réglages de démarrage auto ou d\'arrière-plan. Si le gouverneur s\'arrête encore, vérifiez-les dans les paramètres de l\'app.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN ACTIF</string>
-    <string name="afterburn_toast_subtitle">%1$s • boost %2$s</string>
-    <string name="boost_strength_light">Léger</string>
-    <string name="boost_strength_medium">Moyen</string>
-    <string name="boost_strength_max">Max</string>
-    <string name="afterburn_state_off">Désactivé</string>
-    <string name="afterburn_state_idle">Inactif</string>
-    <string name="afterburn_state_boosting">En boost</string>
-    <string name="afterburn_state_reduced">Réduit</string>
-    <string name="afterburn_state_blocked_thermal">Bloqué : chaleur</string>
-    <string name="afterburn_state_blocked_battery">Bloqué : batterie</string>
-    <string name="afterburn_enable_title">Activer Afterburn</string>
-    <string name="afterburn_enable_desc">Tant qu\'une application sélectionnée (onglet Apps &gt; liste Afterburn) est au premier plan et que les conditions ci-dessous sont remplies, le plafond de puissance est temporairement contourné. La limitation thermique garde toujours la priorité.</string>
-    <string name="afterburn_boost_strength">Intensité du boost</string>
-    <string name="afterburn_thermal_title">Condition thermique</string>
-    <string name="afterburn_thermal_desc">Ne booste que lorsque la température est au moins de ce nombre de degrés sous le début de limitation thermique (%1$s °C). Plus de marge donne un boost plus fort.</string>
-    <string name="afterburn_margin_title">Marge de température requise</string>
-    <string name="afterburn_margin_val">%1$s °C sous le seuil</string>
-    <string name="afterburn_margin_desc">3 à 8 °C. Quand la batterie est faible, cette marge augmente de 2 °C afin que les deux conditions décident ensemble.</string>
-    <string name="afterburn_battery_title">Condition de batterie</string>
-    <string name="afterburn_battery_desc">Réduit le boost lorsque la batterie est sous le seuil (en décharge). Près de vide, aucun boost. En charge, cette condition est ignorée.</string>
-    <string name="afterburn_battery_threshold_title">Seuil de batterie faible</string>
-    <string name="afterburn_battery_threshold_desc">Sous ce niveau, le boost est réduit.</string>
-    <string name="afterburn_sag_title">Sensibilité à la chute de tension</string>
-    <string name="afterburn_sag_desc">Réduit le boost quand la tension chute fortement sous charge (appris du comportement réel de la batterie). Protège une cellule faible ou froide. Coupe le boost vers 400 mV de chute.</string>
-    <string name="afterburn_toast_setting_title">Toast Afterburn</string>
-    <string name="afterburn_toast_setting_desc">Affiche brièvement une pilule flottante en haut quand Afterburn s\'active pour une application sélectionnée (requiert l\'autorisation Afficher par-dessus d\'autres apps).</string>
-    <string name="afterburn_footer_real">(réel ~%1$d%%)</string>
-    <string name="afterburn_footer">Actuel : %1$s °C, batterie %2$s%3$s, chute %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">ANALYSE MATÉRIEL</string>
@@ -494,8 +464,6 @@
     <string name="tuning_poll_interval_desc">Fréquence à laquelle la boucle lit /proc/stat, charge GPU, températures et ajuste les fréquences (100–250 ms recommandé).</string>
     <string name="tuning_adaptive_poll">Scrutation adaptative</string>
     <string name="tuning_adaptive_poll_desc">Quand le téléphone est calme et inactif quelques secondes, la boucle vérifie un peu moins souvent (jusqu\'à ~350 ms) pour économiser batterie et CPU. Revient instantanément à l\'intervalle normal au toucher, changement d\'app, hausse de charge ou limitation.</string>
-    <string name="tuning_safety_floor">Plancher de sécurité</string>
-    <string name="tuning_safety_floor_desc">Pourcentage minimal strict afin que la limitation thermique ou énergétique ne bloque jamais le téléphone.</string>
     <string name="tuning_cpu_headroom">Marge de charge CPU (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">Ajoute une marge avant de choisir les fréquences CPU pour éviter les saccades sur pic soudain.</string>
     <string name="tuning_cpu_ramp_up">Vitesse de montée CPU (%1$s)</string>
@@ -745,8 +713,6 @@
     <string name="apps_usage_optional_desc">Accordez l\'accès aux statistiques d\'utilisation pour une détection instantanée, ou utilisez le repli root dumpsys window.</string>
     <string name="apps_grant_btn">Accorder</string>
     <string name="apps_list_games">Liste des jeux (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">Cochez les apps et jeux où Afterburn peut s\'activer. Réglez-le dans Réglages &gt; Puissance.</string>
     <string name="apps_hint_games">Cochez les jeux qui passent le gouverneur en mode Jeu.</string>
     <string name="apps_search_hint">Rechercher une app ou un nom de paquet…</string>
     <string name="apps_search_cd">Rechercher</string>
@@ -847,11 +813,6 @@
     <string name="hunter_res_gov_thermal">Gouverneur : limite thermique</string>
     <string name="hunter_res_gov_battery">Gouverneur : limite batterie</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → gouverneur</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN RÉDUIT</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • boost réduit</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN ARRÊTÉ</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • bloqué par la chaleur</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • bloqué par la batterie</string>
     <string name="cg_header">GARDE DE VEILLE EN CHARGE</string>
     <string name="cg_enable">Garde de veille en charge</string>
     <string name="cg_enable_desc">Écran éteint et téléphone en charge, arrête les applications en arrière-plan qui réveillent le CPU et chauffent le téléphone. Nécessite le root.</string>
@@ -872,7 +833,6 @@
     <string name="common_on">ON</string>
     <string name="common_yes">Oui</string>
     <string name="snap_adaptive_refresh">Taux de rafraîchissement adaptatif</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">Auto-réglage</string>
     <string name="snap_cpu_headroom">Marge CPU</string>
     <string name="snap_cpu_ramp_down">Descente CPU</string>
@@ -1166,7 +1126,6 @@
     <string name="hud_flagship_cd_tweaks">Basculer réglages rapides</string>
     <string name="hud_flagship_cd_collapse">Fermer HUD</string>
     <string name="hud_tile_mode">Mode</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">Fréquence</string>
     <string name="hud_tile_refresh_auto">Auto Hz</string>
     <string name="hud_tile_notif_off">Alertes Oui</string>

@@ -41,7 +41,6 @@ fun snapshotFieldLabelRes(key: String): Int = when (key) {
     SessionTweakSnapshot.KEY_POWER_LIMIT -> R.string.snap_power_limit
     SessionTweakSnapshot.KEY_POWER_TIMING -> R.string.snap_power_timing
     SessionTweakSnapshot.KEY_SMOOTH_POWER -> R.string.snap_smooth_power
-    SessionTweakSnapshot.KEY_AFTERBURN -> R.string.snap_afterburn
     SessionTweakSnapshot.KEY_RAM_PIN -> R.string.snap_ram_pin
     SessionTweakSnapshot.KEY_STUTTER_HUNTER -> R.string.snap_stutter_hunter
     SessionTweakSnapshot.KEY_GAME_THREADS -> R.string.snap_game_threads

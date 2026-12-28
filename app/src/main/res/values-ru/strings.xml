@@ -141,36 +141,6 @@
     <string name="batt_opt_fallback_prompt">Root-метод не сработал, открывается системный запрос Android. Выберите «Разрешить».</string>
     <string name="batt_opt_oem_note">У некоторых производителей есть собственные настройки автозапуска и фона. Если говернор всё равно останавливается, проверьте их в настройках приложения.</string>
 
-    <!-- Afterburn (Fix 1 + Section) -->
-    <string name="afterburn_toast_title">AFTERBURN АКТИВЕН</string>
-    <string name="afterburn_toast_subtitle">%1$s • ускорение: %2$s</string>
-    <string name="boost_strength_light">Лёгкое</string>
-    <string name="boost_strength_medium">Среднее</string>
-    <string name="boost_strength_max">Макс.</string>
-    <string name="afterburn_state_off">Выкл.</string>
-    <string name="afterburn_state_idle">Ожидание</string>
-    <string name="afterburn_state_boosting">Ускорение</string>
-    <string name="afterburn_state_reduced">Снижено</string>
-    <string name="afterburn_state_blocked_thermal">Блок: нагрев</string>
-    <string name="afterburn_state_blocked_battery">Блок: батарея</string>
-    <string name="afterburn_enable_title">Включить Afterburn</string>
-    <string name="afterburn_enable_desc">Пока выбранное приложение (вкладка Прилож. &gt; список Afterburn) на переднем плане и соблюдены условия ниже, лимит мощности временно обходится. Термотроттлинг всегда имеет приоритет.</string>
-    <string name="afterburn_boost_strength">Сила ускорения</string>
-    <string name="afterburn_thermal_title">Температурное условие</string>
-    <string name="afterburn_thermal_desc">Ускорять только когда температура как минимум на столько градусов ниже порога термотроттлинга (%1$s °C). Больший запас даёт более сильное ускорение.</string>
-    <string name="afterburn_margin_title">Требуемый запас по температуре</string>
-    <string name="afterburn_margin_val">На %1$s °C ниже порога</string>
-    <string name="afterburn_margin_desc">От 3 до 8 °C. При низком заряде батареи этот запас увеличивается на 2 °C, так что оба условия работают вместе.</string>
-    <string name="afterburn_battery_title">Условие по батарее</string>
-    <string name="afterburn_battery_desc">Ослаблять ускорение, когда заряд ниже порога (при разряде). Почти при разряженной батарее ускорение отключается. При зарядке это условие игнорируется.</string>
-    <string name="afterburn_battery_threshold_title">Порог низкого заряда</string>
-    <string name="afterburn_battery_threshold_desc">Ниже этого уровня ускорение снижается.</string>
-    <string name="afterburn_sag_title">Учёт просадки напряжения</string>
-    <string name="afterburn_sag_desc">Ослаблять ускорение при сильной просадке напряжения под нагрузкой (определяется по поведению самой батареи). Защищает изношенный или холодный аккумулятор. Останавливает ускорение при просадке около 400 mV.</string>
-    <string name="afterburn_toast_setting_title">Уведомление Afterburn</string>
-    <string name="afterburn_toast_setting_desc">Кратко показывает плашку вверху экрана при включении Afterburn для выбранного приложения (требуется разрешение «Поверх других окон»).</string>
-    <string name="afterburn_footer_real">(реально ~%1$d%%)</string>
-    <string name="afterburn_footer">Сейчас: %1$s °C, батарея %2$s%3$s, просадка %4$d mV.</string>
 
     <!-- Monitor Screen -->
     <string name="monitor_probing_hw">ПОИСК ЖЕЛЕЗА</string>
@@ -494,8 +464,6 @@
     <string name="tuning_poll_interval_desc">Как часто цикл читает /proc/stat, нагрузку GPU, датчики тепла и обновляет частоты (рекомендуется 100–250 ms).</string>
     <string name="tuning_adaptive_poll">Адаптивный опрос</string>
     <string name="tuning_adaptive_poll_desc">Когда телефон в покое пару секунд, цикл проверяет реже (до ~350 ms) для экономии батареи и CPU. Мгновенно возвращается к интервалу опроса при касании экрана, смене приложения, росте нагрузки или начале троттлинга.</string>
-    <string name="tuning_safety_floor">Аварийный минимум</string>
-    <string name="tuning_safety_floor_desc">Жёсткий минимальный процент потолка, чтобы термо- или энерголимит никогда не подвесил систему.</string>
     <string name="tuning_cpu_headroom">Запас нагрузки CPU (%1$s)</string>
     <string name="tuning_cpu_headroom_desc">Добавляет запас к нагрузке перед выбором частоты CPU, чтобы интерфейс не подтормаживал при резких скачках.</string>
     <string name="tuning_cpu_ramp_up">Скорость подъёма CPU (%1$s)</string>
@@ -745,8 +713,6 @@
     <string name="apps_usage_optional_desc">Выдайте доступ к статистике использования для мгновенного переключения или оставьте резервный опрос через root.</string>
     <string name="apps_grant_btn">Выдать</string>
     <string name="apps_list_games">Список игр (%1$d)</string>
-    <string name="apps_list_afterburn">Afterburn (%1$d)</string>
-    <string name="apps_hint_afterburn">Отметьте приложения и игры, где может работать Afterburn. Настройка в Тюнинг &gt; Питание.</string>
     <string name="apps_hint_games">Отметьте игры, которые переключают говернор в Игровой режим.</string>
     <string name="apps_search_hint">Поиск приложений или пакета…</string>
     <string name="apps_search_cd">Поиск</string>
@@ -863,11 +829,6 @@
     <string name="hunter_res_gov_thermal">Губернатор: лимит нагрева</string>
     <string name="hunter_res_gov_battery">Губернатор: лимит батареи</string>
     <string name="hunter_action_line_governor">%1$s • %2$s → губернатор</string>
-    <string name="afterburn_toast_reduced_title">AFTERBURN СНИЖЕН</string>
-    <string name="afterburn_toast_reduced_subtitle">%1$s • буст снижен</string>
-    <string name="afterburn_toast_stopped_title">AFTERBURN ОСТАНОВЛЕН</string>
-    <string name="afterburn_toast_stopped_heat_subtitle">%1$s • заблокирован из-за нагрева</string>
-    <string name="afterburn_toast_stopped_battery_subtitle">%1$s • заблокирован из-за батареи</string>
     <string name="cg_header">ЗАЩИТА СНА ПРИ ЗАРЯДКЕ</string>
     <string name="cg_enable">Защита сна при зарядке</string>
     <string name="cg_enable_desc">Когда экран выключен и телефон заряжается, останавливает фоновые приложения, которые будят процессор и греют телефон. Нужен root.</string>
@@ -888,7 +849,6 @@
     <string name="common_on">ВКЛ</string>
     <string name="common_yes">Да</string>
     <string name="snap_adaptive_refresh">Адаптивная частота экрана</string>
-    <string name="snap_afterburn">Afterburn</string>
     <string name="snap_auto_tune">Автонастройка</string>
     <string name="snap_cpu_headroom">Запас нагрузки CPU</string>
     <string name="snap_cpu_ramp_down">Спад частоты CPU</string>
@@ -1182,7 +1142,6 @@
     <string name="hud_flagship_cd_tweaks">Панель быстрых правок</string>
     <string name="hud_flagship_cd_collapse">Закрыть HUD</string>
     <string name="hud_tile_mode">Режим</string>
-    <string name="hud_tile_afterburn">Afterburn</string>
     <string name="hud_tile_refresh">Герцовка</string>
     <string name="hud_tile_refresh_auto">Авто Гц</string>
     <string name="hud_tile_notif_off">Уведомл. вкл</string>

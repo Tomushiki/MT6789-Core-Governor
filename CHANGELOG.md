@@ -1,3 +1,20 @@
+## 12.3.0 (versionCode 201) — Charging speed, Afterburn and Safety Floor removed, startup
+Covers all changes since 12.1.0 (12.2.0 was not released separately).
+
+**New**
+- While plugged in, the Minimal overlay power bar shows the watts going into the battery instead of "CHG".
+- Charging speed by name and colour, with one lit segment per step: Slow (under 5 W), Moderate (5), Fast (10), Quick (16), Super (22), Ultra (30), Extreme (40 W and up). Shows FULL when the battery is full.
+
+**Changed**
+- The game panel's Afterburn tile is now a Phoenix Boost switch.
+- Start after opening the app reuses the hardware scan just made, re-reading only the GPU table.
+- The Logs tab now shows how long each hardware scan step takes.
+
+**Removed**
+- Afterburn: its card, app list, per-game strength, alert pill, overlay dot and session setting. Phoenix Boost covers its job.
+- The Ultra touch response buttons.
+- The Safety Floor. Throttling may now go down to 5% of the clock range unless Phoenix Boost holds a base clock.
+
 ## 12.1.0 (versionCode 199) — Phoenix Boost drives the power limit
 - With a power limit on battery, Phoenix Boost picks the CPU and GPU clock ceilings from your calibration and the current load. Smooth power limit and its slicing stand down while it does.
 - Ceilings drop at once when over the limit and rise one step at a time, to stop the draw bouncing.

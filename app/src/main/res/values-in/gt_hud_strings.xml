@@ -11,10 +11,6 @@
     <string name="gt_hud_level_saver">Hemat daya</string>
     <string name="gt_hud_level_balanced">Seimbang</string>
     <string name="gt_hud_level_gt">GT</string>
-    <string name="gt_hud_touch_title">Respon sentuhan</string>
-    <string name="gt_hud_touch_desc">Ultra menggunakan peningkatan Afterburn. Dapat meningkatkan konsumsi daya dan suhu perangkat.</string>
-    <string name="gt_hud_touch_smart">Cerdas</string>
-    <string name="gt_hud_touch_ultra">Respons sentuhan ultra</string>
     <string name="gt_hud_refresh_title">Kecepatan penyegaran layar</string>
     <string name="gt_hud_refresh_auto">Otomatis</string>
     <string name="gt_hud_keep_colour">Simpan pengaturan warnanya? Ketuk untuk mengonfirmasi</string>

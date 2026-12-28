@@ -531,9 +531,9 @@ class QuickPanelController(
                 onNavigateHudSettings = { launchMainTab(NavTab.MONITOR, monitorPage = 2) },
                 onCycleMode = { engine.cycleModeOverride() },
                 onSelectPreset = { p -> engine.applyPresetPerformanceOnly(p) },
-                onToggleAfterburn = {
+                onTogglePhoenix = {
                     engine.updateConfig(markMidSession = false) {
-                        it.copy(afterburn = it.afterburn.copy(enabled = !it.afterburn.enabled))
+                        it.copy(phoenixBoostEnabled = !it.phoenixBoostEnabled)
                     }
                 },
                 onCycleRefreshHz = { cycleRefreshRate(rates) },
@@ -577,9 +577,9 @@ class QuickPanelController(
                 onNavigateTuning = { launchMainTab(NavTab.TUNING, monitorPage = null) },
                 onCycleMode = { engine.cycleModeOverride() },
                 onSelectPreset = { p -> engine.loadPreset(p) },
-                onToggleAfterburn = {
+                onTogglePhoenix = {
                     engine.updateConfig(markMidSession = false) {
-                        it.copy(afterburn = it.afterburn.copy(enabled = !it.afterburn.enabled))
+                        it.copy(phoenixBoostEnabled = !it.phoenixBoostEnabled)
                     }
                 },
                 onCycleRefreshHz = { cycleRefreshRate(rates) },

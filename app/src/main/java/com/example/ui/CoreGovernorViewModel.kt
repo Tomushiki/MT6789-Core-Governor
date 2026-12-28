@@ -96,7 +96,6 @@ import com.example.model.ThreadAffinityMapping
 import com.example.model.TickProfilerSnapshot
 import com.example.model.ThrottleCurveShape
 import com.example.model.withOverlayPosPm
-import com.example.model.withBoostStrengthFor
 import com.example.model.withOverlayBgOpacityFor
 import com.example.model.withOverlayTextScaleFor
 import com.example.model.withOverlayPosPmFor
@@ -358,16 +357,8 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { it.copy(uiFeedIntervalMs = ms.coerceIn(100, 2000)) }
     }
 
-    fun setSafetyFloorEnabled(enabled: Boolean) {
-        engine.updateConfig { it.copy(safetyFloorEnabled = enabled) }
-    }
-
     fun setPhoenixBoost(enabled: Boolean, budgetW: Float) {
         engine.updateConfig { it.copy(phoenixBoostEnabled = enabled, phoenixBudgetW = budgetW.coerceIn(0f, 25f)) }
-    }
-
-    fun updateSafetyFloor(pct: Float) {
-        engine.updateConfig { it.copy(safetyFloorPct = pct.coerceIn(5f, 95f)) }
     }
 
     fun updateStartOnBoot(enabled: Boolean) {
@@ -798,33 +789,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig(markMidSession = false) { it.copy(gameHud = transform(it.gameHud)) }
     }
 
-    fun updateAfterburn(
-        enabled: Boolean? = null,
-        strength: com.example.model.BoostStrength? = null,
-        thermalConditionEnabled: Boolean? = null,
-        thermalMarginC: Float? = null,
-        batteryConditionEnabled: Boolean? = null,
-        batteryThresholdPct: Int? = null,
-        voltageSagEnabled: Boolean? = null,
-        toastEnabled: Boolean? = null
-    ) {
-        engine.updateConfig { cfg ->
-            val b = cfg.afterburn
-            cfg.copy(
-                afterburn = b.copy(
-                    enabled = enabled ?: b.enabled,
-                    strength = strength ?: b.strength,
-                    thermalConditionEnabled = thermalConditionEnabled ?: b.thermalConditionEnabled,
-                    thermalMarginC = (thermalMarginC ?: b.thermalMarginC).coerceIn(3f, 8f),
-                    batteryConditionEnabled = batteryConditionEnabled ?: b.batteryConditionEnabled,
-                    batteryThresholdPct = (batteryThresholdPct ?: b.batteryThresholdPct).coerceIn(10, 90),
-                    voltageSagEnabled = voltageSagEnabled ?: b.voltageSagEnabled,
-                    toastEnabled = toastEnabled ?: b.toastEnabled
-                )
-            )
-        }
-    }
-
     fun updateStutterHunter(
         enabled: Boolean? = null,
         mode: com.example.model.StutterHunterMode? = null,
@@ -851,22 +815,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
             if (packageName in next) next.remove(packageName) else next.add(packageName)
             cfg.copy(stutterHunter = h.copy(whitelist = next))
         }
-    }
-
-    fun toggleBoostPackage(packageName: String) {
-        engine.updateConfig { cfg ->
-            val next = cfg.boostPackages.toMutableSet()
-            val removing = packageName in next
-            if (removing) next.remove(packageName) else next.add(packageName)
-            val updated = cfg.copy(boostPackages = next)
-            // A removed app also forgets its own strength.
-            if (removing) updated.withBoostStrengthFor(packageName, null) else updated
-        }
-    }
-
-    /** Sets one boosted app's Afterburn strength; null makes it follow the main strength again. */
-    fun setBoostStrength(packageName: String, strength: com.example.model.BoostStrength?) {
-        engine.updateConfig { cfg -> cfg.withBoostStrengthFor(packageName, strength) }
     }
 
     fun toggleGamePackage(packageName: String) {

@@ -259,8 +259,6 @@ fun TuningScreen(
     onUpdateAdaptivePolling: (Boolean) -> Unit,
     onUpdateAdaptivePollMax: (Long) -> Unit,
     onUpdateUiFeedInterval: (Int) -> Unit,
-    onUpdateSafetyFloor: (Float) -> Unit,
-    onSetSafetyFloorEnabled: (Boolean) -> Unit = {},
     onSetPhoenixBoost: (Boolean, Float) -> Unit = { _, _ -> },
     onUpdateStartOnBoot: (Boolean) -> Unit,
     onUpdateCpuLoadUsesBusiestCore: (Boolean) -> Unit,
@@ -355,17 +353,6 @@ fun TuningScreen(
     onSetSmoothMinConfidence: (Int) -> Unit,
     onSetSmoothSliceMs: (Int) -> Unit,
     onSetSmoothFixDrift: (Boolean) -> Unit,
-    onUpdateAfterburn: (
-        enabled: Boolean?,
-        strength: com.example.model.BoostStrength?,
-        thermalConditionEnabled: Boolean?,
-        thermalMarginC: Float?,
-        batteryConditionEnabled: Boolean?,
-        batteryThresholdPct: Int?,
-        voltageSagEnabled: Boolean?,
-        toastEnabled: Boolean?
-    ) -> Unit,
-    onSetBoostStrength: (String, com.example.model.BoostStrength?) -> Unit,
     onSavePreset: (String) -> Unit,
     onLoadPreset: (PresetItem) -> Unit,
     onDeletePreset: (PresetItem) -> Unit,
@@ -535,7 +522,7 @@ fun TuningScreen(
                         TuningCategory.POWER -> config.powerThrottle.enabled
                         TuningCategory.SCREEN_OFF -> config.screenOffSavingEnabled
                         TuningCategory.OVERLAY -> config.overlayEnabled
-                        TuningCategory.NIFTY -> config.afterburn.enabled || config.stutterHunter.enabled
+                        TuningCategory.NIFTY -> config.stutterHunter.enabled
                         TuningCategory.GAME_THREADS -> config.gameThreadController.enabled
                         else -> null
                     }
@@ -834,27 +821,6 @@ fun TuningScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         PhoenixBoostCard(config = config, onSet = onSetPhoenixBoost)
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        SettingSwitchRow(
-                            title = stringResource(R.string.safety_floor_deprecated_title),
-                            explanation = stringResource(R.string.safety_floor_deprecated_desc),
-                            checked = config.safetyFloorEnabled,
-                            onCheckedChange = onSetSafetyFloorEnabled,
-                            testTag = "safety_floor_switch"
-                        )
-
-                        SettingSliderRow(
-                            title = stringResource(R.string.tuning_safety_floor),
-                            valueText = "${config.safetyFloorPct.roundToInt()}%",
-                            explanation = stringResource(R.string.tuning_safety_floor_desc),
-                            value = config.safetyFloorPct,
-                            valueRange = 10f..70f,
-                            enabled = config.safetyFloorEnabled,
-                            onValueChange = { onUpdateSafetyFloor(it.roundToInt().toFloat()) },
-                            testTag = "safety_floor_slider"
-                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1634,15 +1600,6 @@ fun TuningScreen(
                         state = sensorPin,
                         isRunning = tuningInfo.isRunning,
                         onUpdate = onUpdateSensorPin
-                    )
-                }
-                item {
-                    AfterburnSection(
-                        config = config,
-                        telemetryFlow = telemetryFlow,
-                        onUpdateAfterburn = onUpdateAfterburn,
-                        installedApps = installedApps,
-                        onSetBoostStrength = onSetBoostStrength
                     )
                 }
                 item {

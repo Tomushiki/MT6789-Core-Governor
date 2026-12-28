@@ -11,10 +11,6 @@
     <string name="gt_hud_level_saver">توفير الطاقة</string>
     <string name="gt_hud_level_balanced">متوازن</string>
     <string name="gt_hud_level_gt">GT</string>
-    <string name="gt_hud_touch_title">استجابة اللمس</string>
-    <string name="gt_hud_touch_desc">يستخدم Ultra تعزيز Afterburn. قد يزيد من استهلاك الطاقة ودرجة حرارة الجهاز.</string>
-    <string name="gt_hud_touch_smart">ذكي</string>
-    <string name="gt_hud_touch_ultra">استجابة فائقة اللمس</string>
     <string name="gt_hud_refresh_title">معدل تحديث الشاشة</string>
     <string name="gt_hud_refresh_auto">تلقائي</string>
     <string name="gt_hud_keep_colour">الحفاظ على إعدادات الألوان؟ انقر للتأكيد</string>

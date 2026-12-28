@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="afterburn_per_app_title">Uygulama başına güç</string>
-    <string name="afterburn_per_app_desc">Bir uygulamaya kendi gücünü verin. Varsayılan, yukarıdaki ayarı izler.</string>
-    <string name="afterburn_per_app_default">Varsayılan</string>
     <string name="batt_truth_cal_running_chg">Kapasite kalibre ediliyor: şarj oluyor, şu an %%%1$d. %%100\'de durmak sorun değil, ilerleme korunur</string>
     <string name="batt_truth_cal_running_disch">Deşarj eğrisi öğreniliyor: 16 adımın %1$d\'i. Şarja takmak sorun değil, ilerleme korunur</string>
     <string name="batt_truth_cal_chg_done">Şarj kalibre edildi (%1$d mV). Deşarj eğrisi telefonu kullandıkça kendiliğinden oluşur: 16 adımın %2$d\'i</string>

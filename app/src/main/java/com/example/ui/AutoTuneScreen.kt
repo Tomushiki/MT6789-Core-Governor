@@ -58,7 +58,6 @@ import com.example.governor.SessionInfo
 import com.example.model.AutoTuneMode
 import com.example.model.AutoTuneParam
 import com.example.model.AutoTuneTrialStatus
-import com.example.model.BoostStrength
 import com.example.model.GovernorConfig
 import com.example.model.PerGameAutoTuneState
 import com.example.model.PerGameProfile
@@ -418,24 +417,6 @@ fun AutoTuneScreen(
                         },
                         valueRange = 36f..config.tempThrottle.startTempC.coerceAtLeast(37f)
                     )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(stringResource(R.string.snap_afterburn), style = MaterialTheme.typography.bodySmall)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = profile.afterburnStrength == null,
-                            onClick = { onUpdateProfile(profile.copy(afterburnStrength = null)) },
-                            label = { Text(stringResource(R.string.snap_val_global)) }
-                        )
-                        BoostStrength.entries.forEach { bs ->
-                            FilterChip(
-                                selected = profile.afterburnStrength == bs,
-                                onClick = { onUpdateProfile(profile.copy(afterburnStrength = bs)) },
-                                label = { Text(stringResource(bs.labelRes)) }
-                            )
-                        }
-                    }
 
                     if (!profile.isEmpty) {
                         Spacer(modifier = Modifier.height(6.dp))

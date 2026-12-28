@@ -11,10 +11,6 @@
     <string name="gt_hud_level_saver">Güç tasarrufu</string>
     <string name="gt_hud_level_balanced">Dengeli</string>
     <string name="gt_hud_level_gt">GT</string>
-    <string name="gt_hud_touch_title">Dokunma tepkisi</string>
-    <string name="gt_hud_touch_desc">Ultra, Afterburn güçlendirmesini kullanır. Cihazın güç tüketimini ve sıcaklığını artırabilir.</string>
-    <string name="gt_hud_touch_smart">Akıllı</string>
-    <string name="gt_hud_touch_ultra">Ultra dokunma tepkisi</string>
     <string name="gt_hud_refresh_title">Ekran yenileme hızı</string>
     <string name="gt_hud_refresh_auto">Otomatik</string>
     <string name="gt_hud_keep_colour">Renk ayarları korunsun mu? Onaylamak için dokunun</string>
