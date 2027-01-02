@@ -48,7 +48,7 @@ class BackgroundIsolator(context: Context, private val shell: RootShell) {
         lastMeasuredAtMs = 0L
     }
 
-    /** True while the last valid background attribution is recent enough for Smart power priority. */
+    /** True while the last valid background attribution is recent enough to use. */
     fun attributionFresh(nowMs: Long, maxAgeMs: Long = 8_000L): Boolean =
         sequence > 0L && lastMeasuredAtMs > 0L && backgroundPct >= 0f && nowMs - lastMeasuredAtMs in 0L..maxAgeMs
 

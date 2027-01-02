@@ -54,6 +54,8 @@ data class RamUsageInfo(
  * zero-allocation FPS sparkline ring buffer) and Phase 3 Flagship HUD formatting.
  */
 object OverlayExtrasLogic {
+    // Compiled once: the ping parser runs on every ping sample for the game overlay.
+    private val PING_TIME_REGEX = Regex("""time[=<]([0-9]+(?:\.[0-9]+)?)\s*ms""", RegexOption.IGNORE_CASE)
     private val UID_REGEX = Regex("""\buid:(\d+)\b""")
     private val RTT_REGEX = Regex("""\brtt:([0-9]+(?:\.[0-9]+)?)(?:/([0-9]+(?:\.[0-9]+)?))?""")
     private val BYTES_ACKED_REGEX = Regex("""\bbytes_acked:(\d+)""")
@@ -392,13 +394,13 @@ object OverlayExtrasLogic {
 
     /** Parses `ping -c 1` stdout (`time=38.4 ms`) into milliseconds. */
     fun parseIcmpPingMs(pingOutput: String): Float? {
-        val m = Regex("""time[=<]([0-9]+(?:\.[0-9]+)?)\s*ms""", RegexOption.IGNORE_CASE).find(pingOutput)
+        val m = PING_TIME_REGEX.find(pingOutput)
         return m?.groupValues?.get(1)?.toFloatOrNull()
     }
 
     /** v7.5.1: median of every `time=` value in a multi-packet `ping` output, or null when none replied. */
     fun parseIcmpPingMedianMs(pingOutput: String): Float? {
-        val all = Regex("""time[=<]([0-9]+(?:\.[0-9]+)?)\s*ms""", RegexOption.IGNORE_CASE)
+        val all = PING_TIME_REGEX
             .findAll(pingOutput).mapNotNull { it.groupValues[1].toFloatOrNull() }.toList()
         if (all.isEmpty()) return null
         return medianMs(all, all.first())

@@ -15,6 +15,7 @@
 
 package com.example.benchmark
 
+import com.example.governor.GpuNodes
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -125,11 +126,63 @@ class BenchmarkController(context: Context, private val host: BenchmarkHost) {
         launchRun(calibrating = true) { calibrate(extended) }
     }
 
+    /** One silent calibration point. Returns false when something else is running. */
+    @Synchronized
+    fun startIdleStep(store: IdleStore): Boolean {
+        if (busy) return false
+        launchRun(calibrating = true) { idleStep(store) }
+        return true
+    }
+
+    val isBusy: Boolean get() = busy
+
+    private suspend fun idleStep(store: IdleStore) {
+        val hw = host.hardware()
+        val first = sensors.sample(hw)
+        if (BenchmarkRules.blockers(first.env, limits(false), BenchMode.UNTHROTTLED, host.governorRunning(), hw.rootGranted, calibrating = true).isNotEmpty()) return
+        if (first.watts.isNaN() || hw.gpu.oppTable.isEmpty() || hw.gpu.gpufreqFixOppPath == null) return
+        var missed = 0
+        val pause = host.governorRunning()
+        var held = false
+        try {
+            if (pause && !host.pauseGovernor()) return
+            held = host.beginCalibrationHold(hw) { abort(AbortReason.GOVERNOR_CHANGED) }
+            if (!held) return
+            val runner = CalibrationRunner(host, sensors, hw, object : CalibrationRunner.Listener {
+                override fun observe(sample: BenchSample): Boolean {
+                    missed = check(sample, BenchMode.UNTHROTTLED, false, missed)
+                    return abort == null
+                }
+                override fun progress(step: Int, steps: Int, label: String, cooling: Boolean) {}
+                override fun isCool(sample: BenchSample) = BenchmarkRules.isCool(sample.env, limits(false), calibrating = true)
+            }, true)
+            val old = host.calibration()
+            val keys = runner.idleKeys()
+            val done = store.load(old)
+            val next = keys.firstOrNull { it !in done } ?: return
+            val point = runner.runOne(next) ?: return
+            if (abort != null) return
+            done[next] = point
+            store.save(done)
+            if (keys.all { it in done }) {
+                val profile = store.assemble(done, host.kernel, host.device, host.appVersion, hw)
+                if (CalibrationRules.validate(profile, runner.expected()) == null) host.saveCalibration(profile)
+                else store.clear()
+            }
+        } finally {
+            withContext(NonCancellable) {
+                if (held) host.endCalibrationHold()
+                if (pause) host.resumeGovernor()
+                refreshCalibration()
+            }
+        }
+    }
+
     private suspend fun calibrate(extended: Boolean) {
         val ignore = _state.value.ignoreThermal
         val hw = host.hardware()
         val first = sensors.sample(hw)
-        val blockers = BenchmarkRules.blockers(first.env, limits(ignore), BenchMode.UNTHROTTLED, host.governorRunning(), hw.rootGranted)
+        val blockers = BenchmarkRules.blockers(first.env, limits(ignore), BenchMode.UNTHROTTLED, host.governorRunning(), hw.rootGranted, calibrating = true)
         _state.update { it.copy(env = first.env, blockers = blockers) }
         if (blockers.isNotEmpty()) return
         if (first.watts.isNaN()) return problem(CalProblem.NO_POWER)
@@ -156,7 +209,7 @@ class BenchmarkController(context: Context, private val host: BenchmarkHost) {
                 override fun progress(step: Int, steps: Int, label: String, cooling: Boolean) {
                     _state.update { it.copy(step = step, steps = steps, testKey = label, coolingDown = cooling) }
                 }
-                override fun isCool(sample: BenchSample) = BenchmarkRules.isCool(sample.env, limits(ignore))
+                override fun isCool(sample: BenchSample) = BenchmarkRules.isCool(sample.env, limits(ignore), calibrating = true)
             }, extended)
             finish(runner.run(), runner.expected(), ignore)
         } finally {
@@ -294,7 +347,7 @@ class BenchmarkController(context: Context, private val host: BenchmarkHost) {
             val top = hw.gpu.oppTable.maxByOrNull { it.freqKhz }
             val path = hw.gpu.gpufreqFixOppPath
             // No GPU control is not a crash: the test still runs and is marked unverified.
-            val written = if (path == null || top == null) null else host.writeSysfs(path, top.oppIndex.toString())
+            val written = if (path == null || top == null) null else host.writeSysfs(path, GpuNodes.pinValue(path, top))
             val result = test() ?: return null
             if (result.kind != BenchKind.GPU && result.kind != BenchKind.CPU_GPU) return result
             val target = ((top?.freqKhz ?: 0L) / 1000L).toInt()
@@ -320,7 +373,7 @@ class BenchmarkController(context: Context, private val host: BenchmarkHost) {
             val low = p.availableFreqsKhz.minOrNull() ?: continue
             host.writeSysfs("${p.path}/scaling_min_freq", low.toString())
         }
-        hw.gpu.gpufreqFixOppPath?.let { host.writeSysfs(it, "-1") }
+        hw.gpu.gpufreqFixOppPath?.let { host.writeSysfs(it, GpuNodes.releaseValue(it)) }
     }
 
     /** Waits at least 5 s, and up to 60 s until the phone is back to a cool start. */

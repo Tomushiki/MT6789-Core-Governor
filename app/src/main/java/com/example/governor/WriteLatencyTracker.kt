@@ -15,31 +15,7 @@
 
 package com.example.governor
 
-/** Smooth limiter slice length (pure). */
-object SmoothSlice {
-    const val DEFAULT_MS = 50
-    const val HARD_MIN_MS = 30
-    const val HARD_MAX_MS = 400
-
-    fun clampMs(ms: Int): Int = ms.coerceIn(HARD_MIN_MS, HARD_MAX_MS)
-
-    /** Slice length: ten typical write times, inside the safe range. Unknown write time = [DEFAULT_MS]. */
-    fun fromWriteMs(typicalMs: Float): Int =
-        if (!(typicalMs > 0f)) DEFAULT_MS else clampMs(kotlin.math.round(typicalMs * 10f).toInt())
-
-    /** Shortest time between two forced re-writes of one cluster after the kernel overrode the fast switcher. */
-    const val FIX_MIN_INTERVAL_MS = 400L
-
-    /**
-     * v4.1.0: should the fast switcher be told to write its value again? Only when the option is on, the kernel
-     * really overrode the last write, no thermal cap is active (a thermal limit must win), and the last fix was
-     * at least [FIX_MIN_INTERVAL_MS] ago (no write war).
-     */
-    fun shouldFixDrift(enabled: Boolean, thermalCapActive: Boolean, mismatch: Boolean, nowMs: Long, lastFixMs: Long): Boolean =
-        enabled && mismatch && !thermalCapActive && nowMs - lastFixMs >= FIX_MIN_INTERVAL_MS
-}
-
-/** How long writes really take. Thread-safe (the control loop and the fast switcher both write). */
+/** How long writes really take. Thread-safe. */
 class WriteLatencyTracker(private val capacity: Int = 256) {
     data class Summary(val count: Int, val avgMs: Float, val p50Ms: Float, val p90Ms: Float, val maxMs: Float)
 

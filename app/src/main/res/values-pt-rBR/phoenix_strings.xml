@@ -10,4 +10,6 @@
     <string name="tuning_group_common">Comum</string>
     <string name="tuning_group_advanced">Avançado</string>
     <string name="tuning_group_advanced_desc">Loop de polling, governadores base, extras de boost e threads por jogo.</string>
+    <string name="phoenix_burst_over">Excesso de rajada</string>
+    <string name="phoenix_burst_over_desc">Quanto uma rajada pode passar do limite de watts enquanto outra parte está limitada.</string>
 </resources>

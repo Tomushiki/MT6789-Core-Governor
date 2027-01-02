@@ -15,6 +15,7 @@
 
 package com.example.benchmark
 
+import com.example.governor.GpuNodes
 import android.os.SystemClock
 import com.example.model.CpuPolicySpec
 import com.example.model.HardwareSpec
@@ -32,11 +33,12 @@ internal class CalibrationRunner(
     private val sensors: BenchmarkSensors,
     private val hw: HardwareSpec,
     private val listener: Listener,
-    extended: Boolean = false
+    private val extended: Boolean = false
 ) {
     private val idleWindowMs = CalibrationRules.windowMs(IDLE_WINDOW_MS, extended)
-    private val settleMs = CalibrationRules.windowMs(SETTLE_MS, extended)
-    private val measureMs = CalibrationRules.windowMs(MEASURE_MS, extended)
+    private val settleMs = if (extended) CalibrationRules.EXTENDED_SETTLE_MS else SETTLE_MS
+    private val coolMinMs = if (extended) CalibrationRules.EXTENDED_COOL_MIN_MS else COOL_MIN_MS
+    private var deadlineMs = 0L
     interface Listener {
         /** Applies the safety rules; false = stop now. */
         fun observe(sample: BenchSample): Boolean
@@ -67,9 +69,11 @@ internal class CalibrationRunner(
         policies.associate { "cpu_${it.policyId}" to it.availableFreqsKhz.distinct().size } + ("gpu" to gpuOpps.size)
 
     suspend fun run(): Outcome? {
-        val cpuPlan = policies.map { p -> p to CalibrationRules.spread(p.availableFreqsKhz.sorted().distinct()) }
-        val gpuPlan = CalibrationRules.spread(gpuOpps.indices.toList())
-        steps = 1 + cpuPlan.sumOf { it.second.size } + gpuPlan.size + 3 + policies.size + 2
+        val opps = if (extended) CalibrationRules.EXTENDED_OPPS else CalibrationRules.OPPS_PER_COMPONENT
+        val cpuPlan = policies.map { p -> p to CalibrationRules.spread(p.availableFreqsKhz.sorted().distinct(), opps) }
+        val gpuPlan = CalibrationRules.spread(gpuOpps.indices.toList(), opps)
+        steps = 1 + cpuPlan.sumOf { it.second.size } + gpuPlan.size + policies.size + 1 + CalibrationRules.mixes(extended).size
+        deadlineMs = SystemClock.elapsedRealtime() + CalibrationRules.EXTENDED_BUDGET_MS
         return try {
             lowestEverything()
             val idle = idle()
@@ -90,6 +94,49 @@ internal class CalibrationRunner(
         }
     }
 
+    /** Every point of an extended calibration, one key each, for the idle calibrator. */
+    fun idleKeys(): List<String> =
+        policies.flatMap { p -> CalibrationRules.spread(p.availableFreqsKhz.sorted().distinct(), CalibrationRules.EXTENDED_OPPS).map { "cpu_${p.policyId}@$it" } } +
+            CalibrationRules.spread(gpuOpps.indices.toList(), CalibrationRules.EXTENDED_OPPS).map { "gpu@$it" } +
+            policies.map { "half@cpu_${it.policyId}" } + "half@gpu" +
+            CalibrationRules.mixes(true).indices.map { "mix@$it" }
+
+    /** One key, against an idle reading taken just before it. Null when stopped. */
+    suspend fun runOne(key: String): IdlePoint? {
+        deadlineMs = SystemClock.elapsedRealtime() + CalibrationRules.EXTENDED_BUDGET_MS
+        steps = 2
+        val (kind, arg) = key.split("@")
+        return try {
+            lowestEverything()
+            val idle = idle()
+            fun policy(id: String) = policies.first { "cpu_${it.policyId}" == id }
+            when {
+                kind == "gpu" -> IdlePoint(idle, gpuPoint(arg.toInt(), idle))
+                kind.startsWith("cpu") -> IdlePoint(idle, cpuPoint(policy(kind), arg.toLong(), idle))
+                kind == "half" && arg == "gpu" -> IdlePoint(idle, gpuPoint(gpuOpps.lastIndex, idle, 50))
+                kind == "half" -> policy(arg).let { IdlePoint(idle, cpuPoint(it, it.availableFreqsKhz.max(), idle, 50)) }
+                else -> mixPoint(CalibrationRules.mixes(true)[arg.toInt()], idle)
+            }
+        } catch (_: Stop) {
+            null
+        }
+    }
+
+    private suspend fun mixPoint(mix: CalibrationRules.Mix, idle: Float): IdlePoint {
+        coolDown("both")
+        for (p in policies) {
+            val f = p.availableFreqsKhz.sorted()
+            setCpu(p, f[(f.lastIndex * mix.cpuClock).toInt()])
+        }
+        setGpu((gpuOpps.lastIndex * mix.gpuClock).toInt())
+        val tests = listOfNotNull(
+            if (mix.cpuLoad > 0) BenchStep("cal", BenchKind.CPU_ALL, policies.flatMap { it.relatedCpus }.sorted(), mix.cpuLoad) else null,
+            if (mix.gpuLoad > 0) BenchStep("cal", BenchKind.GPU, emptyList(), mix.gpuLoad) else null
+        )
+        val r = try { loaded(tests) { settleAndMeasure(it) } } finally { withContext(NonCancellable) { lowestEverything() } }
+        return IdlePoint(idle, OppSample(0, 0, r.mw - idle, r.samples), r.clocks)
+    }
+
     private suspend fun write(path: String, value: String) {
         if (!host.writeSysfs(path, value)) throw Stop(CalProblem.WRITE_FAILED)
     }
@@ -102,7 +149,8 @@ internal class CalibrationRunner(
     }
 
     private suspend fun setGpu(position: Int) {
-        write(hw.gpu.gpufreqFixOppPath!!, gpuOpps[position].oppIndex.toString())
+        val path = hw.gpu.gpufreqFixOppPath!!
+        write(path, GpuNodes.pinValue(path, gpuOpps[position]))
     }
 
     private suspend fun lowestEverything() {
@@ -127,10 +175,13 @@ internal class CalibrationRunner(
         }
     }
 
-    private suspend fun measure(ms: Long, workers: List<Workers>): Reading {
+    /** With [adaptive], [ms] is the longest wait and the reading ends early once power is steady. */
+    private suspend fun measure(ms: Long, workers: List<Workers>, adaptive: Boolean = false): Reading {
         val watts = Stat()
+        val recent = ArrayList<Float>()
         val clocks = LinkedHashMap<String, Stat>()
-        val end = SystemClock.elapsedRealtime() + ms
+        val start = SystemClock.elapsedRealtime()
+        val end = start + ms
         val fromNanos = System.nanoTime()
         val fromUnits = workers.sumOf { it.done.get() }
         while (SystemClock.elapsedRealtime() < end) {
@@ -139,24 +190,32 @@ internal class CalibrationRunner(
             workers.forEach { it.heartbeatMs = SystemClock.elapsedRealtime() }
             if (workers.any { it.failed }) throw Stop(CalProblem.NOT_PINNED)
             watts.add(s.watts)
+            if (!s.watts.isNaN()) recent.add(s.watts * 1000f)
             s.clocksMhz.forEach { (k, v) -> clocks.getOrPut(k) { Stat() }.add(v.toFloat()) }
+            if (adaptive && SystemClock.elapsedRealtime() - start >= CalibrationRules.EXTENDED_MEASURE_MIN_MS &&
+                CalibrationRules.steady(recent)) break
         }
         val seconds = (System.nanoTime() - fromNanos) / 1e9
         val perSec = ((workers.sumOf { it.done.get() } - fromUnits) / seconds).toFloat()
         if (watts.count < CalibrationRules.MIN_SAMPLES) throw Stop(CalProblem.NO_POWER)
-        return Reading(watts.mean() * 1000f, watts.count, clocks.mapValues { it.value.mean().toInt() }, perSec)
+        val mw = if (adaptive && recent.size >= CalibrationRules.STEADY_SAMPLES)
+            recent.takeLast(CalibrationRules.STEADY_SAMPLES).average().toFloat() else watts.mean() * 1000f
+        return Reading(mw, watts.count, clocks.mapValues { it.value.mean().toInt() }, perSec)
     }
 
     private suspend fun idle(): Float {
         listener.progress(++step, steps, "idle", false)
         hold(SETTLE_IDLE_MS, emptyList())
         var previous = measure(idleWindowMs, emptyList()).mw
+        var lowest = previous
         repeat(3) {
             val next = measure(idleWindowMs, emptyList()).mw
             if (CalibrationRules.idleStable(previous, next)) return (previous + next) / 2f
             previous = next
+            lowest = minOf(lowest, next)
         }
-        throw Stop(CalProblem.UNSTABLE_IDLE)
+        // Never settled: take the quietest window. A low idle errs towards higher part power.
+        return lowest
     }
 
     private suspend fun coolDown(label: String) {
@@ -166,7 +225,7 @@ internal class CalibrationRunner(
             delay(SAMPLE_MS)
             val s = sample()
             val waited = SystemClock.elapsedRealtime() - start
-            if (waited >= COOL_MAX_MS || (waited >= COOL_MIN_MS && listener.isCool(s))) break
+            if (waited >= COOL_MAX_MS || (waited >= coolMinMs && listener.isCool(s))) break
         }
         listener.progress(step, steps, label, false)
     }
@@ -177,7 +236,7 @@ internal class CalibrationRunner(
             for (w in workers) {
                 if (!w.launch()) throw Stop(CalProblem.NOT_PINNED)
                 if (w.step.cpus.isNotEmpty() && !pinWorkers(host, w)) throw Stop(CalProblem.NOT_PINNED)
-                w.release(settleMs + measureMs + 3_000L)
+                w.release(settleMs + (if (extended) CalibrationRules.EXTENDED_MEASURE_MAX_MS else MEASURE_MS) + 3_000L)
             }
             val result = block(workers)
             if (workers.any { it.step.cpus.isNotEmpty() && !workersStayPinned(it) }) throw Stop(CalProblem.NOT_PINNED)
@@ -192,7 +251,9 @@ internal class CalibrationRunner(
 
     private suspend fun settleAndMeasure(workers: List<Workers>): Reading {
         hold(settleMs, workers)
-        return measure(measureMs, workers)
+        if (!extended) return measure(MEASURE_MS, workers)
+        val cap = CalibrationRules.measureCapMs(deadlineMs - SystemClock.elapsedRealtime(), steps - step + 1)
+        return measure(cap, workers, adaptive = true)
     }
 
     private fun shareOf(half: OppSample, full: OppSample): Float =
@@ -217,38 +278,51 @@ internal class CalibrationRunner(
         return OppSample((gpuOpps[position].freqKhz / 1000L).toInt(), achieved, r.mw - idle, r.samples, r.unitsPerSec * 10f, 1)
     }
 
-    /** Mean error of "idle + each part's curve" against the real draw of everything loaded at once. */
     /**
-     * Loads everything at once. Returns the mean error of "idle + each part's curve" over the full-load runs;
-     * those and one 50% load run are added to [out].
+     * Loads each CPU/GPU mix, adding it to [out]. Returns the mean error of "idle + each part's curve"
+     * over the runs with both fully loaded. A mix whose load cannot be pinned is skipped.
      */
     private suspend fun combinedError(
         idle: Float, points: Map<String, List<OppSample>>, half: Map<String, Float>, out: MutableList<CombinedSample>
     ): Float {
-        val base = CalibrationProfile("", "", 0L, "", false, idle, points, 0f).toBase()
+        val base = CalibrationProfile("", "", 0L, "", false, idle, points, 0f, half).toBase()
         if (base.curves.size < points.size) throw Stop(CalProblem.TOO_FEW_POINTS)
         val error = Stat()
-        // Clock share to load percent.
-        for ((share, load) in listOf(0.5f to 100, 0.75f to 100, 1f to 50, 1f to 100)) {
+        for (mix in CalibrationRules.mixes(extended)) {
             coolDown("both")
             for (p in policies) {
                 val freqs = p.availableFreqsKhz.sorted()
-                setCpu(p, freqs[(freqs.lastIndex * share).toInt()])
+                setCpu(p, freqs[(freqs.lastIndex * mix.cpuClock).toInt()])
             }
-            setGpu((gpuOpps.lastIndex * share).toInt())
-            val tests = listOf(
-                BenchStep("cal", BenchKind.CPU_ALL, policies.flatMap { it.relatedCpus }.sorted(), load),
-                BenchStep("cal", BenchKind.GPU, emptyList(), load)
+            setGpu((gpuOpps.lastIndex * mix.gpuClock).toInt())
+            val tests = listOfNotNull(
+                if (mix.cpuLoad > 0) BenchStep("cal", BenchKind.CPU_ALL, policies.flatMap { it.relatedCpus }.sorted(), mix.cpuLoad) else null,
+                if (mix.gpuLoad > 0) BenchStep("cal", BenchKind.GPU, emptyList(), mix.gpuLoad) else null
             )
-            val r = loaded(tests) { settleAndMeasure(it) }
-            lowestEverything()
+            val r = try {
+                loaded(tests) { settleAndMeasure(it) }
+            } catch (s: Stop) {
+                if (s.problem != CalProblem.NOT_PINNED) throw s
+                continue
+            } finally {
+                withContext(NonCancellable) { lowestEverything() }
+            }
             var predicted = idle
-            fun part(id: String, mhz: Int) =
-                base.curves.getValue(id).at(mhz).first * (if (load < 100) half.getValue(id) else 1f)
-            for (p in policies) predicted += part("cpu_${p.policyId}", r.clocks["cpu${p.policyId}"] ?: 0)
-            predicted += part("gpu", r.clocks["gpu"] ?: 0)
-            out.add(CombinedSample((share * 100).toInt(), load, predicted, r.mw))
-            if (load == 100) error.add(kotlin.math.abs(predicted - r.mw) / r.mw * 100f)
+            var cpuClock = 0f
+            fun part(id: String, mhz: Int, load: Int) =
+                base.curves.getValue(id).at(mhz).first * base.loadShare(id, load / 100f)
+            for (p in policies) {
+                val mhz = r.clocks["cpu${p.policyId}"] ?: 0
+                predicted += part("cpu_${p.policyId}", mhz, mix.cpuLoad)
+                cpuClock += mhz * 1000f / p.availableFreqsKhz.max()
+            }
+            val gpuMhz = r.clocks["gpu"] ?: 0
+            predicted += part("gpu", gpuMhz, mix.gpuLoad)
+            out.add(CombinedSample(
+                (cpuClock * 100f / policies.size).toInt(), mix.cpuLoad, predicted, r.mw,
+                (gpuMhz * 100_000f / gpuOpps.last().freqKhz).toInt(), mix.gpuLoad
+            ))
+            if (mix.cpuLoad == 100 && mix.gpuLoad == 100) error.add(kotlin.math.abs(predicted - r.mw) / r.mw * 100f)
         }
         return error.mean()
     }

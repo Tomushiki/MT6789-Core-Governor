@@ -180,7 +180,8 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             "/proc/gpufreqv2/fix_target_opp_index"
         )
 
-        val allProbePaths = oppTableCandidates + gedLoadCandidates + controlPaths
+        val legacyPaths = listOf(GpuNodes.V1_OPP_DUMP, GpuNodes.V1_VAR_DUMP, GpuNodes.V1_OPP_FREQ)
+        val allProbePaths = oppTableCandidates + gedLoadCandidates + controlPaths + legacyPaths
         val existsRes = rootShell.exec(
             allProbePaths.joinToString("; ") { p -> "[ -e '$p' ] && echo 'EXISTS:$p'" }
         )
@@ -206,8 +207,21 @@ class HardwareDiscovery(private val rootShell: RootShell) {
             }
         }
 
-        val statusPath = "/proc/gpufreqv2/gpufreq_status".takeIf { it in existing }
-        val fixOppPath = "/proc/gpufreqv2/fix_target_opp_index".takeIf { it in existing }
+        var statusPath = "/proc/gpufreqv2/gpufreq_status".takeIf { it in existing }
+        var fixOppPath = "/proc/gpufreqv2/fix_target_opp_index".takeIf { it in existing }
+
+        // v12.25.1: legacy gpufreq fallback, used only when gpufreqv2 cannot both list and pin clocks.
+        if ((parsedTable.sortedOpps.isEmpty() || fixOppPath == null) && GpuNodes.V1_OPP_DUMP in existing) {
+            val dump = rootShell.readFile(GpuNodes.V1_OPP_DUMP).orEmpty()
+            val legacy = GpuNodes.legacyTable(SysfsParsers.parseGpufreqOppTable(dump))
+            if (legacy.sortedOpps.isNotEmpty()) {
+                parsedTable = legacy
+                chosenTablePath = GpuNodes.V1_OPP_DUMP
+                statusPath = GpuNodes.V1_VAR_DUMP.takeIf { it in existing }
+                fixOppPath = GpuNodes.V1_OPP_FREQ.takeIf { it in existing }
+                notes.add("gpufreqv2 unusable; using the legacy /proc/gpufreq interface.")
+            }
+        }
         val availableGedLoadPaths = gedLoadCandidates.filter { it in existing }
 
         val sortedFreqs = parsedTable.sortedOpps.map { it.freqKhz }
@@ -228,7 +242,7 @@ class HardwareDiscovery(private val rootShell: RootShell) {
                     "(${sortedFreqs.first() / 1000}–${sortedFreqs.last() / 1000} MHz), ${parsedTable.orderDescription}. " +
                     "GED load candidates: ${availableGedLoadPaths.joinToString().ifBlank { "none" }}."
             } else {
-                "GPU OPP table empty or unavailable under /proc/gpufreqv2/."
+                "GPU OPP table empty or unavailable under /proc/gpufreqv2/ and /proc/gpufreq/."
             }
         )
 

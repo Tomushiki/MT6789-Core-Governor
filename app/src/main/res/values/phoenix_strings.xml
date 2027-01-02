@@ -11,4 +11,6 @@
     <string name="tuning_group_common">Common</string>
     <string name="tuning_group_advanced">Advanced</string>
     <string name="tuning_group_advanced_desc">Polling loop, base governors, boost extras, and per-game thread pinning.</string>
+    <string name="phoenix_burst_over">Burst overshoot</string>
+    <string name="phoenix_burst_over_desc">How far over the watt limit a burst may go while another part is held at its limit.</string>
 </resources>

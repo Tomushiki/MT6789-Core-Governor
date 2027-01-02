@@ -10,4 +10,6 @@
     <string name="tuning_group_common">Umum</string>
     <string name="tuning_group_advanced">Lanjutan</string>
     <string name="tuning_group_advanced_desc">Loop polling, governor dasar, fitur boost tambahan, dan thread game.</string>
+    <string name="phoenix_burst_over">Lonjakan burst</string>
+    <string name="phoenix_burst_over_desc">Seberapa jauh burst boleh melewati batas watt saat bagian lain sedang dibatasi.</string>
 </resources>

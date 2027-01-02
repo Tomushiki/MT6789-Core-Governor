@@ -85,7 +85,6 @@ object SessionExport {
     private fun fieldDisplayName(key: String): String = when (key) {
         SessionTweakSnapshot.KEY_POWER_LIMIT -> "Power limit"
         SessionTweakSnapshot.KEY_POWER_TIMING -> "Power timing"
-        SessionTweakSnapshot.KEY_SMOOTH_POWER -> "Smooth power limit"
         SessionTweakSnapshot.KEY_TEMP_THROTTLE -> "Temp throttle"
         SessionTweakSnapshot.KEY_TEMP_REDUCTION -> "Temp reduction"
         SessionTweakSnapshot.KEY_TEMP_CURVE -> "Temp curve"

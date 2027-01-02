@@ -10,4 +10,6 @@
     <string name="tuning_group_common">Courant</string>
     <string name="tuning_group_advanced">Avancé</string>
     <string name="tuning_group_advanced_desc">Boucle de sondage, gouverneurs de base, options boost et threads de jeu.</string>
+    <string name="phoenix_burst_over">Dépassement en rafale</string>
+    <string name="phoenix_burst_over_desc">Dépassement autorisé de la limite en watts quand une autre partie est bridée.</string>
 </resources>

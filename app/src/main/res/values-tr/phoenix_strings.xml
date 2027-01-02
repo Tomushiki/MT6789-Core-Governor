@@ -10,4 +10,6 @@
     <string name="tuning_group_common">Genel</string>
     <string name="tuning_group_advanced">Gelişmiş</string>
     <string name="tuning_group_advanced_desc">Yoklama döngüsü, temel yöneticiler, ekstra hızlandırma ve oyun iş parçacıkları.</string>
+    <string name="phoenix_burst_over">Ani artış aşımı</string>
+    <string name="phoenix_burst_over_desc">Başka bir parça sınırdayken ani artışın watt sınırını ne kadar aşabileceği.</string>
 </resources>

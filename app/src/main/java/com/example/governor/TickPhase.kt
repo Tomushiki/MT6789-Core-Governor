@@ -28,7 +28,6 @@ object TickPhase {
     const val FOREGROUND = "foreground"
     const val COMPUTE = "compute"
     const val POWER = "power and temperature"
-    const val SMOOTH_GATE = "smooth limit gate"
     const val SMART_PROFILE = "smart profiles"
     const val CPU_WRITE = "cpu clocks"
     const val GPU_WRITE = "gpu clocks"
@@ -43,7 +42,6 @@ object TickPhase {
         FOREGROUND,
         COMPUTE,
         POWER,
-        SMOOTH_GATE,
         SMART_PROFILE,
         CPU_WRITE,
         GPU_WRITE,

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cal_title">Calibration</string>
-    <string name="cal_intro">Measures this phone’s real power per clock: idle, each CPU cluster, the GPU, then both. Takes about 3–5 minutes. A valid result becomes the base power model for this kernel. The thermal switch above also applies.</string>
+    <string name="cal_intro">Measures this phone’s real power per clock: idle, each CPU cluster, the GPU, then both. Takes about 6 minutes; extended takes about 10. A valid result becomes the base power model for this kernel. The thermal switch above also applies.</string>
     <string name="cal_none">Not calibrated for this kernel. The governor uses its normal power model.</string>
     <string name="cal_start">Calibrate</string>
     <string name="cal_status">Calibrated %1$s · idle %2$d mW · %3$d points · %4$d clamped · combined check off by %5$d%%</string>
@@ -28,4 +28,16 @@
     <string name="cal_half">%1$s at 50%% load: %2$d%% of full-load power</string>
     <string name="cal_combined_row">Together at %1$d%% clocks, %2$d%% load: measured %3$d mW, predicted %4$d mW</string>
     <string name="cal_start_extended">Extended calibration (longer)</string>
+    <string name="cal_mix_row">CPU %1$d%% clock %2$d%% load, GPU %3$d%% clock %4$d%% load: measured %5$d mW, parts add to %6$d mW</string>
+    <string name="phoenix_row_title">%1$s (CPU %2$d%%, GPU %3$d%%): %4$s of %5$s W</string>
+    <string name="phoenix_show_more">Show more</string>
+    <string name="phoenix_show_less">Show less</string>
+    <string name="phoenix_measured">Measured %1$s W · calibration correction ×%2$s</string>
+    <string name="phoenix_sc_full">Full load</string>
+    <string name="phoenix_sc_game">Game</string>
+    <string name="phoenix_sc_cpu_heavy">CPU heavy</string>
+    <string name="phoenix_sc_balanced">Medium</string>
+    <string name="phoenix_sc_cpu_only">CPU only</string>
+    <string name="phoenix_sc_gpu_only">GPU only</string>
+    <string name="phoenix_sc_light">Light</string>
 </resources>

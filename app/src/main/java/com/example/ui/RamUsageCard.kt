@@ -69,7 +69,8 @@ fun RamUsageCard(compressedKb: Long, onRefresh: () -> Unit) {
             }
             listOf(
                 Triple(R.string.ram_used, r.used, Color(0xFFFF5C8A)) to Triple(R.string.ram_available, r.available, Color(0xFF38D9F5)),
-                Triple(R.string.ram_free, r.free, Color(0xFF4ADE80)) to Triple(R.string.ram_total, r.total, Color(0xFFB388FF))
+                Triple(R.string.ram_free, r.free, Color(0xFF4ADE80)) to Triple(R.string.ram_total, r.total, Color(0xFFB388FF)),
+                Triple(R.string.ram_swap_used, r.swapUsed, Color(0xFFFFB340)) to Triple(R.string.ram_swap_total, r.swapTotal, Color(0xFF8AB4F8))
             ).forEach { (a, b) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(a, b).forEach { (label, value, color) ->
@@ -95,15 +96,6 @@ fun RamUsageCard(compressedKb: Long, onRefresh: () -> Unit) {
                 }
             }
             Text(stringResource(R.string.ram_explain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (r.top.isNotEmpty()) {
-                Text(stringResource(R.string.ram_top), style = MaterialTheme.typography.titleMedium)
-                r.top.forEach { (name, kb) ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        Text(gb(kb), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF5C8A))
-                    }
-                }
-            }
         }
     }
 }

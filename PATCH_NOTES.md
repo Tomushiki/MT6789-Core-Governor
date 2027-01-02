@@ -1,3 +1,33 @@
+# 13.0.0 - everything since 12.3.0
+
+### Phoenix Boost and power
+- Power throttling is now part of Phoenix Boost. It works with Phoenix Boost on, on a calibrated phone, with the
+  screen on and on battery. A saved watt limit turns Phoenix Boost on once after updating.
+- The power limit wins over the base clock: clocks go under base when nothing else fits.
+- Phoenix climbs to the watt limit about four times faster, remembers steady moments to correct its estimates,
+  and holds its clocks once the draw settles near the limit.
+- Sustain time above limit is back (50 ms to 5 s), with up to 1.5x the watt limit allowed for that long.
+- Busy parts can borrow watts from relaxed ones, quiet parts hand their share over faster, and the cluster
+  running the on-screen app is favoured (App focus switch, on by default).
+- App profiles no longer lower ceilings while Phoenix holds a watt limit.
+- Launch and GPU bursts only follow real new load. New "Burst overshoot" slider (default 15%).
+- Past the temperature limit the base clock is released gradually over 3 C and returns slowly on cooling.
+- Extended calibration measures more clocks and CPU/GPU mixes in about 10 minutes. Recalibrate to use it.
+- Removed: Smart power priority, the smooth power limit, the step-down power controller and their settings.
+
+### New features
+- Resources tab: CPU, memory, swap, disk, network and GPU graphs, per-core use, a Hardware card with chipset and
+  GPU names, optional 5 or 10 minute history, and a Task Manager style process list.
+- Floodgate: charge limit (20-100%), bypass or power-input cut, and a separate limit while chosen apps are open.
+  The charging method is based on a community module whose author I couldn't reach.
+- Updates can be downloaded and installed from inside the app.
+- Minimal overlay: optional clock speeds in large text, lined up with the bars.
+
+### Device support
+- GPU support for older MediaTek chips with the legacy /proc/gpufreq driver (e.g. Helio G90).
+
+---
+
 # 9.3.1 - touch wake, GPU spikes/overrides/governor, base governors
 
 Not fully built locally (no Android SDK/Gradle cache in the working environment); pure policy/object files and

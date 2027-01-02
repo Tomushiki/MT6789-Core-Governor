@@ -84,7 +84,6 @@ import com.example.model.TelemetryState
 import com.example.ui.components.EcuCard
 import com.example.ui.components.FrequencyRangeBar
 import com.example.ui.components.StatusPill
-import com.example.ui.components.TelemetryHistoryGraph
 import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.MonoMetricStyle
 import java.util.Locale
@@ -437,12 +436,7 @@ fun MonitorScreen(
             }
         }
 
-        // 5. Telemetry History Graph
-        item {
-            EcuCard {
-                TelemetryHistoryGraph(history = telemetry.history)
-            }
-        }
+        // v12.25: the Telemetry History Graph moved to the Resources > Performance page.
 
         // 6. Per-Cluster CPU Cards
         if (telemetry.clusters.isNotEmpty()) {

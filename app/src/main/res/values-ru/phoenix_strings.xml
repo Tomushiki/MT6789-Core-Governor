@@ -10,4 +10,6 @@
     <string name="tuning_group_common">Основное</string>
     <string name="tuning_group_advanced">Расширенное</string>
     <string name="tuning_group_advanced_desc">Цикл опроса, базовые губернаторы, доп. ускорение и потоки игр.</string>
+    <string name="phoenix_burst_over">Превышение при всплеске</string>
+    <string name="phoenix_burst_over_desc">Насколько всплеск может превысить лимит ватт, пока другой узел ограничен.</string>
 </resources>

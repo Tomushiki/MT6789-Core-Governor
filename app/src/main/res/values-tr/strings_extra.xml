@@ -232,15 +232,8 @@
     <string name="agree_enable_desc">Her iki sınır da birleştirilir: Daha güçlü olan kesim temeldir ve daha zayıf olan yine de bir pay ekler. Kapalı = En düşük limit tek başına kazanır (eski davranış).</string>
     <string name="agree_blend">Daha zayıf limit ekler</string>
     <string name="agree_blend_desc">Daha zayıf sınırın kesiminin ne kadarı daha güçlü olanın üstüne eklenir. Sıfırda en düşük limit tek başına kazanır; üstte ikisi neredeyse birbirine ekleniyor.</string>
-    <string name="budget_header">DÜZLEŞTİRİLMİŞ LİMİT BÜTÇE</string>
-    <string name="budget_enable">Bütçeye duyarlı yumuşak limit</string>
-    <string name="budget_enable_desc">Düzgün sınırlayıcı, termal ve güç sınırlarını bir arada planlar. Termal frekans anlamını korur, güç watt bütçesini korur ve her ikisi de duyulur. Çekiş limitin altındayken kullanılmadan bırakılan enerji, bir süreliğine tasarruf edilir ve kısa bir ekstra boşluk payına harcanır. Sorunsuz güç sınırının açık olması gerekiyor. Kapalı = önceki yumuşak davranış.</string>
     <string name="budget_over">Tasarruf edilen enerjiden ekstra boşluk payı</string>
     <string name="budget_over_desc">Tasarruf edilen enerji devam ederken çoğu parça güç bütçesinin üzerinde çalışabilir. Tasarruf, kullanılmayan bütçenin yaklaşık bir saniyesidir ve harcandıkça tükenir, dolayısıyla ortalama sınırda kalır. 0 = asla bütçenin üstüne çıkmayın.</string>
-    <string name="power_split_enable">Güce duyarlı CPU/GPU ayrımı</string>
-    <string name="power_split_enable_desc">CPU ve GPU arasındaki güç sınırını, yüke dayalı bir tahmin yerine güç modelinin mevcut frekans ve yükteki kendi tahminlerinden ayırır. Tahminler, ölçülen watt eksi telefonun geri kalan kısmı (ekran, radyolar; yavaş öğrenilir) şeklinde ölçeklendirilir ve watt bütçesi aynı oranda paylaşılır, böylece parçalar birlikte sizin sınırınızda kalır. Modelin henüz çok iyi bilmediği bir kısım ise eski tahminini koruyor. Bileşene duyarlı güç sınırına ihtiyaç duyar; Watt bütçesi aynı zamanda bütçeye duyarlı pürüzsüz limite de ihtiyaç duyar. Kapalı = önceki davranış.</string>
-    <string name="smart_priority_enable">Akıllı güç önceliği</string>
-    <string name="smart_priority_enable_desc">Güç sınırının kesilmesi gerektiğinde, önce arka plan ağırlıklı CPU kümelerini, ardından yedek boşluk payına sahip parçaları ve en son ön plandaki oyun kümesini/GPU\'yu indirin. Serbest boşluk payı oyunun ihtiyaç duyduğu şeylere verilir. Öğrenilen güç haritasını ve mevcut taramadan küme başına ucuz bir arka plan tahminini kullanır; tahminler yalnızca son model hatası küçük olduğunda biraz erken hareket eder ve ölçülen beraberlik her zaman son sözü söyler. Güç kısma işleminin açılması gerekiyor. Kapalı = önceki davranış.</string>
     <string name="power_split_live">Şimdi: CPU %1$.1f W · GPU %2$.1f W · telefonun geri kalanı %3$.1f W</string>
     <string name="power_split_waiting">Güç sınırı aktif ancak model henüz gerçek bir bölünme için yeterince emin değil. Şimdilik yüke dayalı tahmin kullanılıyor.</string>
     <string name="scores_header">Topluluk liderlik tablosu</string>

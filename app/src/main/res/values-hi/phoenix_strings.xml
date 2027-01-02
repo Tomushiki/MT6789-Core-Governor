@@ -10,4 +10,6 @@
     <string name="tuning_group_common">सामान्य</string>
     <string name="tuning_group_advanced">उन्नत</string>
     <string name="tuning_group_advanced_desc">पोलिंग लूप, बेस गवर्नर, बूस्ट एक्स्ट्रा और प्रति-गेम थ्रेड पिनिंग।</string>
+    <string name="phoenix_burst_over">बर्स्ट ओवरशूट</string>
+    <string name="phoenix_burst_over_desc">दूसरा हिस्सा सीमित होने पर बर्स्ट वॉट सीमा से कितना ऊपर जा सकता है।</string>
 </resources>

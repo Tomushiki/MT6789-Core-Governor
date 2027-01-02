@@ -22,12 +22,6 @@
     <string name="tuning_overlay_style_bg_opacity">Độ mờ nền</string>
     <string name="tuning_overlay_style_bg_opacity_desc">Chỉ nền của lớp phủ này. Thanh độ mờ nền chính đặt cả ba, sau đó tinh chỉnh tại đây.</string>
     <string name="tuning_overlay_style_reset_pos">Đặt lại vị trí %1$s</string>
-    <string name="power_smooth_min_conf">Giới hạn mượt: độ tin cậy mô hình tối thiểu</string>
-    <string name="power_smooth_min_conf_desc">Độ tin cậy trung bình của mô hình cần có trước khi giới hạn mượt luân phiên giữa hai bậc. Thấp = vào cuộc sớm hơn (kém chính xác), cao = chờ mô hình được huấn luyện tốt hơn. Nhật ký hiển thị mức trung bình hiện tại khi chưa hoạt động.</string>
-    <string name="power_smooth_fix_drift">Giới hạn mượt: sửa ghi đè của kernel</string>
-    <string name="power_smooth_fix_drift_desc">Khi kernel hoặc mã của hãng thay đổi giới hạn tần số phía sau giới hạn mượt, giá trị được ghi lại (tối đa mỗi 0,4 giây cho mỗi cụm, không bao giờ khi đang có giới hạn nhiệt). Tắt = ghi đè vẫn giữ đến lần chuyển tiếp theo. Nhật ký cho biết đã sửa bao nhiêu lần (CpuDrift).</string>
-    <string name="power_smooth">Giới hạn công suất mượt</string>
-    <string name="power_smooth_desc">Thay vì đứng yên ở một bậc tần số, chuyển nhanh giữa hai bậc liền kề để công suất trung bình rơi vào đúng giới hạn. Một bộ đếm giờ nhanh riêng thực hiện việc chuyển, nên hoạt động với mọi chu kỳ thăm dò bình thường. Cũng làm mượt các giới hạn nhiệt (không cắt theo watt ở đó). Cần mô hình công suất đáng tin; nếu không sẽ dùng giới hạn thường. Xem nhật ký (SmoothLimit).</string>
     <string name="batt_chg_bands_title">Thời gian sạc theo công suất</string>
     <string name="batt_chg_bands_session">Phiên: %1$s</string>
     <string name="batt_chg_bands_lifetime">Tổng: %1$s</string>

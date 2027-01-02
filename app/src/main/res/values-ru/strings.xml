@@ -183,7 +183,7 @@
     <string name="monitor_actual_mhz">факт. %1$d MHz</string>
     <string name="monitor_range_mhz">Диапазон: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">Потолок: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (фиксация OPP gpufreqv2)</string>
+    <string name="monitor_gpu_header">GPU (фиксация OPP)</string>
     <string name="monitor_probe">поиск</string>
     <string name="monitor_gpu_load">Нагр. %1$d%% (сглаж. %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">цель %1$dM • idx %2$d (поз. %3$d)</string>
@@ -457,7 +457,7 @@
     <string name="tuning_gpu_min_freq">Мин. частота GPU</string>
     <string name="tuning_gpu_min_desc">Минимальная позиция OPP GPU, разрешённая в режиме «%1$s».</string>
     <string name="tuning_gpu_max_freq">Макс. частота GPU</string>
-    <string name="tuning_gpu_max_desc">Максимальная позиция OPP GPU, фиксируемая через /proc/gpufreqv2/fix_target_opp_index.</string>
+    <string name="tuning_gpu_max_desc">Максимальная позиция OPP GPU, фиксируемая через /proc/gpufreq*.</string>
     <string name="tuning_control_header">ЦИКЛ УПРАВЛЕНИЯ И ОТКЛИК (%1$s)</string>
     <string name="tuning_poll_interval">Интервал опроса</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -578,7 +578,6 @@
     <string name="power_live_disch">Сейчас: %1$s W</string>
     <string name="power_live_unknown">Сейчас: -- W</string>
     <string name="power_enable">Включить лимит по мощности</string>
-    <string name="power_enable_desc">Плавно снижает потолок частот при длительном превышении заданного ваттажа для предотвращения перегрева.</string>
     <string name="power_comp_aware">Умное разделение по компонентам</string>
     <string name="power_comp_aware_desc">При превышении бюджета сильнее ограничивает более прожорливый компонент (CPU или GPU, и самый нагруженный кластер CPU).</string>
     <string name="power_limit">Лимит потребляемой мощности</string>
@@ -644,9 +643,9 @@
     <string name="opp_refresh_cd">Обновить таблицу OPP</string>
     <string name="opp_empty">Записи GPU OPP ещё не считаны. Убедитесь, что выдан root, и обновите.</string>
     <string name="opp_probe_btn">Сканировать таблицу OPP</string>
-    <string name="opp_raw_header">ЖИВОЙ /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">ЖИВОЙ /proc/gpufreq*</string>
     <string name="opp_parsed">Разобрано: %1$s • %2$s</string>
-    <string name="opp_empty_raw">Нажмите Обновить или запустите CoreGovernor для просмотра /proc/gpufreqv2/gpufreq_status.</string>
+    <string name="opp_empty_raw">Нажмите Обновить или запустите CoreGovernor для просмотра /proc/gpufreq*.</string>
     <string name="opp_ged_load">Нагрузка GED: %1$s</string>
     <string name="opp_real_detail">Реальный индекс OPP: [%1$d]  •  Напр.: %2$s</string>
     <string name="opp_pill_live">АКТИВ</string>
@@ -864,7 +863,6 @@
     <string name="snap_power_limit">Лимит мощности</string>
     <string name="snap_power_timing">Тайминг лимита мощности</string>
     <string name="snap_ram_pin">Фиксация макс. ОЗУ</string>
-    <string name="snap_smooth_power">Плавный лимит мощности</string>
     <string name="snap_stutter_hunter">Охотник за статтерами</string>
     <string name="snap_temp_curve">Кривая троттлинга</string>
     <string name="snap_temp_reaction">Скорость реакции нагрева</string>
@@ -1188,14 +1186,15 @@
     <string name="ram_available">Доступно</string>
     <string name="ram_free">Свободно</string>
     <string name="ram_total">Всего</string>
+    <string name="ram_swap_used">Занято подкачки</string>
+    <string name="ram_swap_total">Всего подкачки</string>
     <string name="ram_apps">Приложения и службы</string>
     <string name="ram_cache">Кэш файлов (освобождаемый)</string>
     <string name="ram_shared">Общая память и графические буферы</string>
     <string name="ram_compressed">Пул ZRAM и Zswap</string>
     <string name="ram_kernel">Ядро</string>
     <string name="ram_other">Драйверы, GPU и прочее</string>
-    <string name="ram_top">Самые крупные процессы</string>
-    <string name="ram_explain">Свободно — это пустая RAM. Доступно включает кэш, который Android может вернуть. Занято = всего минус доступно. Размеры процессов включают общие страницы и пересекаются.</string>
+    <string name="ram_explain">Свободно — это пустая RAM. Доступно включает кэш, который Android может вернуть. Занято = всего минус доступно.</string>
     <string name="ram_swap_title">Подкачка и сжатие</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->

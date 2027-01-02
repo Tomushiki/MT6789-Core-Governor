@@ -22,12 +22,6 @@
     <string name="tuning_overlay_style_bg_opacity">عتامة الخلفية</string>
     <string name="tuning_overlay_style_bg_opacity_desc">خلفية هذا التراكب فقط. شريط عتامة الخلفية الرئيسي يضبط الثلاثة، ثم اضبط هنا بدقة.</string>
     <string name="tuning_overlay_style_reset_pos">إعادة ضبط موضع %1$s</string>
-    <string name="power_smooth_min_conf">الحد السلس: أدنى ثقة للنموذج</string>
-    <string name="power_smooth_min_conf_desc">متوسط ثقة النموذج المطلوب قبل أن يتناوب الحد السلس بين خطوتين. أقل = يبدأ أبكر (أقل دقة)، أعلى = ينتظر نموذجًا أفضل تدريبًا. يعرض السجل المتوسط الحالي عندما لا يكون نشطًا.</string>
-    <string name="power_smooth_fix_drift">الحد السلس: إصلاح تجاوزات النواة</string>
-    <string name="power_smooth_fix_drift_desc">عندما تغيّر النواة أو شيفرة المصنّع حدود التردد خلف الحد السلس، تُكتب القيمة مجددًا (مرة كل 0.4 ثانية كحد أقصى لكل عنقود، ولا تُكتب أبدًا أثناء تفعيل حد حراري). متوقف = يبقى التجاوز حتى التبديل التالي. يعرض السجل عدد ما تم إصلاحه (CpuDrift).</string>
-    <string name="power_smooth">حد الطاقة السلس</string>
-    <string name="power_smooth_desc">بدلًا من البقاء عند خطوة تردد واحدة، يبدّل بسرعة بين خطوتين متجاورتين ليستقر متوسط الطاقة عند الحد. مؤقت سريع منفصل يتولى التبديل، لذلك يعمل مع أي فاصل استطلاع عادي. يُنعّم أيضًا الحدود الحرارية (بلا تقليم بالواط هناك). يحتاج إلى نموذج طاقة واثق؛ وإلا يُستخدم الحد العادي. راجع السجل (SmoothLimit).</string>
     <string name="batt_chg_bands_title">وقت الشحن حسب الطاقة</string>
     <string name="batt_chg_bands_session">الجلسة: %1$s</string>
     <string name="batt_chg_bands_lifetime">الإجمالي: %1$s</string>

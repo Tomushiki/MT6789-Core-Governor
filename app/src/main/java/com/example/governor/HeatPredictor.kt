@@ -6,7 +6,7 @@ class HeatPredictor {
     private val temps = ArrayDeque<Float>()
     private var cutPct = 0f
 
-    fun reset() { times.clear(); temps.clear(); cutPct = 0f }
+    fun reset() { rateCPerS = 0f; times.clear(); temps.clear(); cutPct = 0f }
 
     /** Degrees C per second, least squares over the window; 0 until there is enough data. */
     private fun slope(): Float {
@@ -21,6 +21,10 @@ class HeatPredictor {
         return if (den > 0.0) (num / den).toFloat() else 0f
     }
 
+    /** Latest temperature slope in C per second, 0 until there is enough history. */
+    var rateCPerS = 0f
+        private set
+
     /** Returns the cap in percent (100 = no early cut). */
     fun step(nowMs: Long, tempC: Float, startC: Float, fullC: Float, leadS: Float, maxCutPct: Float): Float {
         if (tempC <= 0f || tempC >= 150f) { reset(); return 100f }
@@ -28,6 +32,7 @@ class HeatPredictor {
         times.addLast(nowMs); temps.addLast(tempC)
         while (times.size > 2 && nowMs - times.first() > WINDOW_MS) { times.removeFirst(); temps.removeFirst() }
         val rate = slope()
+        rateCPerS = rate
         // Below the start the target is the start; inside the band it is the full-throttle point.
         val limit = if (tempC < startC) startC else fullC
         var target = 0f

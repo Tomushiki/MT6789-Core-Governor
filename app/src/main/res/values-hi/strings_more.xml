@@ -22,12 +22,6 @@
     <string name="tuning_overlay_style_bg_opacity">बैकग्राउंड अपारदर्शिता</string>
     <string name="tuning_overlay_style_bg_opacity_desc">सिर्फ़ इस ओवरले का बैकग्राउंड। मुख्य बैकग्राउंड अपारदर्शिता स्लाइडर तीनों को सेट करता है, फिर यहाँ बारीकी से ठीक करें।</string>
     <string name="tuning_overlay_style_reset_pos">%1$s की स्थिति रीसेट करें</string>
-    <string name="power_smooth_min_conf">स्मूद लिमिट: न्यूनतम मॉडल भरोसा</string>
-    <string name="power_smooth_min_conf_desc">स्मूद लिमिट के दो चरणों के बीच बदलने से पहले ज़रूरी औसत मॉडल भरोसा। कम = जल्दी शुरू होता है (कम सटीक), ज़्यादा = बेहतर प्रशिक्षित मॉडल का इंतज़ार करता है। सक्रिय न होने पर लॉग मौजूदा औसत दिखाता है।</string>
-    <string name="power_smooth_fix_drift">स्मूद लिमिट: कर्नेल ओवरराइड ठीक करें</string>
-    <string name="power_smooth_fix_drift_desc">जब कर्नेल या वेंडर कोड स्मूद लिमिट के पीछे फ़्रीक्वेंसी सीमाएँ बदल देता है, तो मान फिर से लिखा जाता है (प्रति क्लस्टर अधिकतम हर 0.4 सेकंड में, तापमान सीमा सक्रिय होने पर कभी नहीं)। बंद = ओवरराइड अगले स्विच तक बना रहता है। लॉग दिखाता है कि कितने ठीक किए गए (CpuDrift)।</string>
-    <string name="power_smooth">स्मूद पावर लिमिट</string>
-    <string name="power_smooth_desc">एक ही फ़्रीक्वेंसी चरण पर टिके रहने के बजाय दो पड़ोसी चरणों के बीच तेज़ी से बदलता है ताकि औसत पावर सीमा पर आए। स्विचिंग एक अलग तेज़ टाइमर करता है, इसलिए यह किसी भी सामान्य पोल अंतराल के साथ काम करता है। थर्मल सीमाओं को भी स्मूद करता है (वहाँ वॉट-आधारित ट्रिम नहीं)। भरोसेमंद पावर मॉडल चाहिए; वरना सामान्य सीमा इस्तेमाल होती है। लॉग देखें (SmoothLimit)।</string>
     <string name="batt_chg_bands_title">पावर के अनुसार चार्ज समय</string>
     <string name="batt_chg_bands_session">सत्र: %1$s</string>
     <string name="batt_chg_bands_lifetime">कुल: %1$s</string>

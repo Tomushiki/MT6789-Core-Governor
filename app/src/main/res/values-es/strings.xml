@@ -183,7 +183,7 @@
     <string name="monitor_actual_mhz">real %1$d MHz</string>
     <string name="monitor_range_mhz">Rango: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">Límite: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (Fijación OPP gpufreqv2)</string>
+    <string name="monitor_gpu_header">GPU (Fijación OPP)</string>
     <string name="monitor_probe">sondear</string>
     <string name="monitor_gpu_load">Carga %1$d%% (suave %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">objetivo %1$dM • idx %2$d (pos %3$d)</string>
@@ -457,7 +457,7 @@
     <string name="tuning_gpu_min_freq">Frecuencia mínima GPU</string>
     <string name="tuning_gpu_min_desc">Posición OPP mínima permitida en modo %1$s.</string>
     <string name="tuning_gpu_max_freq">Frecuencia máxima GPU</string>
-    <string name="tuning_gpu_max_desc">Posición OPP máxima fijada mediante /proc/gpufreqv2/fix_target_opp_index.</string>
+    <string name="tuning_gpu_max_desc">Posición OPP máxima fijada mediante /proc/gpufreq*.</string>
     <string name="tuning_control_header">BUCLE DE CONTROL Y RESPUESTA (%1$s)</string>
     <string name="tuning_poll_interval">Intervalo de sondeo</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -578,7 +578,6 @@
     <string name="power_live_disch">En vivo: %1$s W</string>
     <string name="power_live_unknown">En vivo: -- W</string>
     <string name="power_enable">Activar limitación de potencia</string>
-    <string name="power_enable_desc">Baja suavemente los techos si el consumo sostenido supera tu presupuesto para evitar calentamiento.</string>
     <string name="power_comp_aware">Reparto inteligente por componente</string>
     <string name="power_comp_aware_desc">Al superar el límite, limita más al consumidor más pesado (CPU o GPU y clúster más ocupado).</string>
     <string name="power_limit">Límite de presupuesto eléctrico</string>
@@ -644,9 +643,9 @@
     <string name="opp_refresh_cd">Actualizar tabla OPP</string>
     <string name="opp_empty">Sin entradas OPP aún. Asegúrate de tener root y actualiza.</string>
     <string name="opp_probe_btn">Sondear tabla OPP</string>
-    <string name="opp_raw_header">EN VIVO /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">EN VIVO /proc/gpufreq*</string>
     <string name="opp_parsed">Analizado: %1$s • %2$s</string>
-    <string name="opp_empty_raw">Toca Actualizar o inicia CoreGovernor para ver la salida en vivo de /proc/gpufreqv2/gpufreq_status.</string>
+    <string name="opp_empty_raw">Toca Actualizar o inicia CoreGovernor para ver la salida en vivo de /proc/gpufreq*.</string>
     <string name="opp_ged_load">Carga GED: %1$s</string>
     <string name="opp_real_detail">Índice OPP real: [%1$d]  •  Volt: %2$s</string>
     <string name="opp_pill_live">EN VIVO</string>
@@ -848,7 +847,6 @@
     <string name="snap_power_limit">Límite de potencia</string>
     <string name="snap_power_timing">Temporización de potencia</string>
     <string name="snap_ram_pin">Fijar RAM al máximo</string>
-    <string name="snap_smooth_power">Límite de potencia suave</string>
     <string name="snap_stutter_hunter">Cazador de tirones</string>
     <string name="snap_temp_curve">Curva térmica</string>
     <string name="snap_temp_reaction">Reacción térmica</string>
@@ -1172,14 +1170,15 @@
     <string name="ram_available">Disponible</string>
     <string name="ram_free">Libre</string>
     <string name="ram_total">Total</string>
+    <string name="ram_swap_used">Swap usado</string>
+    <string name="ram_swap_total">Swap total</string>
     <string name="ram_apps">Apps y servicios</string>
     <string name="ram_cache">Archivos en caché (recuperable)</string>
     <string name="ram_shared">Memoria compartida y búferes gráficos</string>
     <string name="ram_compressed">Reserva de ZRAM y Zswap</string>
     <string name="ram_kernel">Kernel</string>
     <string name="ram_other">Controladores, GPU y otros</string>
-    <string name="ram_top">Procesos más grandes</string>
-    <string name="ram_explain">Libre es RAM sin nada. Disponible incluye la caché que Android puede recuperar. En uso = Total menos Disponible. Los tamaños de procesos incluyen páginas compartidas y se solapan.</string>
+    <string name="ram_explain">Libre es RAM sin nada. Disponible incluye la caché que Android puede recuperar. En uso = Total menos Disponible.</string>
     <string name="ram_swap_title">Intercambio y compresión</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->

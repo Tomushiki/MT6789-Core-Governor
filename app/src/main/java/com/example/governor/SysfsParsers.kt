@@ -81,6 +81,7 @@ object SysfsParsers {
         """\[GPU-OPP\]\s+Index:\s*(-?\d+)\b(?:[^\r\n]*?\bFreq:\s*(\d+))?""",
         RegexOption.IGNORE_CASE
     )
+    private val LEGACY_CUR_OPP = Regex("""g_cur_opp_idx\s*=\s*(-?\d+),\s*g_cur_opp_freq\s*=\s*(\d+)""")
     private val STATUS_FREQ_REGEX = Regex("""(?:cur_freq|current\s+freq|gpu_freq|freq)\s*[:=]\s*(\d+)\s*(khz|mhz)?""", RegexOption.IGNORE_CASE)
     private val STATUS_UTIL_REGEX = Regex("""(?:loading|util(?:ization)?|busy)\s*[:=]\s*(\d+(?:\.\d+)?)\s*%?""", RegexOption.IGNORE_CASE)
     private val GPU_UTIL_NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)""")
@@ -294,8 +295,13 @@ object SysfsParsers {
         var oppIdx: Int? = null
         var utilPct: Float? = null
 
+        val legacy = LEGACY_CUR_OPP.find(raw)
         val mtk = MTK_GPU_OPP_LINE.find(raw)
-        if (mtk != null) {
+        if (legacy != null) {
+            // Legacy var_dump also prints clock-meter and PLL "freq" values; only the current OPP counts.
+            oppIdx = legacy.groupValues[1].toIntOrNull()?.takeIf { it >= 0 }
+            freqKhz = legacy.groupValues[2].toLongOrNull()?.takeIf { it > 0L }
+        } else if (mtk != null) {
             // v9.3.1: only a real, non-negative OPP index is trusted; never invent one from frequency.
             val idx = mtk.groupValues.getOrNull(1)?.toIntOrNull()
             if (idx != null && idx >= 0) oppIdx = idx

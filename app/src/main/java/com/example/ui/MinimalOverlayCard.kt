@@ -51,6 +51,13 @@ fun MinimalOverlayCard(config: GovernorConfig) {
             testTag = "overlay_minimal_own_peak"
         )
         SettingSwitchRow(
+            title = stringResource(R.string.minimal_clocks),
+            explanation = stringResource(R.string.minimal_clocks_desc),
+            checked = config.minimalClocks,
+            onCheckedChange = { on -> update { it.copy(minimalClocks = on) } },
+            testTag = "overlay_minimal_clocks"
+        )
+        SettingSwitchRow(
             title = stringResource(R.string.minimal_power),
             explanation = stringResource(R.string.minimal_power_desc),
             checked = config.minimalPower,

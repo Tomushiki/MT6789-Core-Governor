@@ -183,7 +183,7 @@
     <string name="monitor_actual_mhz">gerçek %1$d MHz</string>
     <string name="monitor_range_mhz">Aralık: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">Tavan: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (gpufreqv2 OPP Sabitleme)</string>
+    <string name="monitor_gpu_header">GPU (OPP Sabitleme)</string>
     <string name="monitor_probe">tara</string>
     <string name="monitor_gpu_load">Yük %1$d%% (yumuşak %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">hedef %1$dM • idx %2$d (konum %3$d)</string>
@@ -457,7 +457,7 @@
     <string name="tuning_gpu_min_freq">GPU Minimum Frekansı</string>
     <string name="tuning_gpu_min_desc">%1$s modunda izin verilen en düşük GPU OPP konumu.</string>
     <string name="tuning_gpu_max_freq">GPU Maksimum Frekansı</string>
-    <string name="tuning_gpu_max_desc">/proc/gpufreqv2/fix_target_opp_index üzerinden sabitlenen en yüksek GPU OPP konumu.</string>
+    <string name="tuning_gpu_max_desc">/proc/gpufreq* üzerinden sabitlenen en yüksek GPU OPP konumu.</string>
     <string name="tuning_control_header">KONTROL DÖNGÜSÜ VE TEPKİ (%1$s)</string>
     <string name="tuning_poll_interval">Yoklama Aralığı</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -578,7 +578,6 @@
     <string name="power_live_disch">Anlık: %1$s W</string>
     <string name="power_live_unknown">Anlık: -- W</string>
     <string name="power_enable">Güç Kısmasını Etkinleştir</string>
-    <string name="power_enable_desc">Isı birikimini önlemek için sürekli watt tüketimi bütçenizin üzerinde kaldığında saat tavanlarını nazikçe düşürür.</string>
     <string name="power_comp_aware">Bileşene göre akıllı bölme</string>
     <string name="power_comp_aware_desc">Güç sınırın üzerindeyken daha ağır tüketiciyi (CPU veya GPU ve en meşgul CPU kümesi) daha fazla kısar.</string>
     <string name="power_limit">Güç Bütçesi Sınırı</string>
@@ -644,9 +643,9 @@
     <string name="opp_refresh_cd">OPP tablosunu yenile</string>
     <string name="opp_empty">Henüz GPU OPP kaydı ayrıştırılmadı. Root izni verildiğinden emin olup yenileyin.</string>
     <string name="opp_probe_btn">OPP Tablosunu Tara</string>
-    <string name="opp_raw_header">CANLI /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">CANLI /proc/gpufreq*</string>
     <string name="opp_parsed">Ayrıştırılan: %1$s • %2$s</string>
-    <string name="opp_empty_raw">Canlı /proc/gpufreqv2/gpufreq_status çıktısını incelemek için Yenile\'ye dokunun veya CoreGovernor\'ı başlatın.</string>
+    <string name="opp_empty_raw">Canlı /proc/gpufreq* çıktısını incelemek için Yenile\'ye dokunun veya CoreGovernor\'ı başlatın.</string>
     <string name="opp_ged_load">GED Yükü: %1$s</string>
     <string name="opp_real_detail">Gerçek OPP Dizini: [%1$d]  •  Voltaj: %2$s</string>
     <string name="opp_pill_live">CANLI</string>
@@ -848,7 +847,6 @@
     <string name="snap_power_limit">Güç sınırı</string>
     <string name="snap_power_timing">Güç zamanlaması</string>
     <string name="snap_ram_pin">RAM en yüksek sabit</string>
-    <string name="snap_smooth_power">Yumuşak güç sınırı</string>
     <string name="snap_stutter_hunter">Takılma Avcısı</string>
     <string name="snap_temp_curve">Sıcaklık eğrisi</string>
     <string name="snap_temp_reaction">Sıcaklık tepkisi</string>
@@ -1172,14 +1170,15 @@
     <string name="ram_available">Kullanılabilir</string>
     <string name="ram_free">Boş</string>
     <string name="ram_total">Toplam</string>
+    <string name="ram_swap_used">Kullanılan takas</string>
+    <string name="ram_swap_total">Toplam takas</string>
     <string name="ram_apps">Uygulamalar ve hizmetler</string>
     <string name="ram_cache">Önbellek dosyaları (geri alınabilir)</string>
     <string name="ram_shared">Paylaşılan bellek ve grafik arabellekleri</string>
     <string name="ram_compressed">ZRAM ve Zswap havuzu</string>
     <string name="ram_kernel">Çekirdek</string>
     <string name="ram_other">Sürücüler, GPU ve diğer</string>
-    <string name="ram_top">En büyük işlemler</string>
-    <string name="ram_explain">Boş, hiçbir şey tutmayan RAM’dir. Kullanılabilir, Android’in geri alabileceği önbelleği de içerir. Kullanımda = Toplam eksi Kullanılabilir. İşlem boyutları paylaşılan sayfaları içerir ve çakışır.</string>
+    <string name="ram_explain">Boş, hiçbir şey tutmayan RAM’dir. Kullanılabilir, Android’in geri alabileceği önbelleği de içerir. Kullanımda = Toplam eksi Kullanılabilir.</string>
     <string name="ram_swap_title">Takas ve sıkıştırma</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->

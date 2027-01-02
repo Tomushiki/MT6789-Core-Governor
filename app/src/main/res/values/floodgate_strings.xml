@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fg_title">FLOODGATE</string>
+    <string name="fg_enable">Charge cut-off</string>
+    <string name="fg_enable_desc">Stops charging at your limit. Works while the governor is running.</string>
+    <string name="fg_off">Start the governor to use this.</string>
+    <string name="fg_unsupported">This phone has no supported charging control.</string>
+    <string name="fg_idle">Waiting for a charger.</string>
+    <string name="fg_charging">Charging up to the limit.</string>
+    <string name="fg_holding">Holding: charging is stopped.</string>
+    <string name="fg_failed">This method did not stop charging here. Try the other one.</string>
+    <string name="fg_limit">Charge limit</string>
+    <string name="fg_limit_desc">100% means normal charging.</string>
+    <string name="fg_path">Cut power input</string>
+    <string name="fg_path_desc">Off: bypass, the charger runs the phone. On: the phone runs on battery.</string>
+    <string name="fg_apps">Apps with their own limit (%1$d)</string>
+    <string name="fg_app_limit">Limit while those apps are open</string>
+    <string name="fg_app_limit_desc">For example, a low value bypasses the battery while gaming.</string>
+</resources>

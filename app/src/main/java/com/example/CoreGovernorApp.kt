@@ -19,9 +19,12 @@ import android.app.Application
 import android.content.Context
 import com.example.data.LocaleHelper
 import com.example.governor.GovernorEngine
+import com.example.governor.ResourceHistoryStore
 
 class CoreGovernorApp : Application() {
     val engine: GovernorEngine by lazy { GovernorEngine(this) }
+    // v12.25: optional persistent 5/10-minute Resource monitor history (process-scoped ring buffer).
+    val resourceHistory: ResourceHistoryStore by lazy { ResourceHistoryStore(this) }
     val benchmark: com.example.benchmark.BenchmarkController by lazy {
         com.example.benchmark.BenchmarkController(this, com.example.benchmark.EngineBenchmarkHost(this, engine))
     }
@@ -31,6 +34,8 @@ class CoreGovernorApp : Application() {
         // v7.5.0: apply a restore staged from the Autosave card before any store reads its data.
         try { com.example.data.AutoBackup.applyPendingRestore(this) } catch (_: Throwable) {}
         com.example.service.MemoryStore.syncRelief(this)
+        com.example.benchmark.IdleCalibrator(this, engine, benchmark).start()
+        com.example.service.Floodgate.start(this, engine)
         // v7.5.0 autosave: arm the next alarm, and catch up right away when a run was missed (phone off, alarm lost).
         try {
             com.example.data.AutoBackup.reschedule(this)

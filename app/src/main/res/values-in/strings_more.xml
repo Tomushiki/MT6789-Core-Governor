@@ -22,12 +22,6 @@
     <string name="tuning_overlay_style_bg_opacity">Opasitas latar</string>
     <string name="tuning_overlay_style_bg_opacity_desc">Latar overlay ini saja. Penggeser opasitas latar utama mengatur ketiganya, lalu sesuaikan di sini.</string>
     <string name="tuning_overlay_style_reset_pos">Reset posisi %1$s</string>
-    <string name="power_smooth_min_conf">Batas halus: kepercayaan model minimum</string>
-    <string name="power_smooth_min_conf_desc">Rata-rata kepercayaan model yang dibutuhkan sebelum batas halus bergantian antara dua tingkat. Lebih rendah = aktif lebih cepat (kurang tepat), lebih tinggi = menunggu model yang lebih terlatih. Log menampilkan rata-rata saat ini ketika tidak aktif.</string>
-    <string name="power_smooth_fix_drift">Batas halus: perbaiki penimpaan kernel</string>
-    <string name="power_smooth_fix_drift_desc">Saat kernel atau kode vendor mengubah batas frekuensi di balik batas halus, nilai ditulis ulang (paling sering setiap 0,4 dtk per klaster, tidak pernah saat batas suhu aktif). Mati = penimpaan bertahan sampai pergantian berikutnya. Log menunjukkan berapa banyak yang diperbaiki (CpuDrift).</string>
-    <string name="power_smooth">Batas daya halus</string>
-    <string name="power_smooth_desc">Alih-alih diam di satu tingkat frekuensi, berpindah cepat antara dua tingkat bertetangga agar daya rata-rata tepat di batas. Timer cepat terpisah yang melakukan peralihan, sehingga bekerja dengan interval polling normal apa pun. Juga menghaluskan batas termal (tanpa pemangkasan berbasis watt di sana). Perlu model daya yang yakin; jika tidak, batas normal dipakai. Lihat log (SmoothLimit).</string>
     <string name="batt_chg_bands_title">Waktu pengisian menurut daya</string>
     <string name="batt_chg_bands_session">Sesi: %1$s</string>
     <string name="batt_chg_bands_lifetime">Total: %1$s</string>

@@ -466,7 +466,8 @@ class ConfigStorage(private val context: Context) {
                         fullTempC = 50f,
                         curveShape = ThrottleCurveShape.AGGRESSIVE
                     ),
-                    powerThrottle = base.powerThrottle.copy(limitWatts = 4.8f, sustainMs = 1500L)
+                    powerThrottle = base.powerThrottle.copy(limitWatts = 4.8f, sustainMs = 1500L),
+                    phoenixBoostEnabled = true
                 )
             ),
             PresetItem(
@@ -492,7 +493,8 @@ class ConfigStorage(private val context: Context) {
                         cpuMaxReductionPct = 45f,
                         gpuMaxReductionPct = 55f
                     ),
-                    powerThrottle = base.powerThrottle.copy(limitWatts = 7.0f, sustainMs = 2500L, stepPct = 2.5f)
+                    powerThrottle = base.powerThrottle.copy(limitWatts = 7.0f, sustainMs = 2500L, stepPct = 2.5f),
+                    phoenixBoostEnabled = true
                 )
             )
         )
@@ -529,6 +531,7 @@ class ConfigStorage(private val context: Context) {
             put("minimalBgPct", c.minimalBgPct)
             put("minimalPower", c.minimalPower)
             put("minimalTemps", c.minimalTemps)
+            put("minimalClocks", c.minimalClocks)
             put("minimalTempMode", c.minimalTempMode)
             put("fpsPill", c.fpsPill)
             put("fpsPillGameOnly", c.fpsPillGameOnly)
@@ -581,7 +584,10 @@ class ConfigStorage(private val context: Context) {
             put("ramPinMax", c.ramPinMax)
             put("ramPinGameOnly", c.ramPinGameOnly)
             put("phoenixBoostEnabled", c.phoenixBoostEnabled)
+            put("powerInPhoenix", true)
             put("phoenixBudgetW", c.phoenixBudgetW.toDouble())
+            put("phoenixAppFocus", c.phoenixAppFocus)
+            put("burstOvershootPct", c.burstOvershootPct)
             put("selectedTempSensorPath", c.selectedTempSensorPath)
             put("selectedCpuTempSensorPath", c.selectedCpuTempSensorPath ?: "")
             put("selectedGpuTempSensorPath", c.selectedGpuTempSensorPath ?: "")
@@ -618,11 +624,7 @@ class ConfigStorage(private val context: Context) {
                 put("unitScale", c.powerThrottle.unitScale.name)
                 put("polarity", c.powerThrottle.polarity.name)
                 put("componentAware", c.powerThrottle.componentAware)
-                put("smoothPowerLimit", c.powerThrottle.smoothPowerLimit)
-                put("budgetAware", c.powerThrottle.budgetAware)
-                put("budgetMaxOverPct", c.powerThrottle.budgetMaxOverPct.toDouble())
                 put("powerAwareSplit", c.powerThrottle.powerAwareSplit)
-                put("smartPowerPriority", c.powerThrottle.smartPowerPriority)
             })
             put("orchestratorEnabled", c.orchestratorEnabled)
             put("efficiencyMode", c.efficiencyMode.name)
@@ -653,9 +655,6 @@ class ConfigStorage(private val context: Context) {
             put("framePacerDutyPct", c.framePacerDutyPct)
             put("framePacerVerboseLogging", c.framePacerVerboseLogging)
             put("minConfidencePct", c.minConfidencePct)
-            put("smoothMinConfidencePct", c.smoothMinConfidencePct)
-            put("smoothSliceMs", c.smoothSliceMs)
-            put("smoothFixDrift", c.smoothFixDrift)
             put("batteryEstimationEnabled", c.batteryEstimationEnabled)
             put("batteryDesignCapacityOverrideMah", c.batteryDesignCapacityOverrideMah)
             val gamesArr = JSONArray()
@@ -955,6 +954,7 @@ class ConfigStorage(private val context: Context) {
             minimalBgPct = obj.optInt("minimalBgPct", default.minimalBgPct).coerceIn(0, 100),
             minimalPower = obj.optBoolean("minimalPower", default.minimalPower),
             minimalTemps = obj.optBoolean("minimalTemps", default.minimalTemps),
+            minimalClocks = obj.optBoolean("minimalClocks", default.minimalClocks),
             minimalTempMode = obj.optInt("minimalTempMode", default.minimalTempMode).coerceIn(0, 2),
             fpsPill = obj.optBoolean("fpsPill", default.fpsPill),
             fpsPillGameOnly = obj.optBoolean("fpsPillGameOnly", default.fpsPillGameOnly),
@@ -1020,7 +1020,14 @@ class ConfigStorage(private val context: Context) {
             overlayY = obj.optInt("overlayY", default.overlayY),
             ramPinMax = obj.optBoolean("ramPinMax", default.ramPinMax),
             ramPinGameOnly = obj.optBoolean("ramPinGameOnly", default.ramPinGameOnly),
-            phoenixBoostEnabled = obj.optBoolean("phoenixBoostEnabled", default.phoenixBoostEnabled),
+            // v12.5.0: a watt limit saved before it moved into Phoenix Boost turns Phoenix Boost on, once.
+            phoenixBoostEnabled = com.example.governor.PhoenixBoost.enabledOnLoad(
+                saved = obj.optBoolean("phoenixBoostEnabled", default.phoenixBoostEnabled),
+                fromBefore1250 = !obj.has("powerInPhoenix"),
+                powerLimitOn = pObj?.optBoolean("enabled", true) == true
+            ),
+            phoenixAppFocus = obj.optBoolean("phoenixAppFocus", default.phoenixAppFocus),
+            burstOvershootPct = obj.optInt("burstOvershootPct", default.burstOvershootPct).coerceIn(0, 50),
             phoenixBudgetW = obj.optDouble("phoenixBudgetW", default.phoenixBudgetW.toDouble()).toFloat().coerceIn(0f, 25f),
             selectedTempSensorPath = obj.optString("selectedTempSensorPath", ""),
             selectedCpuTempSensorPath = obj.optString("selectedCpuTempSensorPath", "").trim().takeIf { it.isNotEmpty() },
@@ -1051,18 +1058,14 @@ class ConfigStorage(private val context: Context) {
             powerThrottle = if (pObj != null) PowerThrottleConfig(
                 enabled = pObj.optBoolean("enabled", true),
                 limitWatts = pObj.optDouble("limitWatts", 6.0).toFloat(),
-                sustainMs = pObj.optLong("sustainMs", 2000L),
+                sustainMs = pObj.optLong("sustainMs", 2000L).coerceIn(50L, 5000L),
                 stepPct = pObj.optDouble("stepPct", 3.0).toFloat(),
                 releaseStepPct = pObj.optDouble("releaseStepPct", 1.0).toFloat(),
                 averagingSamples = pObj.optInt("averagingSamples", 10).coerceIn(2, 40),
                 unitScale = enumOrDefault(pObj.optString("unitScale"), PowerUnitScale.AUTO),
                 polarity = enumOrDefault(pObj.optString("polarity"), PowerPolarity.AUTO_ABS),
                 componentAware = pObj.optBoolean("componentAware", true),
-                smoothPowerLimit = pObj.optBoolean("smoothPowerLimit", false),
-                budgetAware = pObj.optBoolean("budgetAware", true),
-                budgetMaxOverPct = pObj.optDouble("budgetMaxOverPct", 25.0).toFloat().coerceIn(0f, 50f),
                 powerAwareSplit = pObj.optBoolean("powerAwareSplit", true),
-                smartPowerPriority = pObj.optBoolean("smartPowerPriority", false)
             ) else default.powerThrottle,
             orchestratorEnabled = obj.optBoolean("orchestratorEnabled", default.orchestratorEnabled),
             efficiencyMode = enumOrDefault(obj.optString("efficiencyMode"), default.efficiencyMode),
@@ -1100,9 +1103,6 @@ class ConfigStorage(private val context: Context) {
             framePacerDutyPct = obj.optInt("framePacerDutyPct", default.framePacerDutyPct).coerceIn(10, 100),
             framePacerVerboseLogging = obj.optBoolean("framePacerVerboseLogging", default.framePacerVerboseLogging),
             minConfidencePct = obj.optInt("minConfidencePct", default.minConfidencePct).coerceIn(20, 95),
-            smoothMinConfidencePct = obj.optInt("smoothMinConfidencePct", default.smoothMinConfidencePct).coerceIn(10, 95),
-            smoothSliceMs = obj.optInt("smoothSliceMs", default.smoothSliceMs).coerceIn(30, 400),
-            smoothFixDrift = obj.optBoolean("smoothFixDrift", default.smoothFixDrift),
             batteryEstimationEnabled = obj.optBoolean("batteryEstimationEnabled", default.batteryEstimationEnabled),
             batteryDesignCapacityOverrideMah = obj.optInt("batteryDesignCapacityOverrideMah", default.batteryDesignCapacityOverrideMah).coerceAtLeast(0),
             gamePackages = games,

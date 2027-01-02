@@ -260,6 +260,8 @@ fun TuningScreen(
     onUpdateAdaptivePollMax: (Long) -> Unit,
     onUpdateUiFeedInterval: (Int) -> Unit,
     onSetPhoenixBoost: (Boolean, Float) -> Unit = { _, _ -> },
+    onSetPhoenixAppFocus: (Boolean) -> Unit = {},
+    onSetBurstOvershoot: (Int) -> Unit = {},
     onUpdateStartOnBoot: (Boolean) -> Unit,
     onUpdateCpuLoadUsesBusiestCore: (Boolean) -> Unit,
     onUpdateCpuBaseGovernor: (String) -> Unit = {},
@@ -332,12 +334,6 @@ fun TuningScreen(
         agreementEnabled: Boolean?,
         agreementBlend: Float?
     ) -> Unit,
-    onUpdateBudgetSmooth: (
-        budgetAware: Boolean?,
-        maxOverPct: Float?,
-        powerAwareSplit: Boolean?,
-        smartPowerPriority: Boolean?
-    ) -> Unit,
     onUpdatePowerThrottle: (
         enabled: Boolean?,
         limitWatts: Float?,
@@ -349,10 +345,6 @@ fun TuningScreen(
         polarity: PowerPolarity?,
         componentAware: Boolean?
     ) -> Unit,
-    onSetSmoothPowerLimit: (Boolean) -> Unit,
-    onSetSmoothMinConfidence: (Int) -> Unit,
-    onSetSmoothSliceMs: (Int) -> Unit,
-    onSetSmoothFixDrift: (Boolean) -> Unit,
     onSavePreset: (String) -> Unit,
     onLoadPreset: (PresetItem) -> Unit,
     onDeletePreset: (PresetItem) -> Unit,
@@ -519,7 +511,7 @@ fun TuningScreen(
                 val statusFor: (TuningCategory) -> Boolean? = { cat ->
                     when (cat) {
                         TuningCategory.THERMAL -> config.tempThrottle.enabled
-                        TuningCategory.POWER -> config.powerThrottle.enabled
+                        TuningCategory.POWER -> config.powerThrottle.enabled && config.phoenixBoostEnabled
                         TuningCategory.SCREEN_OFF -> config.screenOffSavingEnabled
                         TuningCategory.OVERLAY -> config.overlayEnabled
                         TuningCategory.NIFTY -> config.stutterHunter.enabled
@@ -817,10 +809,6 @@ fun TuningScreen(
                             onValueChange = { onUpdateUiFeedInterval(it.roundToInt()) },
                             testTag = "ui_feed_slider"
                         )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        PhoenixBoostCard(config = config, onSet = onSetPhoenixBoost)
 
                         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1276,6 +1264,7 @@ fun TuningScreen(
             // v3.6.6 Charge sleep guard (Screen-off section)
             if (selectedCategory == TuningCategory.SCREEN_OFF) {
                 item { ChargeGuardCard() }
+                item { FloodgateCard() }
             }
 
             // 2c. Overlay
@@ -1637,21 +1626,13 @@ fun TuningScreen(
             // 4. Power Throttling
             if (selectedCategory == TuningCategory.POWER) {
                 item {
+                    PhoenixBoostCard(config = config, onSet = onSetPhoenixBoost, onSetAppFocus = onSetPhoenixAppFocus, onSetBurstOvershoot = onSetBurstOvershoot)
+                }
+                item {
                     PowerThrottleSection(
                         config = config,
                         telemetryFlow = telemetryFlow,
                         onUpdatePowerThrottle = onUpdatePowerThrottle,
-                        onSetSmoothPowerLimit = onSetSmoothPowerLimit,
-                        onSetSmoothMinConfidence = onSetSmoothMinConfidence,
-                        onSetSmoothSliceMs = onSetSmoothSliceMs,
-                        onSetSmoothFixDrift = onSetSmoothFixDrift
-                    )
-                }
-                item {
-                    BudgetSmoothSection(
-                        config = config,
-                        telemetryFlow = telemetryFlow,
-                        onUpdate = onUpdateBudgetSmooth
                     )
                 }
             }

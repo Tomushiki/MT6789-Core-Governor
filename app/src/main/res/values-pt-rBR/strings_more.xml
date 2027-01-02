@@ -22,12 +22,6 @@
     <string name="tuning_overlay_style_bg_opacity">Opacidade do fundo</string>
     <string name="tuning_overlay_style_bg_opacity_desc">Fundo somente deste overlay. O controle principal de opacidade do fundo ajusta os três; depois refine aqui.</string>
     <string name="tuning_overlay_style_reset_pos">Redefinir posição de %1$s</string>
-    <string name="power_smooth_min_conf">Limite suave: confiança mínima do modelo</string>
-    <string name="power_smooth_min_conf_desc">Confiança média do modelo necessária para o limite suave alternar entre dois degraus. Menos = entra mais cedo (menos exato), mais = espera um modelo mais bem treinado. O log mostra a média atual quando não está ativo.</string>
-    <string name="power_smooth_fix_drift">Limite suave: corrigir sobrescritas do kernel</string>
-    <string name="power_smooth_fix_drift_desc">Quando o kernel ou o código do fabricante altera os limites de frequência por trás do limite suave, o valor é gravado de novo (no máximo a cada 0,4 s por cluster, nunca com um limite de temperatura ativo). Desligado = a sobrescrita permanece até a próxima troca. O log mostra quantas foram corrigidas (CpuDrift).</string>
-    <string name="power_smooth">Limite de potência suave</string>
-    <string name="power_smooth_desc">Em vez de ficar em um único degrau de frequência, alterna rapidamente entre dois degraus vizinhos para que a potência média chegue ao limite. Um temporizador rápido separado faz a troca, então funciona com qualquer intervalo de leitura normal. Também suaviza os limites térmicos (sem ajuste por watts neles). Precisa de um modelo de potência confiável; caso contrário usa o limite normal. Veja o log (SmoothLimit).</string>
     <string name="batt_chg_bands_title">Tempo de carga por potência</string>
     <string name="batt_chg_bands_session">Sessão: %1$s</string>
     <string name="batt_chg_bands_lifetime">Total: %1$s</string>

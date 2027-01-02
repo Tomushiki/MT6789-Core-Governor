@@ -10,4 +10,6 @@
     <string name="tuning_group_common">شائع</string>
     <string name="tuning_group_advanced">متقدم</string>
     <string name="tuning_group_advanced_desc">حلقة الاستطلاع والحكام الأساسيون وميزات التعزيز وتثبيت خيوط الألعاب.</string>
+    <string name="phoenix_burst_over">تجاوز الدفعة</string>
+    <string name="phoenix_burst_over_desc">مقدار تجاوز الدفعة لحد الواط أثناء تقييد جزء آخر.</string>
 </resources>

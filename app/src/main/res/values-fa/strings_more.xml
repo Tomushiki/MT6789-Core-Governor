@@ -22,12 +22,6 @@
     <string name="tuning_overlay_style_bg_opacity">شفافیت پس‌زمینه</string>
     <string name="tuning_overlay_style_bg_opacity_desc">فقط پس‌زمینه این اورلی. لغزنده اصلی شفافیت پس‌زمینه هر سه را تنظیم می‌کند، سپس اینجا دقیق‌تر تنظیم کنید.</string>
     <string name="tuning_overlay_style_reset_pos">بازنشانی موقعیت %1$s</string>
-    <string name="power_smooth_min_conf">حد نرم: حداقل اطمینان مدل</string>
-    <string name="power_smooth_min_conf_desc">میانگین اطمینان مدل لازم تا حد نرم بین دو پله جابه‌جا شود. کمتر = زودتر وارد عمل می‌شود (کم‌دقت‌تر)، بیشتر = منتظر مدل بهتر آموزش‌دیده می‌ماند. وقتی فعال نیست، گزارش میانگین فعلی را نشان می‌دهد.</string>
-    <string name="power_smooth_fix_drift">حد نرم: اصلاح بازنویسی‌های هسته</string>
-    <string name="power_smooth_fix_drift_desc">وقتی هسته یا کد سازنده حدود فرکانس پشت حد نرم را تغییر دهد، مقدار دوباره نوشته می‌شود (حداکثر هر ۰٫۴ ثانیه برای هر خوشه، هرگز وقتی سقف دما فعال است). خاموش = بازنویسی تا جابه‌جایی بعدی می‌ماند. گزارش نشان می‌دهد چند مورد اصلاح شد (CpuDrift).</string>
-    <string name="power_smooth">حد توان نرم</string>
-    <string name="power_smooth_desc">به‌جای ماندن روی یک پله فرکانسی، سریع بین دو پله مجاور جابه‌جا می‌شود تا توان میانگین به حد برسد. یک تایمر سریع جداگانه جابه‌جایی را انجام می‌دهد، پس با هر فاصله نظرسنجی عادی کار می‌کند. سقف‌های حرارتی را هم نرم می‌کند (آنجا کاهش بر پایه وات نیست). به یک مدل توان مطمئن نیاز دارد؛ وگرنه حد عادی استفاده می‌شود. گزارش را ببینید (SmoothLimit).</string>
     <string name="batt_chg_bands_title">زمان شارژ بر حسب توان</string>
     <string name="batt_chg_bands_session">جلسه: %1$s</string>
     <string name="batt_chg_bands_lifetime">کل: %1$s</string>

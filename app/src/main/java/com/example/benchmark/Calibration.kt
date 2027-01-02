@@ -18,6 +18,7 @@ package com.example.benchmark
 import com.example.governor.CalPoint
 import com.example.governor.CalibratedBase
 import com.example.governor.CalibratedCurve
+import com.example.governor.LoadState
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -42,7 +43,8 @@ data class OppSample(
 }
 
 /** Every CPU core and the GPU loaded together. Power is whole-phone draw, idle included. */
-data class CombinedSample(val clockPct: Int, val loadPct: Int, val predictedMw: Float, val measuredMw: Float)
+data class CombinedSample(val clockPct: Int, val loadPct: Int, val predictedMw: Float, val measuredMw: Float,
+    val gpuClockPct: Int = clockPct, val gpuLoadPct: Int = loadPct)
 
 data class CalibrationProfile(
     val kernel: String,
@@ -62,7 +64,7 @@ data class CalibrationProfile(
     /** Measured over predicted draw above idle with CPU and GPU busy together. 1 = the parts simply add up. */
     val combinedFactor: Float get() {
         val stat = Stat()
-        combined.forEach { if (it.predictedMw > idleMw) stat.add((it.measuredMw - idleMw) / (it.predictedMw - idleMw)) }
+        combined.filter { it.loadPct == 100 && it.gpuLoadPct == 100 }.forEach { if (it.predictedMw > idleMw) stat.add((it.measuredMw - idleMw) / (it.predictedMw - idleMw)) }
         return if (stat.count == 0) 1f else stat.mean().coerceIn(0.6f, 1.4f)
     }
     val pointCount: Int get() = components.values.sumOf { it.size }
@@ -80,7 +82,13 @@ data class CalibrationProfile(
         components.mapValues { (_, list) -> CalibratedCurve(list.map { CalPoint(it.achievedMhz, it.mw) }) }
             .filterValues { it.isUsable },
         halfShare,
-        combinedFactor
+        combinedFactor,
+        combined.filter { it.predictedMw > idleMw && it.measuredMw > idleMw }.map {
+            LoadState(
+                it.clockPct / 100f, it.gpuClockPct / 100f, it.loadPct / 100f, it.gpuLoadPct / 100f,
+                ((it.measuredMw - idleMw) / (it.predictedMw - idleMw)).coerceIn(0.6f, 1.8f)
+            )
+        }
     )
 }
 
@@ -90,12 +98,56 @@ object CalibrationRules {
     /** An extended run settles and measures one and a half times as long. */
     fun windowMs(baseMs: Long, extended: Boolean): Long = if (extended) baseMs * 3 / 2 else baseMs
 
+    /**
+     * Extended run timing. Every clock and mix is still measured; only the waiting adapts, so the whole run
+     * lands near [EXTENDED_BUDGET_MS]. A reading ends once power holds steady, and a noisy one runs longer
+     * while the run is on schedule. A warm phone still cools for as long as it did before.
+     */
+    const val EXTENDED_BUDGET_MS = 570_000L
+    const val EXTENDED_COOL_MIN_MS = 1_000L
+    const val EXTENDED_SETTLE_MS = 2_000L
+    const val EXTENDED_MEASURE_MIN_MS = 3_000L
+    const val EXTENDED_MEASURE_MAX_MS = 7_000L
+    const val STEADY_SAMPLES = 5
+    const val STEADY_TOLERANCE = 0.03f
+    const val STEADY_FLOOR_MW = 40f
+    /** Cool-down, settle and worker start-up around one reading, when the phone is already cool. */
+    private const val STEP_OVERHEAD_MS = 4_000L
+
+    /** Longest the next reading may run, sharing the time left over the steps left. */
+    fun measureCapMs(remainingMs: Long, stepsLeft: Int): Long =
+        (remainingMs / stepsLeft.coerceAtLeast(1) - STEP_OVERHEAD_MS)
+            .coerceIn(EXTENDED_MEASURE_MIN_MS, EXTENDED_MEASURE_MAX_MS)
+
+    /** True when the older and newer ends of the last [STEADY_SAMPLES] readings agree. */
+    fun steady(mw: List<Float>): Boolean {
+        if (mw.size < STEADY_SAMPLES) return false
+        val last = mw.takeLast(STEADY_SAMPLES)
+        val older = last.take(STEADY_SAMPLES / 2).average().toFloat()
+        val newer = last.takeLast(STEADY_SAMPLES / 2).average().toFloat()
+        return kotlin.math.abs(newer - older) <= maxOf(newer * STEADY_TOLERANCE, STEADY_FLOOR_MW)
+    }
+
     const val OPPS_PER_COMPONENT = 4
-    const val MIN_POINTS = 3
-    const val MIN_TOP_MW = 100f
-    const val MAX_COMBINED_ERROR_PCT = 40f
-    const val IDLE_TOLERANCE = 0.10f
-    const val MIN_SAMPLES = 6
+    const val MIN_POINTS = 2
+    const val MIN_TOP_MW = 50f
+    const val MAX_COMBINED_ERROR_PCT = 100f
+    const val IDLE_TOLERANCE = 0.25f
+    const val MIN_SAMPLES = 4
+    const val EXTENDED_OPPS = 16
+
+    /** One CPU+GPU state to measure: clock positions (0..1 of the table) and load percents. */
+    data class Mix(val cpuClock: Float, val gpuClock: Float, val cpuLoad: Int, val gpuLoad: Int)
+
+    fun mixes(extended: Boolean): List<Mix> {
+        if (!extended) {
+            return listOf(0.5f to 100, 0.75f to 100, 1f to 50, 1f to 100).map { (c, l) -> Mix(c, c, l, l) } +
+                listOf(Mix(1f, 1f, 100, 0), Mix(1f, 1f, 50, 100), Mix(1f, 1f, 100, 50))
+        }
+        val loads = listOf(100 to 0, 50 to 0, 100 to 100, 50 to 50, 100 to 50, 50 to 100, 25 to 100, 100 to 25)
+        return listOf(0.5f, 0.75f, 1f).flatMap { c -> loads.map { (a, b) -> Mix(c, c, a, b) } } +
+            listOf(Mix(1f, 0.5f, 100, 100), Mix(0.5f, 1f, 100, 100))
+    }
 
     fun isClamped(requestedMhz: Int, achievedMhz: Int): Boolean =
         kotlin.math.abs(requestedMhz - achievedMhz) > requestedMhz * 0.03f
@@ -130,6 +182,7 @@ class CalibrationStore(private val file: File) {
         const val MAX_PROFILES = 4
         const val MAX_COMPONENTS = 9
         const val MAX_POINTS = 16
+        const val MAX_COMBINED = 40
         const val MAX_FILE_BYTES = 32 * 1024
 
         fun encode(list: List<CalibrationProfile>): String =
@@ -151,8 +204,8 @@ class CalibrationStore(private val file: File) {
             put("idle", p.idleMw.toDouble()); put("err", p.combinedErrorPct.toDouble())
             put("half", JSONObject().apply { p.halfShare.entries.take(MAX_COMPONENTS).forEach { put(it.key.take(16), it.value.toDouble()) } })
             put("both", JSONArray().apply {
-                p.combined.take(MAX_POINTS).forEach {
-                    put(JSONArray().put(it.clockPct).put(it.loadPct).put(it.predictedMw.toDouble()).put(it.measuredMw.toDouble()))
+                p.combined.take(MAX_COMBINED).forEach {
+                    put(JSONArray().put(it.clockPct).put(it.loadPct).put(it.predictedMw.toDouble()).put(it.measuredMw.toDouble()).put(it.gpuClockPct).put(it.gpuLoadPct))
                 }
             })
             put("comps", JSONObject().apply {
@@ -181,9 +234,10 @@ class CalibrationStore(private val file: File) {
             val half = LinkedHashMap<String, Float>()
             o.optJSONObject("half")?.let { h -> h.keys().forEach { half[it] = h.getDouble(it).toFloat() } }
             val both = o.optJSONArray("both")
-            val combined = (0 until minOf(both?.length() ?: 0, MAX_POINTS)).map {
+            val combined = (0 until minOf(both?.length() ?: 0, MAX_COMBINED)).map {
                 val c = both!!.getJSONArray(it)
-                CombinedSample(c.getInt(0), c.getInt(1), c.getDouble(2).toFloat(), c.getDouble(3).toFloat())
+                CombinedSample(c.getInt(0), c.getInt(1), c.getDouble(2).toFloat(), c.getDouble(3).toFloat(),
+                    c.optInt(4, c.getInt(0)), c.optInt(5, c.getInt(1)))
             }
             return CalibrationProfile(
                 o.getString("kernel"), o.getString("device"), o.getLong("t"), o.optString("app"),

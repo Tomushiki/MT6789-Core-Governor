@@ -10,4 +10,6 @@
     <string name="tuning_group_common">رایج</string>
     <string name="tuning_group_advanced">پیشرفته</string>
     <string name="tuning_group_advanced_desc">حلقه نمونه‌برداری، گاورنرهای پایه، قابلیت‌های تقویتی و سنجاق‌کردن ترد بازی‌ها.</string>
+    <string name="phoenix_burst_over">اضافه‌توان جهش</string>
+    <string name="phoenix_burst_over_desc">میزان عبور جهش از حد وات، وقتی بخش دیگری محدود شده است.</string>
 </resources>

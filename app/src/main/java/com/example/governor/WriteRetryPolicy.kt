@@ -24,7 +24,7 @@ object WriteRetryPolicy {
     fun retryDelayMs(path: String): Long {
         val p = path.lowercase()
         if (p.contains("/cpufreq/")) return FAST_RETRY_MS
-        if (p.endsWith("/fix_target_opp_index")) return FAST_RETRY_MS
+        if (p.endsWith("/fix_target_opp_index") || GpuNodes.isLegacy(p)) return FAST_RETRY_MS
         val excluded = p.contains("dvfsrc") || p.contains("ddr") || p.contains("dmc") ||
             p.contains("dram") || p.contains("/mif") || p.contains("bus")
         if (!excluded && p.endsWith("/governor") &&

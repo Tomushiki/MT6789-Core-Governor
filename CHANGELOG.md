@@ -1,19 +1,42 @@
-## 12.3.0 (versionCode 201) — Charging speed, Afterburn and Safety Floor removed, startup
-Covers all changes since 12.1.0 (12.2.0 was not released separately).
+## 13.0.0 (versionCode 242) — everything since 12.3.0
 
-**New**
-- While plugged in, the Minimal overlay power bar shows the watts going into the battery instead of "CHG".
-- Charging speed by name and colour, with one lit segment per step: Slow (under 5 W), Moderate (5), Fast (10), Quick (16), Super (22), Ultra (30), Extreme (40 W and up). Shows FULL when the battery is full.
+### Phoenix Boost and power
+- Power throttling is now part of Phoenix Boost. It works with Phoenix Boost on, on a calibrated phone, with the
+  screen on and on battery. A saved watt limit turns Phoenix Boost on once after updating.
+- The power limit wins over the base clock: clocks go under base when nothing else fits.
+- Phoenix climbs to the watt limit about four times faster, remembers steady moments to correct its estimates,
+  and holds its clocks once the draw settles near the limit.
+- Sustain time above limit is back (50 ms to 5 s), with up to 1.5x the watt limit allowed for that long.
+- Busy parts can borrow watts from relaxed ones, quiet parts hand their share over faster, and the cluster
+  running the on-screen app is favoured (App focus switch, on by default).
+- App profiles no longer lower ceilings while Phoenix holds a watt limit.
+- Launch and GPU bursts only follow real new load. New "Burst overshoot" slider (default 15%).
+- Past the temperature limit the base clock is released gradually over 3 C and returns slowly on cooling.
+- Extended calibration measures more clocks and CPU/GPU mixes in about 10 minutes. Recalibrate to use it.
+- Removed: Smart power priority, the smooth power limit, the step-down power controller and their settings.
 
-**Changed**
-- The game panel's Afterburn tile is now a Phoenix Boost switch.
+### New features
+- Resources tab: CPU, memory, swap, disk, network and GPU graphs, per-core use, a Hardware card with chipset and
+  GPU names, optional 5 or 10 minute history, and a Task Manager style process list.
+- Floodgate: charge limit (20-100%), bypass or power-input cut, and a separate limit while chosen apps are open.
+  The charging method is based on a community module whose author I couldn't reach.
+- Updates can be downloaded and installed from inside the app.
+- Minimal overlay: optional clock speeds in large text, lined up with the bars.
+
+### Device support
+- GPU support for older MediaTek chips with the legacy /proc/gpufreq driver (e.g. Helio G90).
+
+## 12.3.0 (versionCode 201) — Afterburn and Safety Floor removed, startup
+- Removed Afterburn: its card, app list, per-game strength, alert pill, overlay dot and session setting. Phoenix Boost covers its job.
+- The game panel's Afterburn tile is now a Phoenix Boost switch. The Ultra touch response buttons are removed.
+- Removed the Safety Floor. Throttling may now go down to 5% of the clock range unless Phoenix Boost holds a base clock.
 - Start after opening the app reuses the hardware scan just made, re-reading only the GPU table.
 - The Logs tab now shows how long each hardware scan step takes.
 
-**Removed**
-- Afterburn: its card, app list, per-game strength, alert pill, overlay dot and session setting. Phoenix Boost covers its job.
-- The Ultra touch response buttons.
-- The Safety Floor. Throttling may now go down to 5% of the clock range unless Phoenix Boost holds a base clock.
+## 12.2.0 (versionCode 200) — Charging speed on the Minimal overlay
+- While plugged in, the Minimal overlay power bar shows the watts going into the battery instead of "CHG".
+- Speed grade by name and colour, with one lit segment per step: Slow (under 5 W), Moderate (5), Fast (10), Quick (16), Super (22), Ultra (30), Extreme (40 W and up).
+- Shows FULL when the battery is full.
 
 ## 12.1.0 (versionCode 199) — Phoenix Boost drives the power limit
 - With a power limit on battery, Phoenix Boost picks the CPU and GPU clock ceilings from your calibration and the current load. Smooth power limit and its slicing stand down while it does.

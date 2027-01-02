@@ -43,7 +43,6 @@ import com.example.model.overlayBgOpacityFor
 import com.example.model.withOverlayBgOpacityFor
 import com.example.model.overlayTextScaleFor
 import com.example.model.withOverlayTextScaleFor
-import com.example.model.PowerThrottleConfig
 import com.example.service.OverlaySizing
 import com.example.service.OverlayStyle
 import org.junit.Assert.assertEquals
@@ -386,7 +385,7 @@ class OverlayConfigStorageTest {
     }
 
     @Test
-    fun textScaleAndSmoothSwitch_roundTripThroughStorage() {
+    fun textScale_roundTripThroughStorage() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val f = File(ctx.filesDir, "core_governor_config.json")
         try {
@@ -394,23 +393,13 @@ class OverlayConfigStorageTest {
             val cfg = GovernorConfig()
                 .withOverlayTextScaleFor(OverlayStyle.EXPANDED, 120)
                 .withOverlayTextScaleFor(OverlayStyle.DETAILED, 80)
-                .let { it.copy(powerThrottle = it.powerThrottle.copy(smoothPowerLimit = true)) }
             storage.saveConfig(cfg)
             val back = storage.loadConfig()
             assertEquals(100, back.overlayTextScaleFor(OverlayStyle.COMPACT))
             assertEquals(120, back.overlayTextScaleFor(OverlayStyle.EXPANDED))
             assertEquals(80, back.overlayTextScaleFor(OverlayStyle.DETAILED))
-            assertEquals(true, back.powerThrottle.smoothPowerLimit)
         } finally {
             f.delete()
-        }
-    }
-
-    @Test
-    fun smoothPowerLimit_isOnForFreshInstallsAndOldConfigsKeepItOff() {
-        assertEquals(true, PowerThrottleConfig().smoothPowerLimit)
-        withFile("""{"powerThrottle": {"enabled": true, "limitWatts": 5.0}}""") { c ->
-            assertEquals(false, c.powerThrottle.smoothPowerLimit)
         }
     }
 

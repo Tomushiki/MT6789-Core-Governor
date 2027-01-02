@@ -52,7 +52,8 @@ class MinimalOverlayController(
         val watts: Int = -1, val peak: Int = 0,
         val charging: Boolean = false, val full: Boolean = false, val grade: Int = -1,
         val cpu: Int = -1, val gpu: Int = -1, val gpuIsSoc: Boolean = false,
-        val battery: Int = -1, val tempMode: Int = 0
+        val battery: Int = -1, val tempMode: Int = 0,
+        val clocks: List<MinimalBars.Clock> = emptyList()
     )
 
     fun setScreenInteractive(on: Boolean) {
@@ -115,7 +116,8 @@ class MinimalOverlayController(
             gpu = if (t.gpuTempC > 0f) t.gpuTempC.roundToInt() else -1,
             gpuIsSoc = t.gpuTempIsSocFallback,
             battery = if (t.batteryTempC > 0f) t.batteryTempC.roundToInt() else -1,
-            tempMode = cfg.minimalTempMode
+            tempMode = cfg.minimalTempMode,
+            clocks = if (cfg.minimalClocks) MinimalBars.clocks(t) else emptyList()
         )
     }
 
@@ -145,10 +147,15 @@ class MinimalOverlayController(
         val pad = 2f * unit
         val cpuGroups = bars.filterNot { it.gpu }.map { it.group }.distinct().size
         val barsWidth = bars.sumOf { (barW * MinimalBars.widthFactor(it, cpuGroups)).toDouble() }.toFloat()
-        val width = (barsWidth + (bars.size - 1) * gap + (groups - 1) * gap * 4 + pad * 2).toInt()
+        val barsSpan = barsWidth + (bars.size - 1) * gap + (groups - 1) * gap * 4 + pad * 2
+        // With clocks on, every group gets an equal column shared by its pill and its bars.
+        val count = hud.clocks.size
+        val width = if (count == 0) barsSpan.toInt()
+        else (pad * 2 + CLOCK_W * unit * count + COLUMN_GAP * unit * (count - 1)).toInt()
+        val clockH = if (hud.clocks.isEmpty()) 0f else CLOCK_H * unit
         val powerH = if (hud.power) POWER_H * unit else 0f
         val tempH = if (hud.temps) TEMP_H * unit else 0f
-        val height = (25f * unit + powerH + tempH + pad * 2).toInt()
+        val height = (25f * unit + powerH + tempH + clockH + pad * 2).toInt()
 
         val params = WindowManager.LayoutParams(
             width,
@@ -226,16 +233,22 @@ class MinimalOverlayController(
                 canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), pad * 2, pad * 2, paint)
             }
             // The bottom strip identifies the group; bars grow upwards from just above it.
-            val strip = barW * 0.5f
+            val strip = minOf(barW * 0.5f, 2f * unit)
             val bottom = height - pad - strip * 1.8f
-            val top = pad + (if (hud.temps) TEMP_H * unit else 0f) + (if (hud.power) POWER_H * unit else 0f)
+            val top = pad + (if (hud.temps) TEMP_H * unit else 0f) + (if (hud.power) POWER_H * unit else 0f) +
+                (if (hud.clocks.isEmpty()) 0f else CLOCK_H * unit)
             val full = bottom - top
             if (hud.temps) drawTemps(canvas, pad)
             if (hud.power) {
-                val y = top - POWER_H * unit
+                val y = pad + (if (hud.temps) TEMP_H * unit else 0f)
                 if (hud.charging) drawCharge(canvas, y) else drawPower(canvas, y)
             }
+            if (hud.clocks.isNotEmpty()) drawClocks(canvas, top - CLOCK_H * unit)
             val cpuGroups = bars.filterNot { it.gpu }.map { it.group }.distinct().size
+            if (hud.clocks.isNotEmpty()) {
+                drawColumns(canvas, bottom, full, strip, cpuGroups)
+                return
+            }
             var x = pad
             var group = bars.firstOrNull()?.group ?: return
             var groupStart = x
@@ -296,6 +309,48 @@ class MinimalOverlayController(
             paint.color = color
             canvas.drawRect(left, top, left + (right - left) * fill, bottom, paint)
             canvas.restore()
+        }
+
+        /** Left edge and width of clock column [i]; pills and bars both use it. */
+        private fun column(i: Int): Pair<Float, Float> {
+            val space = COLUMN_GAP * unit
+            val count = hud.clocks.size
+            val w = (width - pad * 2 - space * (count - 1)) / count
+            return (pad + i * (w + space)) to w
+        }
+
+        /** Each group's bars fill the column under its clock pill edge to edge. */
+        private fun drawColumns(canvas: Canvas, bottom: Float, full: Float, strip: Float, cpuGroups: Int) {
+            bars.groupBy { it.group }.values.take(hud.clocks.size).forEachIndexed { i, members ->
+                val (left, span) = column(i)
+                val inner = 1.2f * unit
+                val w = (span - inner * (members.size - 1)) / members.size
+                members.forEachIndexed { n, bar ->
+                    val x = left + n * (w + inner)
+                    // The GPU keeps rounded tops, capped so a wide bar does not turn into a dome.
+                    val r = if (bar.gpu) minOf(w / 2, 5f * unit) else 0f
+                    val color = MinimalBars.color(bar.load)
+                    paint.color = (color and 0x00FFFFFF) or (0x40 shl 24)
+                    canvas.drawRoundRect(x, bottom - full * bar.peak, x + w, bottom, r, r, paint)
+                    paint.color = color
+                    canvas.drawRoundRect(x, bottom - full * bar.height, x + w, bottom, r, r, paint)
+                }
+                paint.color = MinimalBars.groupColor(members.first(), cpuGroups)
+                canvas.drawRect(left, height - pad - strip, left + span, height - pad, paint)
+            }
+        }
+
+        /** White numbers on near-black pills, each underlined in its group's colour. */
+        private fun drawClocks(canvas: Canvas, y: Float) {
+            val bottom = y + 15f * unit
+            hud.clocks.forEachIndexed { i, clock ->
+                val (x, pill) = column(i)
+                paint.color = 0xE6000000.toInt()
+                canvas.drawRoundRect(x, y, x + pill, bottom, 3f * unit, 3f * unit, paint)
+                paint.color = clock.color
+                canvas.drawRect(x + 4f * unit, bottom - 2.6f * unit, x + pill - 4f * unit, bottom - 1f * unit, paint)
+                label(canvas, clock.text, x + pill / 2f, bottom - 4.2f * unit, Paint.Align.CENTER, 10f, pill - 2f * unit)
+            }
         }
 
         private fun drawPower(canvas: Canvas, y: Float) {
@@ -391,5 +446,8 @@ class MinimalOverlayController(
     private companion object {
         const val POWER_H = 19f
         const val TEMP_H = 11.5f
+        const val CLOCK_H = 17f
+        const val CLOCK_W = 28f
+        const val COLUMN_GAP = 3f
     }
 }

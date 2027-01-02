@@ -254,16 +254,8 @@ data class PowerThrottleConfig(
     val unitScale: PowerUnitScale = PowerUnitScale.AUTO,
     val polarity: PowerPolarity = PowerPolarity.AUTO_ABS,
     val componentAware: Boolean = true,
-    /** v3.8.0: spread the cap between two adjacent frequency steps (duty cycle). v3.8.3: ON by default for fresh installs only (saved configs keep their value); also smooths thermal caps. */
-    val smoothPowerLimit: Boolean = true,
-    /** v5.3.2: the smooth limiter plans from the thermal and power limits together and uses an energy bank for brief extra headroom. */
-    val budgetAware: Boolean = true,
-    /** v5.3.2: how far above its budget a part may run while the bank has saved energy (0..50). */
-    val budgetMaxOverPct: Float = 25f,
     /** v5.3.3: split the CPU/GPU power from the power model's real estimates (scaled to the measured watts) instead of the load x freq^2 proxy. Off = the previous proxy. */
     val powerAwareSplit: Boolean = true,
-    /** v7.0.0: Smart power priority. Cuts background-heavy clusters first, then spare headroom, and foreground-critical parts last, with measured watts still final. Off = the previous behaviour. */
-    val smartPowerPriority: Boolean = false
 )
 
 enum class StutterHunterMode(@StringRes val labelRes: Int) {
@@ -472,6 +464,8 @@ data class GovernorConfig(
     val minimalPower: Boolean = true,
     /** CPU and GPU temperature strip on top of the Minimal bars. */
     val minimalTemps: Boolean = true,
+    /** v12.7: clock speed of each CPU cluster and the GPU as text above the bars. */
+    val minimalClocks: Boolean = false,
     /** 0 = CPU and GPU, 1 = battery only, 2 = all three in one row. */
     val minimalTempMode: Int = 0,
     // v11.2.0: tiny draggable FPS pill. Independent of the other overlays.
@@ -542,6 +536,10 @@ data class GovernorConfig(
     val phoenixBoostEnabled: Boolean = false,
     /** Sustained watt budget for the base clock; 0 = automatic. */
     val phoenixBudgetW: Float = 0f,
+    /** v12.11.0: Phoenix favours what the app on screen is using. */
+    val phoenixAppFocus: Boolean = true,
+    /** How far over the watt limit a burst may reach while another part is pinned, in percent. */
+    val burstOvershootPct: Int = 15,
     val selectedTempSensorPath: String = "",
     // v4.4.0: optional overlay CPU / GPU sensor overrides (null = auto-pick by category).
     val selectedCpuTempSensorPath: String? = null,
@@ -615,14 +613,6 @@ data class GovernorConfig(
     val framePacerDutyPct: Int = 65,
     val framePacerVerboseLogging: Boolean = false,
     val minConfidencePct: Int = 60,
-    /** v4.0.6: average model confidence the smooth power limit needs before it switches between two steps. */
-    val smoothMinConfidencePct: Int = 40,
-    /** v4.0.9: shortest time the smooth limit stays on one of its two steps (ms). 50 = the behaviour before 4.0.9. */
-    val smoothSliceMs: Int = 50,
-    /** v4.0.9: learn the slice length automatically (one CPU cluster at a time, long game sessions only). */
-    /** v4.1.0: when the kernel overrides the smooth limiter's last write, write it again (rate-limited, never during a thermal cap). */
-    val smoothFixDrift: Boolean = false,
-    /** v4.0.9: slices the learner settled on, as "cpu_0:40,cpu_3:50". */
     val batteryEstimationEnabled: Boolean = true,
     val batteryDesignCapacityOverrideMah: Int = 0,
     val gamePackages: Set<String> = emptySet(),

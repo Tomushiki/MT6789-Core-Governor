@@ -51,6 +51,9 @@ object BenchmarkRules {
     const val MIN_BATTERY_PCT = 30
     /** A start is "cool" when each die is at least this far under its cutoff. */
     const val COOL_MARGIN_C = 25f
+    const val CAL_COOL_MARGIN_C = 12f
+    const val CAL_BATTERY_START_C = 42f
+    const val CAL_MIN_BATTERY_PCT = 20
     /** Consecutive samples without a temperature before the run is stopped. */
     const val MAX_MISSED = 4
     /** Scores are only compared between runs made with the same workload code. */
@@ -69,19 +72,21 @@ object BenchmarkRules {
         else -> null
     }
 
-    fun isCool(env: BenchEnv, limits: BenchLimits): Boolean =
-        (env.cpuC.isNaN() || env.cpuC <= limits.cpuMaxC - COOL_MARGIN_C) &&
-            (env.gpuC.isNaN() || env.gpuC <= limits.gpuMaxC - COOL_MARGIN_C)
+    fun isCool(env: BenchEnv, limits: BenchLimits, calibrating: Boolean = false): Boolean {
+        val margin = if (calibrating) CAL_COOL_MARGIN_C else COOL_MARGIN_C
+        return (env.cpuC.isNaN() || env.cpuC <= limits.cpuMaxC - margin) &&
+            (env.gpuC.isNaN() || env.gpuC <= limits.gpuMaxC - margin)
+    }
 
-    fun blockers(env: BenchEnv, limits: BenchLimits, mode: BenchMode, governorRunning: Boolean, root: Boolean): List<Blocker> {
+    fun blockers(env: BenchEnv, limits: BenchLimits, mode: BenchMode, governorRunning: Boolean, root: Boolean, calibrating: Boolean = false): List<Blocker> {
         val out = ArrayList<Blocker>()
         if (!root) out.add(Blocker.NO_ROOT)
-        if (env.batteryPct < MIN_BATTERY_PCT) out.add(Blocker.LOW_BATTERY)
+        if (env.batteryPct < (if (calibrating) CAL_MIN_BATTERY_PCT else MIN_BATTERY_PCT)) out.add(Blocker.LOW_BATTERY)
         if (env.plugged) out.add(Blocker.PLUGGED)
         if (!env.interactive) out.add(Blocker.SCREEN_OFF)
         if (env.inCall) out.add(Blocker.CALL)
-        if (!limits.ignoreThermal && (env.batteryC.isNaN() || env.batteryC > BATTERY_START_C)) out.add(Blocker.BATTERY_WARM)
-        if (!isCool(env, limits)) out.add(Blocker.NOT_COOL)
+        if (!limits.ignoreThermal && (env.batteryC.isNaN() || env.batteryC > (if (calibrating) CAL_BATTERY_START_C else BATTERY_START_C))) out.add(Blocker.BATTERY_WARM)
+        if (!isCool(env, limits, calibrating)) out.add(Blocker.NOT_COOL)
         if (!limits.ignoreThermal && (env.cpuC.isNaN() || env.gpuC.isNaN())) out.add(Blocker.NO_TEMP_SENSOR)
         if (mode == BenchMode.MY_SETTINGS && !governorRunning) out.add(Blocker.GOVERNOR_OFF)
         return out

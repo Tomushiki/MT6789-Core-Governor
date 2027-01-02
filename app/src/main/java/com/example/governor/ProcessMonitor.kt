@@ -16,7 +16,21 @@
 package com.example.governor
 
 /** One process read from the phone. */
-data class ProcSnap(val pid: Int, val uid: Int, val name: String, val rssKb: Long, val ticks: Long)
+data class ProcSnap(
+    val pid: Int,
+    val uid: Int,
+    val name: String,
+    val rssKb: Long,
+    val ticks: Long,
+    val readBytes: Long = 0L,
+    val writeBytes: Long = 0L
+)
+
+/** Per-process block I/O counters from /proc/<pid>/io (read_bytes / write_bytes). */
+data class IoCounters(val readBytes: Long, val writeBytes: Long)
+
+/** Per-UID network byte counters from xt_qtaguid or /proc/uid_stat. */
+data class UidNetCounters(val rxBytes: Long, val txBytes: Long)
 
 /** One row in the System tab: an app package (all its processes together) or a system process. */
 data class ProcRow(
@@ -27,8 +41,19 @@ data class ProcRow(
     val ramMb: Float,
     val foreground: Boolean,
     val protectedReason: String?,
-    val culprit: Boolean = false
+    val culprit: Boolean = false,
+    val uid: Int = -1,
+    val diskReadBps: Float = 0f,
+    val diskWriteBps: Float = 0f,
+    val netRxBps: Float = 0f,
+    val netTxBps: Float = 0f
 ) {
+    /** Combined disk throughput (read + write) for the Processes column. */
+    val diskBps: Float get() = diskReadBps + diskWriteBps
+
+    /** Combined network throughput (download + upload) for the Processes column. */
+    val netBps: Float get() = netRxBps + netTxBps
+
     /** Only real package names can be stopped, and never protected or foreground ones. */
     val killable: Boolean
         get() = protectedReason == null && !foreground && ProcessMonitor.PACKAGE_RE.matches(key)
@@ -38,8 +63,15 @@ data class ProcRow(
 object ProcessMonitor {
     const val STAT_MARK = "===STAT==="
     const val MEM_MARK = "===MEM==="
+    const val IO_MARK = "===IO==="
+    const val NET_MARK = "===NET==="
+    const val UID_NET_MARK = "===UIDNET==="
+    // v12.25: per-process block I/O (/proc/<pid>/io) and per-UID network (xt_qtaguid, uid_stat fallback).
     const val COMMAND = "ps -A -o PID,UID,RSS,ARGS 2>/dev/null; echo ===STAT===; cat /proc/[0-9]*/stat 2>/dev/null; " +
-        "echo ===MEM===; head -n 3 /proc/meminfo 2>/dev/null; cat /proc/pressure/memory 2>/dev/null"
+        "echo ===MEM===; head -n 3 /proc/meminfo 2>/dev/null; cat /proc/pressure/memory 2>/dev/null; " +
+        "echo ===IO===; grep -H -E '^(read_bytes|write_bytes):' /proc/[0-9]*/io 2>/dev/null; " +
+        "echo ===NET===; cat /proc/net/xt_qtaguid/stats 2>/dev/null; " +
+        "echo ===UIDNET===; grep -H . /proc/uid_stat/[0-9]*/tcp_rcv /proc/uid_stat/[0-9]*/tcp_snd 2>/dev/null"
 
     val PACKAGE_RE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
     private val PS_LINE = Regex("^\\s*(\\d+)\\s+(\\S+)\\s+(\\d+)\\s+(.+)$")
@@ -106,6 +138,82 @@ object ProcessMonitor {
         return if (total > 0f && avail > 0f) StutterLogic.MemInfo(total, avail, psi) else null
     }
 
+    private val IO_LINE = Regex("^/proc/(\\d+)/io:(read_bytes|write_bytes):\\s*(\\d+)\\s*$")
+    private val UID_STAT_LINE = Regex("^/proc/uid_stat/(\\d+)/(tcp_rcv|tcp_snd):\\s*(\\d+)\\s*$")
+
+    /**
+     * Per-pid block I/O counters from the ===IO=== grep dump:
+     * `/proc/4001/io:read_bytes: 12345`. Pure; unknown lines are ignored.
+     *
+     * The regex only runs over the bounded ===IO=== section of the full command output (the stat
+     * and ps sections are much larger); raw grep output without the marker is still scanned whole.
+     */
+    fun parseIo(output: String): Map<Int, IoCounters> {
+        val body = section(output, IO_MARK, NET_MARK).ifBlank { output }
+        val read = HashMap<Int, Long>()
+        val write = HashMap<Int, Long>()
+        for (line in body.lineSequence()) {
+            val m = IO_LINE.matchEntire(line.trim()) ?: continue
+            val pid = m.groupValues[1].toIntOrNull() ?: continue
+            val bytes = m.groupValues[3].toLongOrNull() ?: 0L
+            if (m.groupValues[2] == "read_bytes") read[pid] = bytes else write[pid] = bytes
+        }
+        val ids = (read.keys + write.keys)
+        return ids.associateWith { IoCounters(read[it] ?: 0L, write[it] ?: 0L) }
+    }
+
+    /**
+     * Per-UID network counters. Prefers xt_qtaguid (all interfaces, both accounting sets summed);
+     * falls back to /proc/uid_stat tcp_rcv/tcp_snd when qtaguid is absent (newer eBPF kernels).
+     * Pure.
+     */
+    fun parseUidNet(output: String): Map<Int, UidNetCounters> {
+        val qtag = parseQtaguid(output)
+        if (qtag.isNotEmpty()) return qtag
+        return parseUidStat(output)
+    }
+
+    private fun section(output: String, startMark: String, endMark: String?): String {
+        val s = output.indexOf(startMark)
+        if (s < 0) return ""
+        val from = s + startMark.length
+        val e = endMark?.let { output.indexOf(it, from) } ?: -1
+        return if (e >= 0) output.substring(from, e) else output.substring(from)
+    }
+
+    private fun parseQtaguid(output: String): Map<Int, UidNetCounters> {
+        val sec = section(output, NET_MARK, UID_NET_MARK)
+        if (sec.isBlank()) return emptyMap()
+        val rx = HashMap<Int, Long>()
+        val tx = HashMap<Int, Long>()
+        for (line in sec.lineSequence()) {
+            val f = line.trim().split(WS_RE)
+            // idx iface tag uid cnt_set rx_bytes rx_packets tx_bytes ...
+            if (f.size < 8) continue
+            if (f[0] == "idx" || f[3] == "uid_tag_int") continue
+            val uid = f[3].toIntOrNull() ?: continue
+            val r = f[5].toLongOrNull() ?: continue
+            val t = f[7].toLongOrNull() ?: continue
+            rx[uid] = (rx[uid] ?: 0L) + r
+            tx[uid] = (tx[uid] ?: 0L) + t
+        }
+        return (rx.keys + tx.keys).associateWith { UidNetCounters(rx[it] ?: 0L, tx[it] ?: 0L) }
+    }
+
+    private fun parseUidStat(output: String): Map<Int, UidNetCounters> {
+        val sec = section(output, UID_NET_MARK, null)
+        if (sec.isBlank()) return emptyMap()
+        val rx = HashMap<Int, Long>()
+        val tx = HashMap<Int, Long>()
+        for (line in sec.lineSequence()) {
+            val m = UID_STAT_LINE.matchEntire(line.trim()) ?: continue
+            val uid = m.groupValues[1].toIntOrNull() ?: continue
+            val bytes = m.groupValues[3].toLongOrNull() ?: 0L
+            if (m.groupValues[2] == "tcp_rcv") rx[uid] = bytes else tx[uid] = bytes
+        }
+        return (rx.keys + tx.keys).associateWith { UidNetCounters(rx[it] ?: 0L, tx[it] ?: 0L) }
+    }
+
     fun parse(output: String): List<ProcSnap> {
         val idx = output.indexOf(STAT_MARK)
         val psPart = if (idx >= 0) output.substring(0, idx) else output
@@ -150,9 +258,19 @@ object ProcessMonitor {
         prevTicks: Map<Int, Long>?,
         dtMs: Long,
         foreground: String,
-        extraProtected: Set<String>
+        extraProtected: Set<String>,
+        prevIo: Map<Int, IoCounters>? = null,
+        currIo: Map<Int, IoCounters>? = null,
+        prevUidNet: Map<Int, UidNetCounters>? = null,
+        currUidNet: Map<Int, UidNetCounters>? = null
     ): List<ProcRow> {
-        class Acc(val uid: Int) { var cpu = 0f; var rss = 0L; var n = 0 }
+        class Acc(val uid: Int) {
+            var cpu = 0f
+            var rss = 0L
+            var n = 0
+            var diskRead = 0f
+            var diskWrite = 0f
+        }
         val map = LinkedHashMap<String, Acc>()
         for (p in procs) {
             val key = keyOf(p.name, p.uid)
@@ -164,8 +282,32 @@ object ProcessMonitor {
                 val prev = prevTicks[p.pid]
                 if (prev != null && p.ticks >= prev) a.cpu += (p.ticks - prev) * 1000f / dtMs
             }
+            // v12.25: per-process block I/O rate, summed across an app's processes.
+            if (prevIo != null && currIo != null && dtMs > 0L) {
+                val old = prevIo[p.pid]
+                val now = currIo[p.pid]
+                if (old != null && now != null &&
+                    now.readBytes >= old.readBytes && now.writeBytes >= old.writeBytes
+                ) {
+                    a.diskRead += (now.readBytes - old.readBytes) * 1000f / dtMs
+                    a.diskWrite += (now.writeBytes - old.writeBytes) * 1000f / dtMs
+                }
+            }
         }
+        // Network is accounted per UID (not per pid); attribute the UID's rate to each grouped key once.
+        val netRates: Map<Int, Pair<Float, Float>> =
+            if (prevUidNet != null && currUidNet != null && dtMs > 0L) {
+                currUidNet.mapNotNull { (uid, cur) ->
+                    val old = prevUidNet[uid] ?: return@mapNotNull null
+                    if (cur.rxBytes < old.rxBytes || cur.txBytes < old.txBytes) return@mapNotNull null
+                    uid to Pair(
+                        (cur.rxBytes - old.rxBytes) * 1000f / dtMs,
+                        (cur.txBytes - old.txBytes) * 1000f / dtMs
+                    )
+                }.toMap()
+            } else emptyMap()
         return map.map { (key, a) ->
+            val net = netRates[a.uid]
             ProcRow(
                 key = key,
                 isApp = isAppUid(a.uid),
@@ -173,7 +315,12 @@ object ProcessMonitor {
                 cpuPct = a.cpu,
                 ramMb = a.rss / 1024f,
                 foreground = key == foreground,
-                protectedReason = protectedReason(key, a.uid, extraProtected)
+                protectedReason = protectedReason(key, a.uid, extraProtected),
+                uid = a.uid,
+                diskReadBps = a.diskRead,
+                diskWriteBps = a.diskWrite,
+                netRxBps = net?.first ?: 0f,
+                netTxBps = net?.second ?: 0f
             )
         }.sortedWith(compareByDescending<ProcRow> { it.cpuPct }.thenByDescending { it.ramMb })
     }
@@ -185,7 +332,7 @@ object ProcessMonitor {
  */
 class CulpritTracker(private val window: Int = DEFAULT_WINDOW) {
     companion object {
-        const val DEFAULT_WINDOW = 4
+        const val DEFAULT_WINDOW = 15
     }
 
     private val hist = HashMap<String, ArrayDeque<Float>>()

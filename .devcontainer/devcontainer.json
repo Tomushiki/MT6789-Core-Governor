@@ -4,7 +4,7 @@
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
-  "postCreateCommand": "chmod +x scripts/release-from-codespaces.sh gradlew",
+  "postCreateCommand": "chmod +x gradlew",
   "customizations": {
     "vscode": {
       "extensions": [

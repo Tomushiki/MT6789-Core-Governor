@@ -33,6 +33,9 @@ object FramePacerLogic {
     const val HELPER_ASSET = "framepacer_helper"
     const val HELPER_PATH = "/data/local/tmp/framepacer_helper"
 
+    // Shared whitespace splitter for /proc stat lines (parsed on the frame-pacer poll).
+    private val STAT_WS = Regex("\\s+")
+
     const val DEFAULT_MAX_THREADS = 8
     const val MAX_THREADS_LIMIT = 16
     const val MAX_NICE_FLOOR = -10
@@ -284,7 +287,7 @@ object FramePacerLogic {
         val o = line.indexOf('(')
         if (o < 0 || l <= o + 1) return null
         val comm = line.substring(o + 1, l)
-        val rest = line.substring(l + 1).trim().split(Regex("\\s+"))
+        val rest = line.substring(l + 1).trim().split(STAT_WS)
         if (rest.size <= 38) return null
         val state = rest.getOrNull(0)?.firstOrNull() ?: return null
         val nice = rest.getOrNull(16)?.toIntOrNull() ?: return null

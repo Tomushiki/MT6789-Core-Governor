@@ -10,4 +10,6 @@
     <string name="tuning_group_common">Thông dụng</string>
     <string name="tuning_group_advanced">Nâng cao</string>
     <string name="tuning_group_advanced_desc">Vòng lặp lấy mẫu, governor gốc, tùy chọn tăng tốc và luồng trò chơi.</string>
+    <string name="phoenix_burst_over">Mức vượt khi tăng tốc</string>
+    <string name="phoenix_burst_over_desc">Mức tăng tốc được vượt giới hạn watt khi một phần khác đang bị giới hạn.</string>
 </resources>

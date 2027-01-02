@@ -99,22 +99,6 @@ private fun TelemetryState.toThermalAgreementLive() = ThermalAgreementLive(
     gpuTempInt = gpuTempC.roundToInt()
 )
 
-private data class BudgetSmoothLive(
-    val splitActive: Boolean,
-    val splitCpuTenths: Int,
-    val splitGpuTenths: Int,
-    val splitRestTenths: Int,
-    val powerThrottleActive: Boolean
-)
-
-private fun TelemetryState.toBudgetSmoothLive() = BudgetSmoothLive(
-    splitActive = splitActive,
-    splitCpuTenths = (splitCpuW * 10f).roundToInt(),
-    splitGpuTenths = (splitGpuW * 10f).roundToInt(),
-    splitRestTenths = (splitRestW * 10f).roundToInt(),
-    powerThrottleActive = powerThrottleActive
-)
-
 @Composable
 fun ThermalThrottleSection(
     config: GovernorConfig,
@@ -364,10 +348,6 @@ fun PowerThrottleSection(
         polarity: PowerPolarity?,
         componentAware: Boolean?
     ) -> Unit,
-    onSetSmoothPowerLimit: (Boolean) -> Unit,
-    onSetSmoothMinConfidence: (Int) -> Unit,
-    onSetSmoothSliceMs: (Int) -> Unit,
-    onSetSmoothFixDrift: (Boolean) -> Unit
 ) {
     val live by remember(telemetryFlow) {
         telemetryFlow.map { it.toPowerThrottleLive() }.distinctUntilChanged()
@@ -406,54 +386,13 @@ fun PowerThrottleSection(
         SettingSwitchRow(
             title = stringResource(R.string.power_enable),
             explanation = stringResource(R.string.power_enable_desc),
-            checked = p.enabled,
+            checked = p.enabled && config.phoenixBoostEnabled,
             onCheckedChange = { onUpdatePowerThrottle(it, null, null, null, null, null, null, null, null) },
+            enabled = config.phoenixBoostEnabled,
             testTag = "power_throttle_switch"
         )
 
         Spacer(modifier = Modifier.height(10.dp))
-
-        SettingSwitchRow(
-            title = stringResource(R.string.power_comp_aware),
-            explanation = stringResource(R.string.power_comp_aware_desc),
-            checked = p.componentAware,
-            onCheckedChange = { onUpdatePowerThrottle(null, null, null, null, null, null, null, null, it) },
-            testTag = "power_component_aware_switch"
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        SettingSwitchRow(
-            title = stringResource(R.string.power_smooth),
-            explanation = stringResource(R.string.power_smooth_desc),
-            checked = p.smoothPowerLimit,
-            onCheckedChange = { onSetSmoothPowerLimit(it) },
-            testTag = "power_smooth_switch"
-        )
-
-        if (p.smoothPowerLimit) {
-            Spacer(modifier = Modifier.height(10.dp))
-            SettingSliderRow(
-                title = stringResource(R.string.power_smooth_min_conf),
-                valueText = "${config.smoothMinConfidencePct}%",
-                explanation = stringResource(R.string.power_smooth_min_conf_desc),
-                value = config.smoothMinConfidencePct.toFloat(),
-                valueRange = 10f..95f,
-                steps = 16,
-                onValueChange = { raw -> onSetSmoothMinConfidence(((raw / 5f).roundToInt() * 5).coerceIn(10, 95)) },
-                testTag = "slider_smooth_min_confidence"
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            SettingSwitchRow(
-                title = stringResource(R.string.power_smooth_fix_drift),
-                explanation = stringResource(R.string.power_smooth_fix_drift_desc),
-                checked = config.smoothFixDrift,
-                onCheckedChange = { onSetSmoothFixDrift(it) },
-                testTag = "power_smooth_fix_drift_switch"
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
 
         SettingSliderRow(
             title = stringResource(R.string.power_limit),
@@ -462,6 +401,7 @@ fun PowerThrottleSection(
             value = p.limitWatts,
             valueRange = 2.0f..15.0f,
             onValueChange = { onUpdatePowerThrottle(null, it, null, null, null, null, null, null, null) },
+            enabled = config.phoenixBoostEnabled,
             testTag = "power_limit_slider"
         )
 
@@ -469,36 +409,14 @@ fun PowerThrottleSection(
 
         SettingSliderRow(
             title = stringResource(R.string.power_sustain),
-            valueText = stringResource(R.string.power_sustain_val, "%.1f".format(Locale.US, p.sustainMs / 1000f)),
+            valueText = if (p.sustainMs < 1000L) "${p.sustainMs} ms" else "${"%.2f".format(Locale.US, p.sustainMs / 1000f)} s",
             explanation = stringResource(R.string.power_sustain_desc),
             value = p.sustainMs.toFloat(),
-            valueRange = 500f..6000f,
-            onValueChange = { onUpdatePowerThrottle(null, null, it.roundToLong(), null, null, null, null, null, null) },
+            valueRange = 50f..5000f,
+            steps = 98,
+            onValueChange = { onUpdatePowerThrottle(null, null, (it / 50f).roundToInt() * 50L, null, null, null, null, null, null) },
+            enabled = config.phoenixBoostEnabled,
             testTag = "power_sustain_slider"
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        SettingSliderRow(
-            title = stringResource(R.string.power_step),
-            valueText = "-${"%.1f".format(Locale.US, p.stepPct)}%",
-            explanation = stringResource(R.string.power_step_desc),
-            value = p.stepPct,
-            valueRange = 1.0f..10.0f,
-            onValueChange = { onUpdatePowerThrottle(null, null, null, it, null, null, null, null, null) },
-            testTag = "power_step_slider"
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        SettingSliderRow(
-            title = stringResource(R.string.power_release),
-            valueText = "+${"%.1f".format(Locale.US, p.releaseStepPct)}%",
-            explanation = stringResource(R.string.power_release_desc),
-            value = p.releaseStepPct,
-            valueRange = 0.3f..5.0f,
-            onValueChange = { onUpdatePowerThrottle(null, null, null, null, it, null, null, null, null) },
-            testTag = "power_release_slider"
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -707,83 +625,6 @@ fun ThermalAgreementSection(
             onValueChange = { onUpdate(null, null, null, null, null, (it * 20f).roundToInt() / 20f) },
             enabled = t.agreementEnabled,
             testTag = "agreement_blend_slider"
-        )
-    }
-}
-
-
-/** v5.3.2: budget-aware smooth limiter. Uses the thermal and power limits together and an energy bank for brief extra headroom. v5.3.3: also the real CPU/GPU power split. */
-@Composable
-fun BudgetSmoothSection(
-    config: GovernorConfig,
-    telemetryFlow: StateFlow<TelemetryState>,
-    onUpdate: (
-        budgetAware: Boolean?,
-        maxOverPct: Float?,
-        powerAwareSplit: Boolean?,
-        smartPowerPriority: Boolean?
-    ) -> Unit
-) {
-    val p = config.powerThrottle
-    val live by remember(telemetryFlow) {
-        telemetryFlow.map { it.toBudgetSmoothLive() }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = telemetryFlow.value.toBudgetSmoothLive())
-    val ext = LocalExtendedColors.current
-    EcuCard {
-        Text(
-            text = stringResource(R.string.budget_header),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingSwitchRow(
-            title = stringResource(R.string.budget_enable),
-            explanation = stringResource(R.string.budget_enable_desc),
-            checked = p.budgetAware,
-            onCheckedChange = { onUpdate(it, null, null, null) },
-            testTag = "budget_aware_switch"
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingSliderRow(
-            title = stringResource(R.string.budget_over),
-            valueText = "+${p.budgetMaxOverPct.roundToInt()}%",
-            explanation = stringResource(R.string.budget_over_desc),
-            value = p.budgetMaxOverPct,
-            valueRange = 0f..50f,
-            onValueChange = { onUpdate(null, (it / 5f).roundToInt() * 5f, null, null) },
-            enabled = p.budgetAware && p.smoothPowerLimit,
-            testTag = "budget_over_slider"
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingSwitchRow(
-            title = stringResource(R.string.power_split_enable),
-            explanation = stringResource(R.string.power_split_enable_desc),
-            checked = p.powerAwareSplit,
-            onCheckedChange = { onUpdate(null, null, it, null) },
-            testTag = "power_split_switch"
-        )
-        if (p.powerAwareSplit && live.splitActive) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.power_split_live, live.splitCpuTenths / 10f, live.splitGpuTenths / 10f, live.splitRestTenths / 10f),
-                style = MaterialTheme.typography.bodySmall,
-                color = ext.optimal
-            )
-        } else if (p.powerAwareSplit && p.enabled && live.powerThrottleActive) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.power_split_waiting),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingSwitchRow(
-            title = stringResource(R.string.smart_priority_enable),
-            explanation = stringResource(R.string.smart_priority_enable_desc),
-            checked = p.smartPowerPriority,
-            onCheckedChange = { onUpdate(null, null, null, it) },
-            testTag = "smart_priority_switch"
         )
     }
 }

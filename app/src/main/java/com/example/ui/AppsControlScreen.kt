@@ -32,7 +32,7 @@ import com.example.R
 import com.example.ui.components.PhoenixSegmentedBar
 
 /**
- * Apps tab: hosts Apps (0), Control (1), and Process monitor (2) behind the Phoenix
+ * Apps tab: hosts Apps (0) and Control (1) behind the Phoenix
  * hairline segmented switcher. Hidden when the full-screen per-game Auto-tune page is open.
  */
 @Composable
@@ -40,34 +40,31 @@ fun AppsControlScreen(
     showSwitch: Boolean,
     appsContent: @Composable () -> Unit,
     controlContent: @Composable () -> Unit,
-    processContent: @Composable () -> Unit,
     requestedPage: Int? = null,
     requestedPageNonce: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var page by rememberSaveable { mutableStateOf(0) }
     LaunchedEffect(requestedPage, requestedPageNonce) {
-        if (requestedPage != null && requestedPage in 0..2 && requestedPageNonce > 0) page = requestedPage
+        if (requestedPage != null && requestedPage in 0..1 && requestedPageNonce > 0) page = requestedPage
     }
     Column(modifier = modifier.fillMaxSize()) {
         if (showSwitch) {
             PhoenixSegmentedBar(
                 labels = listOf(
                     stringResource(R.string.nav_apps),
-                    stringResource(R.string.nav_control),
-                    stringResource(R.string.nav_process)
+                    stringResource(R.string.nav_control)
                 ),
                 selectedIndex = page,
                 onSelect = { page = it },
-                testTags = listOf("apps_sub_apps", "apps_sub_control", "apps_sub_process"),
+                testTags = listOf("apps_sub_apps", "apps_sub_control"),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
             when {
                 !showSwitch || page == 0 -> appsContent()
-                page == 1 -> controlContent()
-                else -> processContent()
+                else -> controlContent()
             }
         }
     }

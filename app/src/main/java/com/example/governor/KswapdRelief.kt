@@ -14,7 +14,7 @@ package com.example.governor
  * v5.4.1 throttle relief ("leverage") for the cluster kswapd is pinned to.
  *
  * Memory reclaim has to stay responsive, so the cluster that holds the pinned kswapd/kcompactd gets a smaller
- * throttle cut than the others, whatever the source of the throttle (temperature, power limit, smooth limiter).
+ * throttle cut than the others, whatever the source of the throttle (temperature, power limit).
  * [relieve] removes [reliefPct] percent of the cut: with 50% relief, a cap of 50% (a cut of 50 points) becomes 75%
  * (a cut of 25 points). A cap of 100% stays 100%, and relief never makes a cap tighter. The hard thermal cutoff
  * is not touched by this; it is decided elsewhere and always wins.

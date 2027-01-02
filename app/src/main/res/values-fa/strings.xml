@@ -168,7 +168,7 @@
     <string name="monitor_actual_mhz">واقعی %1$d MHz</string>
     <string name="monitor_range_mhz">بازه: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">سقف: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (پین کردن OPP در gpufreqv2)</string>
+    <string name="monitor_gpu_header">GPU (پین کردن OPP)</string>
     <string name="monitor_probe">بررسی</string>
     <string name="monitor_gpu_load">بار %1$d%% (هموار %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">هدف %1$dM • اندیس %2$d (جایگاه %3$d)</string>
@@ -430,7 +430,7 @@
     <string name="tuning_gpu_min_freq">حداقل فرکانس GPU</string>
     <string name="tuning_gpu_min_desc">کمترین جایگاه OPP پردازنده گرافیکی مجاز در حالت %1$s.</string>
     <string name="tuning_gpu_max_freq">حداکثر فرکانس GPU</string>
-    <string name="tuning_gpu_max_desc">بالاترین جایگاه OPP پردازنده گرافیکی که از طریق /proc/gpufreqv2/fix_target_opp_index پین می‌شود.</string>
+    <string name="tuning_gpu_max_desc">بالاترین جایگاه OPP پردازنده گرافیکی که از طریق /proc/gpufreq* پین می‌شود.</string>
     <string name="tuning_control_header">حلقه کنترل و پاسخ (%1$s)</string>
     <string name="tuning_poll_interval">فاصله نمونه‌برداری</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -548,7 +548,6 @@
     <string name="power_live_disch">زنده: %1$s W</string>
     <string name="power_live_unknown">زنده: -- W</string>
     <string name="power_enable">فعال‌سازی محدودسازی توان</string>
-    <string name="power_enable_desc">وقتی توان پایدار از بودجه شما بیشتر می‌ماند، سقف کلاک‌ها را به‌آرامی پله‌پله کاهش می‌دهد تا از انباشت گرما جلوگیری شود.</string>
     <string name="power_comp_aware">تقسیم هوشمند بر اساس مؤلفه</string>
     <string name="power_comp_aware_desc">وقتی توان از حد بیشتر است، مصرف‌کننده سنگین‌تر (CPU یا GPU و پرکارترین خوشه CPU) را بیشتر محدود می‌کند.</string>
     <string name="power_limit">حد بودجه توان</string>
@@ -610,9 +609,9 @@
     <string name="opp_refresh_cd">تازه‌سازی جدول OPP</string>
     <string name="opp_empty">هنوز ورودی OPP پردازنده گرافیکی تجزیه نشده. مطمئن شوید روت داده شده و تازه‌سازی کنید.</string>
     <string name="opp_probe_btn">بررسی جدول OPP</string>
-    <string name="opp_raw_header">زنده /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">زنده /proc/gpufreq*</string>
     <string name="opp_parsed">تجزیه‌شده: %1$s • %2$s</string>
-    <string name="opp_empty_raw">برای بررسی خروجی زنده /proc/gpufreqv2/gpufreq_status، تازه‌سازی را لمس کنید یا CoreGovernor را شروع کنید.</string>
+    <string name="opp_empty_raw">برای بررسی خروجی زنده /proc/gpufreq*، تازه‌سازی را لمس کنید یا CoreGovernor را شروع کنید.</string>
     <string name="opp_ged_load">بار GED: %1$s</string>
     <string name="opp_real_detail">اندیس واقعی OPP: [%1$d]  •  ولتاژ: %2$s</string>
     <string name="opp_pill_live">زنده</string>
@@ -789,7 +788,6 @@
     <string name="snap_power_limit">محدودیت توان</string>
     <string name="snap_power_timing">زمان‌بندی توان</string>
     <string name="snap_ram_pin">قفل حداکثر رم</string>
-    <string name="snap_smooth_power">محدودیت توان نرم</string>
     <string name="snap_stutter_hunter">شکارچی لگ</string>
     <string name="snap_temp_curve">منحنی دما</string>
     <string name="snap_temp_reaction">واکنش دمایی</string>
@@ -1129,14 +1127,15 @@
     <string name="ram_available">در دسترس</string>
     <string name="ram_free">خالی</string>
     <string name="ram_total">کل</string>
+    <string name="ram_swap_used">حافظه مبادله‌ای استفاده‌شده</string>
+    <string name="ram_swap_total">کل حافظه مبادله‌ای</string>
     <string name="ram_apps">برنامه‌ها و سرویس‌ها</string>
     <string name="ram_cache">فایل‌های کش (قابل بازپس‌گیری)</string>
     <string name="ram_shared">حافظه مشترک و بافر گرافیک</string>
     <string name="ram_compressed">مخزن ZRAM و Zswap</string>
     <string name="ram_kernel">هسته</string>
     <string name="ram_other">درایورها، GPU و غیره</string>
-    <string name="ram_top">بزرگ‌ترین پردازش‌ها</string>
-    <string name="ram_explain">خالی یعنی RAM بدون محتوا. در دسترس شامل کش قابل بازپس‌گیری هم هست. در حال استفاده = کل منهای در دسترس. اندازه پردازش‌ها صفحات مشترک را هم دارد و همپوشانی دارند.</string>
+    <string name="ram_explain">خالی یعنی RAM بدون محتوا. در دسترس شامل کش قابل بازپس‌گیری هم هست. در حال استفاده = کل منهای در دسترس.</string>
     <string name="ram_swap_title">سواپ و فشرده‌سازی</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->

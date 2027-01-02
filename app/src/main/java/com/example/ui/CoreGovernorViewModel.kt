@@ -19,6 +19,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.TrafficStats
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -361,6 +362,14 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         engine.updateConfig { it.copy(phoenixBoostEnabled = enabled, phoenixBudgetW = budgetW.coerceIn(0f, 25f)) }
     }
 
+    fun setBurstOvershoot(pct: Int) {
+        engine.updateConfig { it.copy(burstOvershootPct = pct.coerceIn(0, 50)) }
+    }
+
+    fun setPhoenixAppFocus(enabled: Boolean) {
+        engine.updateConfig { it.copy(phoenixAppFocus = enabled) }
+    }
+
     fun updateStartOnBoot(enabled: Boolean) {
         engine.updateConfig { it.copy(startOnBoot = enabled) }
     }
@@ -659,26 +668,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    /** v5.3.2: budget-aware smooth limiter (energy bank). */
-    fun updateBudgetSmooth(
-        budgetAware: Boolean? = null,
-        maxOverPct: Float? = null,
-        powerAwareSplit: Boolean? = null,
-        smartPowerPriority: Boolean? = null
-    ) {
-        engine.updateConfig { cfg ->
-            val pt = cfg.powerThrottle
-            cfg.copy(
-                powerThrottle = pt.copy(
-                    budgetAware = budgetAware ?: pt.budgetAware,
-                    budgetMaxOverPct = (maxOverPct ?: pt.budgetMaxOverPct).coerceIn(0f, 50f),
-                    powerAwareSplit = powerAwareSplit ?: pt.powerAwareSplit,
-                    smartPowerPriority = smartPowerPriority ?: pt.smartPowerPriority
-                )
-            )
-        }
-    }
-
     /** v5.3.1: heat zones, CPU/GPU safety cutoffs and the thermal/power agreement. */
     fun updateThermalAgreement(
         zoneAware: Boolean? = null,
@@ -762,25 +751,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
                     componentAware = componentAware ?: p.componentAware
                 )
             )
-        }
-    }
-
-    fun setSmoothMinConfidence(pct: Int) {
-        engine.updateConfig { cfg -> cfg.copy(smoothMinConfidencePct = pct.coerceIn(10, 95)) }
-    }
-
-    fun setSmoothSliceMs(ms: Int) {
-        engine.updateConfig { cfg -> cfg.copy(smoothSliceMs = ms.coerceIn(30, 400)) }
-    }
-
-    fun setSmoothFixDrift(enabled: Boolean) {
-        engine.updateConfig { cfg -> cfg.copy(smoothFixDrift = enabled) }
-    }
-
-
-    fun setSmoothPowerLimit(enabled: Boolean) {
-        engine.updateConfig { cfg ->
-            cfg.copy(powerThrottle = cfg.powerThrottle.copy(smoothPowerLimit = enabled))
         }
     }
 
@@ -1312,6 +1282,8 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 
     private var systemJob: Job? = null
     private var prevTicks: Map<Int, Long>? = null
+    private var prevIo: Map<Int, com.example.governor.IoCounters>? = null
+    private var prevUidNet: Map<Int, com.example.governor.UidNetCounters>? = null
     private var prevMs = 0L
     private val tracker = CulpritTracker()
 
@@ -1340,8 +1312,10 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
                 while (isActive) {
                     if (!canSampleProcesses()) {
                         // Paused: drop the old reading so a long gap is not averaged into the next one.
-                        if (prevTicks != null) {
+                        if (prevTicks != null || prevIo != null || prevUidNet != null) {
                             prevTicks = null
+                            prevIo = null
+                            prevUidNet = null
                             tracker.clear()
                         }
                         delay(PROCESS_PAUSED_CHECK_MS)
@@ -1357,6 +1331,8 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
             systemJob?.cancel()
             systemJob = null
             prevTicks = null
+            prevIo = null
+            prevUidNet = null
             tracker.clear()
         }
     }
@@ -1373,16 +1349,43 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
             }
             _systemError.value = null
             val prev = prevTicks
+            val io = ProcessMonitor.parseIo(r.stdout)
+            // v12.25: root qtaguid/uid_stat counters first; on eBPF-only kernels those nodes are
+            // absent, so fall back to the framework's per-UID TrafficStats counters.
+            val shellNet = ProcessMonitor.parseUidNet(r.stdout)
+            val uidNet = shellNet.ifEmpty {
+                trafficStatsUidNet(procs.map { it.uid }.distinct())
+            }
             val rows = ProcessMonitor.group(
                 procs, prev, if (prev == null) 0L else now - prevMs,
-                engine.telemetry.value.foregroundPackage, protectedPackages()
+                engine.telemetry.value.foregroundPackage, protectedPackages(),
+                prevIo, io, prevUidNet, uidNet
             )
             prevTicks = procs.associate { it.pid to it.ticks }
+            prevIo = io
+            prevUidNet = uidNet
             prevMs = now
             _systemRows.value = tracker.update(rows, _culpritThreshold.value)
         } catch (e: Exception) {
             _systemError.value = lctx().getString(R.string.system_err_failed, e.message ?: "")
         }
+    }
+
+    /**
+     * Per-UID cumulative network counters from the framework ([TrafficStats]), used only when the
+     * root shell cannot read xt_qtaguid/uid_stat. Unsupported/blocked UIDs (-1) are skipped, so the
+     * network column simply stays at zero instead of showing bogus values.
+     */
+    private fun trafficStatsUidNet(uids: List<Int>): Map<Int, com.example.governor.UidNetCounters> {
+        val out = HashMap<Int, com.example.governor.UidNetCounters>()
+        for (uid in uids) {
+            val rx = runCatching { TrafficStats.getUidRxBytes(uid) }.getOrDefault(-1L)
+            val tx = runCatching { TrafficStats.getUidTxBytes(uid) }.getOrDefault(-1L)
+            if (rx >= 0L && tx >= 0L) {
+                out[uid] = com.example.governor.UidNetCounters(rx, tx)
+            }
+        }
+        return out
     }
 
     private fun protectedPackages(): Set<String> = ProtectedPackages.resolve(getApplication())
@@ -1773,6 +1776,6 @@ class CoreGovernorViewModel(application: Application) : AndroidViewModel(applica
 }
 
 /** System tab process sampling: normal gap (v2.7.4: 8 s, was 4 s), quick second sample, and pause re-check. */
-private const val PROCESS_SAMPLE_MS = 8_000L
-private const val PROCESS_FIRST_GAP_MS = 3_000L
+private const val PROCESS_SAMPLE_MS = 2_000L
+private const val PROCESS_FIRST_GAP_MS = 1_000L
 private const val PROCESS_PAUSED_CHECK_MS = 2_000L

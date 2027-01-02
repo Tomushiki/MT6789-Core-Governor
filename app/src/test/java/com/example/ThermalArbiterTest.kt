@@ -1,6 +1,5 @@
 package com.example
 
-import com.example.governor.PowerCapController
 import com.example.governor.ThermalArbiter
 import com.example.model.HeatZone
 import com.example.model.PowerThrottleConfig
@@ -134,24 +133,6 @@ class ThermalArbiterTest {
     // ---- power controller listening to thermal ----
 
     private val pcfg = PowerThrottleConfig(limitWatts = 6f, sustainMs = 2000L, stepPct = 3f, releaseStepPct = 1f)
-
-    @Test fun powerCapReleasesSlowerWhileThermalHolds() {
-        val start = PowerCapController.State(capPct = 60f, overSinceMs = -1L, lastStepMs = 0L, lastOverMs = 0L)
-        val free = PowerCapController.step(start, 10_000L, 3f, 3f, pcfg, 20f, false)
-        val held = PowerCapController.step(start, 10_000L, 3f, 3f, pcfg, 20f, false, thermalHolding = true)
-        assertTrue(free.capPct > 60f)
-        assertTrue(held.capPct > 60f)
-        assertTrue(held.capPct - 60f < (free.capPct - 60f) / 2f)
-    }
-
-    @Test fun powerCapStepsDownHarderWhenThePhoneIsWarm() {
-        val start = PowerCapController.State(capPct = 90f, overSinceMs = 0L, lastStepMs = 0L, lastOverMs = 0L)
-        val cold = PowerCapController.step(start, 10_000L, 7f, 7f, pcfg, 20f, false, heatPressure = 0f)
-        val warm = PowerCapController.step(start, 10_000L, 7f, 7f, pcfg, 20f, false, heatPressure = 1f)
-        assertTrue(warm.capPct < cold.capPct)
-    }
-
-    // ---- v5.4.8 cutoff dwell + sample freshness ----
 
     private fun runAt(
         cpu: Float,

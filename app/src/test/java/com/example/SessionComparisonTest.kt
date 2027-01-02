@@ -58,7 +58,6 @@ class SessionComparisonTest {
         powerLimitWatts = powerWatts,
         powerSustainMs = 2000L,
         powerStepPct = 3f,
-        smoothPowerLimit = true,
         ramPinMax = false,
         ramPinGameOnly = true,
         stutterHunterEnabled = false,

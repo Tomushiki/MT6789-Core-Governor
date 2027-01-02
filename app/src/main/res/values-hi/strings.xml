@@ -183,7 +183,7 @@
     <string name="monitor_actual_mhz">वास्तविक %1$d MHz</string>
     <string name="monitor_range_mhz">रेंज: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">सीमा: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (gpufreqv2 OPP पिनिंग)</string>
+    <string name="monitor_gpu_header">GPU (OPP पिनिंग)</string>
     <string name="monitor_probe">जाँच</string>
     <string name="monitor_gpu_load">लोड %1$d%% (स्मूथ %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">लक्ष्य %1$dM • idx %2$d (स्थिति %3$d)</string>
@@ -457,7 +457,7 @@
     <string name="tuning_gpu_min_freq">GPU न्यूनतम फ़्रीक्वेंसी</string>
     <string name="tuning_gpu_min_desc">%1$s मोड में अनुमत सबसे कम GPU OPP स्थिति।</string>
     <string name="tuning_gpu_max_freq">GPU अधिकतम फ़्रीक्वेंसी</string>
-    <string name="tuning_gpu_max_desc">/proc/gpufreqv2/fix_target_opp_index के माध्यम से पिन की गई उच्चतम GPU OPP स्थिति।</string>
+    <string name="tuning_gpu_max_desc">/proc/gpufreq* के माध्यम से पिन की गई उच्चतम GPU OPP स्थिति।</string>
     <string name="tuning_control_header">नियंत्रण लूप और प्रतिक्रिया (%1$s)</string>
     <string name="tuning_poll_interval">पोल अंतराल</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -578,7 +578,6 @@
     <string name="power_live_disch">लाइव: %1$s W</string>
     <string name="power_live_unknown">लाइव: -- W</string>
     <string name="power_enable">पावर थ्रॉटलिंग सक्षम करें</string>
-    <string name="power_enable_desc">गर्मी बढ़ने से रोकने के लिए निरंतर वाट खपत आपके बजट से अधिक रहने पर क्लॉक सीमाओं को धीरे-धीरे कम करता है।</string>
     <string name="power_comp_aware">घटक के अनुसार स्मार्ट विभाजन</string>
     <string name="power_comp_aware_desc">जब पावर सीमा से अधिक हो, तो अधिक खपत वाले घटक (CPU या GPU, और सबसे व्यस्त CPU क्लस्टर) को अधिक थ्रॉटल करें।</string>
     <string name="power_limit">पावर बजट सीमा</string>
@@ -644,9 +643,9 @@
     <string name="opp_refresh_cd">OPP तालिका रिफ्रेश करें</string>
     <string name="opp_empty">अभी तक कोई GPU OPP प्रविष्टि पार्स नहीं हुई। सुनिश्चित करें कि Root मिला है और रिफ्रेश करें।</string>
     <string name="opp_probe_btn">OPP तालिका जाँचें</string>
-    <string name="opp_raw_header">लाइव /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">लाइव /proc/gpufreq*</string>
     <string name="opp_parsed">पार्स किया गया: %1$s • %2$s</string>
-    <string name="opp_empty_raw">लाइव /proc/gpufreqv2/gpufreq_status आउटपुट देखने के लिए रिफ्रेश पर टैप करें या CoreGovernor शुरू करें।</string>
+    <string name="opp_empty_raw">लाइव /proc/gpufreq* आउटपुट देखने के लिए रिफ्रेश पर टैप करें या CoreGovernor शुरू करें।</string>
     <string name="opp_ged_load">GED लोड: %1$s</string>
     <string name="opp_real_detail">वास्तविक OPP इंडेक्स: [%1$d]  •  वोल्ट: %2$s</string>
     <string name="opp_pill_live">लाइव</string>
@@ -848,7 +847,6 @@
     <string name="snap_power_limit">पावर सीमा</string>
     <string name="snap_power_timing">पावर टाइमिंग</string>
     <string name="snap_ram_pin">RAM अधिकतम पिन</string>
-    <string name="snap_smooth_power">स्मूद पावर लिमिट</string>
     <string name="snap_stutter_hunter">स्टटर हंटर</string>
     <string name="snap_temp_curve">तापमान वक्र</string>
     <string name="snap_temp_reaction">तापमान प्रतिक्रिया</string>
@@ -1172,14 +1170,15 @@
     <string name="ram_available">उपलब्ध</string>
     <string name="ram_free">खाली</string>
     <string name="ram_total">कुल</string>
+    <string name="ram_swap_used">स्वैप उपयोग</string>
+    <string name="ram_swap_total">कुल स्वैप</string>
     <string name="ram_apps">ऐप और सेवाएँ</string>
     <string name="ram_cache">कैश फ़ाइलें (वापस ली जा सकती हैं)</string>
     <string name="ram_shared">साझा मेमोरी और ग्राफ़िक्स बफ़र</string>
     <string name="ram_compressed">ZRAM और Zswap पूल</string>
     <string name="ram_kernel">कर्नेल</string>
     <string name="ram_other">ड्राइवर, GPU और अन्य</string>
-    <string name="ram_top">सबसे बड़ी प्रक्रियाएँ</string>
-    <string name="ram_explain">खाली वह RAM है जिसमें कुछ नहीं है। उपलब्ध में वह कैश भी है जिसे Android वापस ले सकता है। उपयोग में = कुल घटा उपलब्ध। प्रक्रिया के आकार में साझा पेज भी गिने जाते हैं।</string>
+    <string name="ram_explain">खाली वह RAM है जिसमें कुछ नहीं है। उपलब्ध में वह कैश भी है जिसे Android वापस ले सकता है। उपयोग में = कुल घटा उपलब्ध।</string>
     <string name="ram_swap_title">स्वैप और कंप्रेशन</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->

@@ -68,7 +68,7 @@ object PresetSummarizer {
             throttleCurve = config.tempThrottle.curveShape,
             cpuMaxReductionPct = config.tempThrottle.cpuMaxReductionPct,
             gpuMaxReductionPct = config.tempThrottle.gpuMaxReductionPct,
-            powerLimitEnabled = config.powerThrottle.enabled,
+            powerLimitEnabled = config.powerThrottle.enabled && config.phoenixBoostEnabled,
             powerLimitWatts = config.powerThrottle.limitWatts
         )
 

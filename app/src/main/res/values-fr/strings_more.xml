@@ -22,12 +22,6 @@
     <string name="tuning_overlay_style_bg_opacity">Opacité de l\'arrière-plan</string>
     <string name="tuning_overlay_style_bg_opacity_desc">Arrière-plan de cet overlay uniquement. Le curseur principal d\'opacité de l\'arrière-plan règle les trois, puis affinez ici.</string>
     <string name="tuning_overlay_style_reset_pos">Réinitialiser la position de %1$s</string>
-    <string name="power_smooth_min_conf">Limite douce : confiance minimale du modèle</string>
-    <string name="power_smooth_min_conf_desc">Confiance moyenne du modèle requise pour que la limite douce alterne entre deux paliers. Plus bas = elle intervient plus tôt (moins précise), plus haut = elle attend un modèle mieux entraîné. Le journal affiche la moyenne actuelle quand elle n\'est pas active.</string>
-    <string name="power_smooth_fix_drift">Limite douce : corriger les écrasements du noyau</string>
-    <string name="power_smooth_fix_drift_desc">Quand le noyau ou le code du fabricant modifie les limites de fréquence derrière la limite douce, la valeur est réécrite (au plus toutes les 0,4 s par cluster, jamais pendant un plafond de température). Désactivé = l\'écrasement reste jusqu\'au prochain changement. Le journal indique combien ont été corrigés (CpuDrift).</string>
-    <string name="power_smooth">Limite de puissance douce</string>
-    <string name="power_smooth_desc">Au lieu de rester sur un seul palier de fréquence, alterne rapidement entre deux paliers voisins pour que la puissance moyenne atteigne la limite. Un minuteur rapide distinct effectue la bascule, donc cela fonctionne avec n\'importe quel intervalle d\'interrogation normal. Lisse aussi les plafonds thermiques (sans ajustement en watts à ce niveau). Nécessite un modèle de puissance fiable ; sinon la limite normale est utilisée. Voir le journal (SmoothLimit).</string>
     <string name="batt_chg_bands_title">Temps de charge par puissance</string>
     <string name="batt_chg_bands_session">Session : %1$s</string>
     <string name="batt_chg_bands_lifetime">Total : %1$s</string>

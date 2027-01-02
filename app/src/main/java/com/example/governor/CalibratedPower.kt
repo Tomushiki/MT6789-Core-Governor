@@ -35,6 +35,17 @@ class CalibratedCurve(points: List<CalPoint>) {
 
     val isUsable: Boolean get() = mhz.size >= 2
 
+    /** v12.9.0: full-load mW by MHz, each worked out once. */
+    private val table = FloatArray(TABLE_MHZ)
+
+    /** Same mW as [at], from the table. Only call when [isUsable]. */
+    fun mwAt(f: Int): Float {
+        if (f <= 0 || f >= TABLE_MHZ) return at(f).first
+        val known = table[f]
+        if (known > 0f) return known
+        return at(f).first.also { table[f] = it }
+    }
+
     /** Full-load mW at [f] and how far to trust it (0..1). Only call when [isUsable]. */
     fun at(f: Int): Pair<Float, Float> {
         val last = mhz.lastIndex
@@ -58,16 +69,67 @@ class CalibratedCurve(points: List<CalPoint>) {
         const val BETWEEN = 0.7f
         const val BELOW = 0.65f
         const val ABOVE = 0.3f
+        const val TABLE_MHZ = 4096
     }
 }
+
+/** A measured CPU+GPU state (clocks and loads 0..1) and measured over predicted draw above idle. */
+data class LoadState(val cpuClock: Float, val gpuClock: Float, val cpuLoad: Float, val gpuLoad: Float, val ratio: Float)
 
 /** The calibrated base of the power model; component ids match PowerModel ("cpu_<policy>", "gpu"). */
 data class CalibratedBase(
     val idleMw: Float,
     val curves: Map<String, CalibratedCurve>,
     val halfShare: Map<String, Float> = emptyMap(),
-    val combinedFactor: Float = 1f
+    val combinedFactor: Float = 1f,
+    val states: List<LoadState> = emptyList()
 ) {
+    /** Correction for this mix of CPU and GPU use, weighted towards the nearest measured states. */
+    fun factorFor(cpuClock: Float, gpuClock: Float, cpuLoad: Float, gpuLoad: Float): Float {
+        if (states.isEmpty()) return combinedFactor
+        var sum = 0f
+        var weights = 0f
+        for (s in states) {
+            fun sq(x: Float) = x * x
+            // Loads decide the draw far more than the clock mix, so they weigh more.
+            val d = sq(s.cpuLoad - cpuLoad) + sq(s.gpuLoad - gpuLoad) +
+                0.5f * (sq(s.cpuClock - cpuClock) + sq(s.gpuClock - gpuClock))
+            val w = 1f / (d * d + 1e-5f)
+            sum += w * s.ratio
+            weights += w
+        }
+        return sum / weights
+    }
+
+    /** Whole-phone mW for these clocks and loads (0..1). [topKhz] is each part's hardware maximum. */
+    fun draw(khz: Map<String, Long>, load: Map<String, Float>, topKhz: Map<String, Long>): Float {
+        var mw = 0f
+        var cpuClock = 0f
+        var cpuLoad = 0f
+        var cpus = 0
+        var gpuClock = 0f
+        var gpuLoad = 0f
+        for ((id, f) in khz) {
+            val u = (load[id] ?: 0f).coerceIn(0f, 1f)
+            val clock = f.toFloat() / (topKhz[id] ?: f).coerceAtLeast(1L)
+            if (id == "gpu") {
+                gpuClock = clock
+                gpuLoad = u
+            } else {
+                cpuClock += clock
+                cpuLoad += u
+                cpus++
+            }
+            val curve = curves[id] ?: continue
+            mw += curve.mwAt((f / 1000L).toInt()) * loadShare(id, u)
+        }
+        if (cpus > 0) {
+            cpuClock /= cpus
+            cpuLoad /= cpus
+        }
+        return idleMw + mw * factorFor(cpuClock, gpuClock, cpuLoad, gpuLoad)
+    }
+
     /** Share of full-load power drawn at [u] (0..1) load; the measured 50% point shapes it when present. */
     fun loadShare(component: String, u: Float): Float {
         val half = halfShare[component]?.coerceIn(FLOOR, 1f) ?: return FLOOR + (1f - FLOOR) * u

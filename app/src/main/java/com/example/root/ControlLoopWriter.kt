@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicLong
  * v4.3.1 Asynchronous, bounded, coalescing write channel for normal GovernorEngine control-loop writes.
  *
  * Each channel (CPU or GPU) runs on its own single-thread worker and dedicated [FastWriteTransport], completely
- * isolated from both the smooth-limiter fast switcher and slow polling reads on RootShell.
+ * isolated from slow polling reads on RootShell.
  *
  * - Non-blocking from the control loop: [submit] enqueues under a short in-memory lock and returns immediately.
  * - Coalesces by target key: rapid updates to the same policy or GPU node replace the pending value in place so

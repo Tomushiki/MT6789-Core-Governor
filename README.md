@@ -4,7 +4,7 @@
 
 CoreGovernor is designed for rooted MediaTek Helio G99 (`MT6789`) phones and compatible kernels that expose standard Linux `cpufreq` policies plus MediaTek `gpufreqv2` interfaces. It is a userspace controller: one foreground service samples the device, computes a safe target, and writes the target through a persistent root shell.
 
-> **Current release:** 12.3.0 · version code 201  
+> **Current release:** 13.0.0 · version code 242  
 > **Latest source and signed APK:** [GitHub Releases](../../releases)  
 > **New users:** start with the [User Guide](USER_GUIDE.md).
 
@@ -18,14 +18,15 @@ The control loop is intentionally centralized. A persistent `su` shell is used f
 
 CoreGovernor does not replace the kernel's thermal protection. It adds a configurable userspace policy above the kernel and restores the governors, frequency limits, and GPU unpin state it changed when the service stops or recovers.
 
-## Highlights in 12.3.0
+## Highlights in 13.0.0
 
-- **Charging-speed telemetry:** while plugged in, the Minimal overlay power bar reports battery charging watts instead of `CHG`, with named and colour-coded speed bands: Slow, Moderate, Fast, Quick, Super, Ultra, and Extreme. A full battery is shown as `FULL`.
-- **Phoenix Boost replaces Afterburn:** the game-panel Afterburn tile is now a Phoenix Boost switch. Afterburn's card, app list, per-game strength, alert pill, overlay dot, and session setting have been removed; Phoenix Boost is the supported adaptive boost path.
-- **No artificial Safety Floor:** the old Safety Floor system has been removed. Throttling can now descend to 5% of the configured clock range unless Phoenix Boost is holding a calibrated base clock.
-- **Faster startup:** opening the app reuses the hardware scan just completed and re-reads only the GPU table when possible.
-- **Scan diagnostics:** the Logs tab reports the duration of each hardware-scan step, making slow or problematic vendor nodes easier to identify.
-- **12.0/12.1 foundation:** Phoenix Boost uses calibration and a sustained watt budget to choose CPU/GPU ceilings, while the 12.0 release added app-usage history, extended calibration, and a more efficient energy sampler.
+- **Phoenix Boost now owns the power limit:** it remembers steady moments, shares watts between busy and relaxed parts, and favours the app on screen. It needs a calibrated phone, screen on, on battery.
+- **Resources tab:** CPU, memory, disk, network and GPU graphs, a hardware card and a Task Manager style process list.
+- **Floodgate:** a charge limit with bypass or power-input cut.
+- **In-app updates:** download and install from inside the app.
+- **Older MediaTek GPUs:** the legacy `/proc/gpufreq` driver (e.g. Helio G90) is used when `gpufreqv2` is unavailable.
+
+See the [Changelog](CHANGELOG.md) for everything since 12.3.0.
 
 ---
 
@@ -51,6 +52,8 @@ Vendor GPU tables are not assumed to be ordered in either direction. CoreGoverno
 2. `/proc/gpufreqv2/gpu_signed_opp_table`
 3. `/proc/gpufreqv2/stack_working_opp_table`
 
+If `gpufreqv2` cannot both list and pin clocks, the legacy `/proc/gpufreq` interface is used instead. It pins by frequency through `gpufreq_opp_freq` and releases with `0`.
+
 It parses each entry's real OPP index, frequency, and voltage, normalizes the table into a lowest-to-highest frequency array, and performs range selection and smoothing in position space. Only at write time is the selected position translated back to the kernel's real `oppIndex` and sent to `/proc/gpufreqv2/fix_target_opp_index`.
 
 The GPU path also discovers available devfreq governors and can verify whether a selected governor actually follows requested clocks. Auto can test candidate governors on kernels where repeated overrides are unreliable. When CoreGovernor stops, it writes `-1` to release the GPU pin and return control to normal kernel DVFS.
@@ -64,14 +67,14 @@ The controller combines workload demand with several independent limits:
 - Battery current, voltage, and calculated power draw.
 - Normal/Game frequency ranges and headroom.
 - Thermal throttling curves with configurable start/full-strength temperatures, response speed, recovery hysteresis, and separate CPU/GPU reductions.
-- Rolling-average power throttling with sustain time, calibrated unit scale, polarity handling, step-down cuts, and slower recovery.
+- A power limit driven by Phoenix Boost, with sustain time, calibrated unit scale and polarity handling.
 - Phoenix Boost's calibrated base clocks and sustained watt budget.
 
-The most restrictive applicable cap wins. In 12.3.0 there is no separate Safety Floor override: ordinary throttling may reach 5% of the configured range, while Phoenix Boost can preserve its calibrated base clock when active.
+The most restrictive applicable cap wins. There is no separate Safety Floor override: ordinary throttling may reach 5% of the configured range, while Phoenix Boost can preserve its calibrated base clock when active. The power limit wins over that base clock.
 
 ### Phoenix Boost
 
-Phoenix Boost is the current adaptive boost system and is off by default. It uses calibration data and a sustained power budget to establish a base clock for the CPU and GPU, then raises ceilings as workload requires. Under a power limit, it selects ceilings from the calibrated device model and current load; smooth power limiting and its normal slice behavior stand down while Phoenix Boost owns that decision.
+Phoenix Boost is the current adaptive boost system and is off by default. It uses calibration data and a sustained power budget to establish a base clock for the CPU and GPU, then raises ceilings as workload requires. Under a power limit, it selects ceilings from the calibrated device model and current load.
 
 Ceilings fall immediately when the device exceeds the budget and recover one step at a time to prevent oscillation. Phoenix Boost is intended to replace the older Afterburn workflow and is the system to configure for game-focused sustained performance.
 
@@ -132,7 +135,7 @@ Calibration accounts for device-specific CPU/GPU power behavior and vendor telem
 - A rooted Android device with a working `su` implementation, such as Magisk, KernelSU, or APatch.
 - Android 12/API 31 or later.
 - MediaTek Helio G99 (`MT6789`) is the primary tested target.
-- Compatible devices must expose `cpufreq` policy directories under `/sys/devices/system/cpu/cpufreq/` and MediaTek `gpufreqv2` nodes under `/proc/gpufreqv2/`.
+- Compatible devices must expose `cpufreq` policy directories under `/sys/devices/system/cpu/cpufreq/` and MediaTek GPU nodes under `/proc/gpufreqv2/` or `/proc/gpufreq/`.
 - A kernel with readable frequency tables, GPU OPP data, thermal zones, and battery current/voltage telemetry.
 
 Vendor kernels differ in node names, units, sign conventions, OPP ordering, and governor behavior. Use **Tuning → Power** calibration and **OPPs → Raw `gpufreq_status`** when readings appear inverted or scaled by 1,000×.
@@ -159,7 +162,7 @@ CoreGovernor assumes it is the only active frequency writer. Disable other CPU/G
 
 ### Build from source
 
-The project uses Gradle Kotlin DSL and the Gradle wrapper. The release configuration targets Android SDK 36, compiles with SDK 37.1, uses Java 11 source compatibility, and the release workflow runs on JDK 17.
+The project uses Gradle Kotlin DSL and the Gradle wrapper. The release configuration targets Android SDK 36, compiles with SDK 37.1, uses Java 11 source compatibility, and builds run on JDK 17.
 
 ```bash
 git clone https://github.com/Tomushiki/MT6789-Core-Governor.git
@@ -184,7 +187,7 @@ export KEY_PASSWORD='your-key-password'
 # app/build/outputs/apk/release/app-release.apk
 ```
 
-Do not commit keystores, passwords, or `.env` secrets. The release signing configuration is intentionally kept in the project because it is required by the Android build and release workflow.
+Do not commit keystores, passwords, or `.env` secrets. The release signing configuration is intentionally kept in the project because it is required by the Android build.
 
 ---
 

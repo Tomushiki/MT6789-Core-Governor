@@ -19,6 +19,7 @@ A plain-English guide to what each part of CoreGovernor does and how to start. E
 - OPPs: the list of GPU speed steps your device reports. Useful for troubleshooting. Turn on Always pause on open if you want this screen to start paused every time.
 - System: your overall device rating and the process monitor (see sections 7f and 7g).
 - Apps: choose which apps count as games.
+- Resources: a Task Manager style Performance page (CPU tile plus a per-core grid grouped by core size with active frequencies, memory with swap pills, disk, network and a GPU block with utilization and scaled clock graphs plus live/average history) and a Processes page with per-app CPU, memory, disk and network columns (see section 7g). The long CPU/GPU/temperature/power history graph lives at the bottom of Performance.
 - Control: per-app background rules, wake-up limits, freezing and app priority (see section 7p).
 - Log: what the governor has been doing, with timestamps. Check it to see whether things are working.
 
@@ -147,11 +148,13 @@ CoreGovernor estimates your battery's real usable capacity and passively learns 
 - Share rating sends a short text you can paste into a group. Reset clears the collected data.
 - In the Metrics tab, open a saved session and use Share summary (text) or Save CSV (the raw data file).
 
-## 7g. Process monitor
+## 7g. Resources: Performance and the process monitor
 
-- The System tab lists apps and system processes by CPU use (percent of one core) and memory. It only samples while the tab is open, the app is in front and the screen is on, and refreshes every 8 seconds.
+- The Resources tab has two pages. **Performance** shows CPU, memory, disk and network tiles; tap a tile to enlarge its graph. At the top, a **Hardware card** identifies the chipset (matched against a built-in list of MediaTek, Snapdragon, Exynos, Kirin, Tensor and Unisoc SoCs), its process node, the GPU model, the CPU core layout with core count, and the RAM type with installed capacity. The big CPU card lists every logical core, grouped by its size block (Efficiency / Performance / Prime), each with its own utilization and the cluster's active frequency. The **GPU block** shows the GPU model (e.g. ARM Mali-G57 MC2), current load, the average and peak over the visible window, the active clock, a fixed 0–100% utilization graph and a separate clock-speed graph scaled from 0 to the GPU's maximum clock (or the highest clock in view), so the clock line scales with the real MHz steps. The longer CPU/GPU/temperature/power telemetry history graph is at the bottom of the page (it used to be on the Monitor/Home page). The **Memory** summary tile is split into two halves: RAM (memory %) with its own sparkline on top and Swap with its own amber sparkline below, so both show their recent trend instead of just text. When the Memory tile is enlarged, a `Swap used / total GB` line appears under the memory graph, and the RAM card below also shows **Swap used** and **Swap total** pills; the old duplicate Biggest processes list was removed because the Processes page lists them.
+- **History selector (top of Performance):** choose **Live 90 s**, **5 min** or **10 min**. The 5/10-minute options keep a ring buffer that evicts the oldest samples as the limit is reached, survives switching tabs and sub-pages, and is saved to disk and restored on the next app launch, so the graphs are already populated (including the GPU clock history). Live mode keeps only the short scrolling window and does not save history.
+- **Processes** lists apps and system processes by CPU use (percent of one core) and memory, plus per-app **Disk** and **Network** throughput. Tap the CPU, Mem, Disk or Net header to sort. It only samples while the page is open, the app is in front and the screen is on, and refreshes about every 2 seconds. Disk comes from `/proc/<pid>/io` and network from per-UID counters (xt_qtaguid, with a uid_stat fallback); both need the root shell the rest of the monitor uses.
 - An app is marked as a culprit when it stays busy in the background for about 30 seconds. Pick the sensitivity with the High, Medium and Low chips.
-- The X button stops an app with root (after you confirm). It may start again by itself. Core system processes, root processes, daemons, your launcher, keyboard and dialer, this app and the app on screen are protected and cannot be stopped.
+- Tapping a row stops an app with root (after you confirm). It may start again by itself. Core system processes, root processes, daemons, your launcher, keyboard and dialer, this app and the app on screen are protected and cannot be stopped.
 
 ## 7h. Boot guard
 
@@ -236,7 +239,7 @@ undoes it. Pinning to little cores saves big-core time for games but reclaims me
 pressure; direct reclaim inside an app's own thread cannot be pinned.
 
 Throttle relief (5.4.1): the slider under the switches removes part of the throttle cut from the cluster that holds
-the pinned cores, whatever causes the throttle (temperature, power limit, smooth limiter). At 50%, a cluster the other
+the pinned cores, whatever causes the throttle (temperature, power limit). At 50%, a cluster the other
 clusters hold at 50% speed is held at 75%, so memory reclaim stays responsive. It only counts while the pin is kept, and
 the emergency thermal cutoff is never relieved.
 

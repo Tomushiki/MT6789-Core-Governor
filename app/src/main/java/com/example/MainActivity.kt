@@ -101,6 +101,8 @@ import com.example.ui.MonitorHomeScreen
 import com.example.ui.PresetsScreen
 import com.example.ui.AppsControlScreen
 import com.example.ui.MemoryScreen
+import com.example.ui.MemoryUsageSection
+import com.example.ui.ResourceMonitorScreen
 import com.example.ui.MonitorScreen
 import com.example.ui.DexOptUi
 import com.example.ui.OppTableScreen
@@ -126,6 +128,7 @@ enum class NavTab(
     MEMORY(R.string.nav_memory, Icons.Filled.Storage, Icons.Outlined.Storage),
     SYSTEM(R.string.nav_system, Icons.Filled.Memory, Icons.Outlined.Memory),
     APPS(R.string.nav_apps, Icons.Filled.Apps, Icons.Outlined.Apps),
+    RESOURCES(R.string.nav_resources, Icons.Filled.Memory, Icons.Outlined.Memory),
     LOG(R.string.nav_log, Icons.Filled.ListAlt, Icons.Outlined.ListAlt),
     BENCHMARK(R.string.nav_benchmark, Icons.Filled.Speed, Icons.Outlined.Speed)
 }
@@ -230,7 +233,7 @@ fun CoreGovernorRootScreen(
     var monitorRequestedNonce by rememberSaveable { mutableStateOf(0) }
     var monitorPage by rememberSaveable { mutableStateOf(0) }
     // v5.7.0: the Memory tab's page lives here so it is kept while another tab is open.
-    var memoryPage by rememberSaveable { mutableStateOf(0) }
+    var memoryPage by rememberSaveable { mutableStateOf(1) }
     var appsRequestedPage by rememberSaveable { mutableStateOf<Int?>(null) }
     var appsRequestedNonce by rememberSaveable { mutableStateOf(0) }
     var autoTunePkg by rememberSaveable { mutableStateOf<String?>(null) }
@@ -306,8 +309,7 @@ fun CoreGovernorRootScreen(
     }
     LaunchedEffect(currentTab) {
         vm.setEnergyTabVisible(currentTab == NavTab.ENERGY)
-        vm.setSystemTabVisible(currentTab == NavTab.SYSTEM)
-        if (currentTab == NavTab.MEMORY) vm.refreshMemory()
+        if (currentTab == NavTab.MEMORY || currentTab == NavTab.RESOURCES) vm.refreshMemory()
     }
     LaunchedEffect(currentTab, appStarted) {
         vm.setPowerSamplerVisible(appStarted && currentTab == NavTab.ENERGY)
@@ -388,6 +390,7 @@ fun CoreGovernorRootScreen(
                         PhoenixDestination.TUNE -> NavTab.TUNING
                         PhoenixDestination.ENERGY -> NavTab.ENERGY
                         PhoenixDestination.APPS -> NavTab.APPS
+                        PhoenixDestination.RESOURCES -> NavTab.RESOURCES
                         PhoenixDestination.MORE -> lastMoreTab
                     }
                     if (currentTab != nextTab) {
@@ -523,6 +526,9 @@ fun CoreGovernorRootScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
+                        (com.example.governor.SelfUpdater.step.collectAsStateWithLifecycle().value as? com.example.governor.InstallStep.Error)?.let {
+                            Text(it.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                        }
                         val avail = updateState as? UpdateState.Available
                         if (avail != null) {
                             if (avail.pageUrl.isNotBlank()) {
@@ -537,10 +543,31 @@ fun CoreGovernorRootScreen(
                                 },
                                 modifier = Modifier.testTag("update_dismiss_button")
                             ) { Text(stringResource(R.string.common_dismiss)) }
+                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                            val install by com.example.governor.SelfUpdater.step.collectAsStateWithLifecycle()
+                            val now = install
                             Button(
-                                onClick = { vm.openUrl(avail.downloadUrl) },
+                                enabled = now !is com.example.governor.InstallStep.Downloading &&
+                                    now !is com.example.governor.InstallStep.Installing,
+                                onClick = {
+                                    if (!avail.downloadUrl.endsWith(".apk", ignoreCase = true)) {
+                                        vm.openUrl(avail.downloadUrl)
+                                    } else if (now is com.example.governor.InstallStep.Ready && now.url == avail.downloadUrl) {
+                                        com.example.governor.SelfUpdater.install(ctx, (ctx.applicationContext as CoreGovernorApp).engine, now.apk)
+                                    } else {
+                                        com.example.governor.SelfUpdater.download(ctx, avail.downloadUrl)
+                                    }
+                                },
                                 modifier = Modifier.testTag("update_download_button")
-                            ) { Text(stringResource(R.string.update_btn_download)) }
+                            ) {
+                                Text(when (now) {
+                                    is com.example.governor.InstallStep.Downloading -> "${now.pct}%"
+                                    is com.example.governor.InstallStep.Ready -> stringResource(R.string.update_btn_install)
+                                    is com.example.governor.InstallStep.Installing -> stringResource(R.string.update_installing)
+                                    is com.example.governor.InstallStep.Error -> stringResource(R.string.common_retry)
+                                    else -> stringResource(R.string.update_btn_download)
+                                })
+                            }
                         } else {
                             TextButton(
                                 onClick = { showUpdatePanel = false },
@@ -777,6 +804,8 @@ fun CoreGovernorRootScreen(
                 onUpdateAdaptivePollMax = vm::updateAdaptivePollMax,
                 onUpdateUiFeedInterval = vm::updateUiFeedInterval,
                 onSetPhoenixBoost = vm::setPhoenixBoost,
+                onSetPhoenixAppFocus = vm::setPhoenixAppFocus,
+                onSetBurstOvershoot = vm::setBurstOvershoot,
                 onUpdateStartOnBoot = vm::updateStartOnBoot,
                 onUpdateCpuLoadUsesBusiestCore = vm::updateCpuLoadUsesBusiestCore,
                 onUpdateCpuBaseGovernor = vm::updateCpuBaseGovernor,
@@ -801,12 +830,7 @@ fun CoreGovernorRootScreen(
                 onUpdateTempThrottle = vm::updateTempThrottle,
                 onUpdateThermalAgreement = vm::updateThermalAgreement,
                 onUpdateHeatPrediction = vm::updateHeatPrediction,
-                onUpdateBudgetSmooth = vm::updateBudgetSmooth,
                 onUpdatePowerThrottle = vm::updatePowerThrottle,
-                onSetSmoothPowerLimit = vm::setSmoothPowerLimit,
-                onSetSmoothMinConfidence = vm::setSmoothMinConfidence,
-                onSetSmoothSliceMs = vm::setSmoothSliceMs,
-                onSetSmoothFixDrift = vm::setSmoothFixDrift,
                 onSavePreset = vm::saveNamedPreset,
                 onLoadPreset = vm::loadPreset,
                 onDeletePreset = vm::deletePreset,
@@ -914,12 +938,6 @@ fun CoreGovernorRootScreen(
                 }
             }
             NavTab.APPS -> {
-                // v5.5.1: the process monitor lives here now (Apps > Process monitor), not under the rating.
-                val procRows by vm.systemRows.collectAsStateWithLifecycle()
-                val sysError by vm.systemError.collectAsStateWithLifecycle()
-                val sysNote by vm.systemNote.collectAsStateWithLifecycle()
-                val threshold by vm.culpritThreshold.collectAsStateWithLifecycle()
-                val labels = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
                 AppsControlScreen(
                     showSwitch = autoTunePkg == null,
                     requestedPage = appsRequestedPage,
@@ -995,8 +1013,23 @@ fun CoreGovernorRootScreen(
                 modifier = Modifier
             )
                     },
-                    processContent = {
+                    modifier = Modifier
+                )
+            }
+            NavTab.RESOURCES -> {
+                val procRows by vm.systemRows.collectAsStateWithLifecycle()
+                val sysError by vm.systemError.collectAsStateWithLifecycle()
+                val sysNote by vm.systemNote.collectAsStateWithLifecycle()
+                val threshold by vm.culpritThreshold.collectAsStateWithLifecycle()
+                val labels = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
+                val memSnap by vm.memSnapshot.collectAsStateWithLifecycle()
+                val zwbSaved by vm.zwbSaved.collectAsStateWithLifecycle()
+                val zwbLifetime by vm.zwbLifetimeBytes.collectAsStateWithLifecycle()
+                ResourceMonitorScreen(
+                    memoryDetail = { MemoryUsageSection(memSnap, zwbSaved, zwbLifetime, vm::refreshMemory) },
+                    processes = {
                         ProcessMonitorScreen(
+                            onVisible = vm::setSystemTabVisible,
                             rows = procRows,
                             error = sysError,
                             note = sysNote,
@@ -1004,11 +1037,9 @@ fun CoreGovernorRootScreen(
                             appLabels = labels,
                             onThreshold = vm::setCulpritThreshold,
                             onKill = vm::killApp,
-                            onDismissNote = vm::dismissSystemNote,
-                            modifier = Modifier
+                            onDismissNote = vm::dismissSystemNote
                         )
-                    },
-                    modifier = Modifier
+                    }
                 )
             }
             NavTab.SYSTEM -> {

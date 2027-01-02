@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.NavTab
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.outlined.Memory
 import com.example.R
 import com.example.ui.components.PhoenixMark
 import com.example.ui.components.StatusPill
@@ -86,6 +88,7 @@ enum class PhoenixDestination(
     TUNE(R.string.nav_tuning, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_tuning"),
     ENERGY(R.string.nav_energy, Icons.Filled.Bolt, Icons.Outlined.Bolt, "nav_energy"),
     APPS(R.string.nav_apps, Icons.Filled.Apps, Icons.Outlined.Apps, "nav_apps"),
+    RESOURCES(R.string.nav_resources, Icons.Filled.Memory, Icons.Outlined.Memory, "nav_resources"),
     MORE(R.string.nav_more, Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz, "nav_more");
 
     companion object {
@@ -94,6 +97,7 @@ enum class PhoenixDestination(
             NavTab.TUNING -> TUNE
             NavTab.ENERGY -> ENERGY
             NavTab.APPS -> APPS
+            NavTab.RESOURCES -> RESOURCES
             NavTab.MEMORY, NavTab.SYSTEM, NavTab.LOG, NavTab.BENCHMARK -> MORE
         }
     }

@@ -183,7 +183,7 @@
     <string name="monitor_actual_mhz">الفعلي %1$d MHz</string>
     <string name="monitor_range_mhz">النطاق: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">السقف: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (تثبيت gpufreqv2 OPP)</string>
+    <string name="monitor_gpu_header">GPU (تثبيت OPP)</string>
     <string name="monitor_probe">فحص</string>
     <string name="monitor_gpu_load">الحمل %1$d%% (ممهد %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">الهدف %1$dM • فهرس %2$d (موضع %3$d)</string>
@@ -457,7 +457,7 @@
     <string name="tuning_gpu_min_freq">أدنى تردد لـ GPU</string>
     <string name="tuning_gpu_min_desc">أدنى موضع GPU OPP مسموح به في وضع %1$s.</string>
     <string name="tuning_gpu_max_freq">أقصى تردد لـ GPU</string>
-    <string name="tuning_gpu_max_desc">أعلى موضع GPU OPP مثبت عبر /proc/gpufreqv2/fix_target_opp_index.</string>
+    <string name="tuning_gpu_max_desc">أعلى موضع GPU OPP مثبت عبر /proc/gpufreq*.</string>
     <string name="tuning_control_header">حلقة التحكم والاستجابة (%1$s)</string>
     <string name="tuning_poll_interval">فاصل الاستطلاع</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -578,7 +578,6 @@
     <string name="power_live_disch">المباشر: %1$s W</string>
     <string name="power_live_unknown">المباشر: -- W</string>
     <string name="power_enable">تفعيل خنق الطاقة</string>
-    <string name="power_enable_desc">يخفض سقوف التردد بلطف عندما يظل الواط المستمر فوق ميزانيتك لمنع تراكم الحرارة.</string>
     <string name="power_comp_aware">تقسيم ذكي حسب المكون</string>
     <string name="power_comp_aware_desc">عند تجاوز الطاقة للحد، يخنق المستهلك الأكبر (CPU أو GPU وأكثر عنقود CPU انشغالاً) بدرجة أكبر.</string>
     <string name="power_limit">حد ميزانية الطاقة</string>
@@ -644,9 +643,9 @@
     <string name="opp_refresh_cd">تحديث جدول OPP</string>
     <string name="opp_empty">لم تُحلل أي إدخالات GPU OPP بعد. تأكد من منح root وحدّث.</string>
     <string name="opp_probe_btn">فحص جدول OPP</string>
-    <string name="opp_raw_header">مباشر /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">مباشر /proc/gpufreq*</string>
     <string name="opp_parsed">المحلل: %1$s • %2$s</string>
-    <string name="opp_empty_raw">انقر على تحديث أو شغّل CoreGovernor لفحص مخرجات /proc/gpufreqv2/gpufreq_status الحية.</string>
+    <string name="opp_empty_raw">انقر على تحديث أو شغّل CoreGovernor لفحص مخرجات /proc/gpufreq* الحية.</string>
     <string name="opp_ged_load">حمل GED: %1$s</string>
     <string name="opp_real_detail">فهرس OPP الحقيقي: [%1$d]  •  الجهد: %2$s</string>
     <string name="opp_pill_live">مباشر</string>
@@ -880,7 +879,6 @@
     <string name="snap_power_limit">حد الطاقة</string>
     <string name="snap_power_timing">توقيت حد الطاقة</string>
     <string name="snap_ram_pin">تثبيت أقصى ذاكرة</string>
-    <string name="snap_smooth_power">تحديد الطاقة السلس</string>
     <string name="snap_stutter_hunter">صائد التقطيع</string>
     <string name="snap_temp_curve">منحنى الحرارة</string>
     <string name="snap_temp_reaction">سرعة استجابة الحرارة</string>
@@ -1204,14 +1202,15 @@
     <string name="ram_available">المتاحة</string>
     <string name="ram_free">الفارغة</string>
     <string name="ram_total">الإجمالي</string>
+    <string name="ram_swap_used">التبديل المستخدم</string>
+    <string name="ram_swap_total">إجمالي التبديل</string>
     <string name="ram_apps">التطبيقات والخدمات</string>
     <string name="ram_cache">ملفات مخبأة (قابلة للاسترجاع)</string>
     <string name="ram_shared">ذاكرة مشتركة ومخازن الرسوميات</string>
     <string name="ram_compressed">مجمع ZRAM وZswap</string>
     <string name="ram_kernel">النواة</string>
     <string name="ram_other">التعريفات والمعالج الرسومي وغيرها</string>
-    <string name="ram_top">أكبر العمليات</string>
-    <string name="ram_explain">الفارغة لا تحتوي شيئًا. المتاحة تشمل أيضًا ذاكرة مخبأة يمكن للنظام استرجاعها. المستخدمة = الإجمالي ناقص المتاحة. أحجام العمليات تشمل الصفحات المشتركة لذا تتداخل.</string>
+    <string name="ram_explain">الفارغة لا تحتوي شيئًا. المتاحة تشمل أيضًا ذاكرة مخبأة يمكن للنظام استرجاعها. المستخدمة = الإجمالي ناقص المتاحة.</string>
     <string name="ram_swap_title">التبديل والضغط</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->

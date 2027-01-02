@@ -5,16 +5,17 @@ data class RamBreakdown(
     val total: Long = 0, val available: Long = 0, val free: Long = 0,
     val apps: Long = 0, val cache: Long = 0, val shared: Long = 0,
     val compressed: Long = 0, val kernel: Long = 0, val other: Long = 0,
-    val top: List<Pair<String, Long>> = emptyList()
+    val swapTotal: Long = 0, val swapFree: Long = 0
 ) {
     val used: Long get() = (total - available).coerceAtLeast(0L)
+    val swapUsed: Long get() = (swapTotal - swapFree).coerceAtLeast(0L)
 
     companion object {
-        const val SCRIPT = "cat /proc/meminfo; echo '##PS'; ps -A -o RSS=,NAME= 2>/dev/null"
+        const val SCRIPT = "cat /proc/meminfo"
 
         /** [compressedKb] is RAM held by the zswap pool and ZRAM. */
         fun parse(text: String, compressedKb: Long): RamBreakdown {
-            val info = text.substringBefore("##PS").lineSequence().mapNotNull {
+            val info = text.lineSequence().mapNotNull {
                 val v = it.substringAfter(':', "").trim().substringBefore(' ').toLongOrNull()
                 if (v == null) null else it.substringBefore(':') to v
             }.toMap()
@@ -27,13 +28,19 @@ data class RamBreakdown(
             val kernel = kb("Slab") + kb("KernelStack") + kb("PageTables")
             val compressed = compressedKb.coerceAtLeast(0L)
             val other = (total - free - apps - cache - shared - kernel - compressed).coerceAtLeast(0L)
-            val top = text.substringAfter("##PS", "").lineSequence().mapNotNull {
-                val f = it.trim().split(Regex("\\s+"), limit = 2)
-                val rss = f[0].toLongOrNull()
-                if (rss == null || rss <= 0L || f.size < 2) null else f[1] to rss
-            }.groupBy({ it.first }, { it.second }).map { it.key to it.value.sum() }
-                .sortedByDescending { it.second }.take(8)
-            return RamBreakdown(total, kb("MemAvailable"), free, apps, cache, shared, compressed, kernel, other, top)
+            return RamBreakdown(
+                total = total,
+                available = kb("MemAvailable"),
+                free = free,
+                apps = apps,
+                cache = cache,
+                shared = shared,
+                compressed = compressed,
+                kernel = kernel,
+                other = other,
+                swapTotal = kb("SwapTotal"),
+                swapFree = kb("SwapFree")
+            )
         }
     }
 }

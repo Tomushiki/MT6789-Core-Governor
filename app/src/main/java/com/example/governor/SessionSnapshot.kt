@@ -49,7 +49,6 @@ data class SessionTweakSnapshot(
     val powerLimitWatts: Float,
     val powerSustainMs: Long,
     val powerStepPct: Float,
-    val smoothPowerLimit: Boolean,
     val ramPinMax: Boolean,
     val ramPinGameOnly: Boolean,
     val stutterHunterEnabled: Boolean,
@@ -108,7 +107,6 @@ data class SessionTweakSnapshot(
                 KEY_POWER_TIMING,
                 if (powerThrottleEnabled) "${powerSustainMs}ms / ${fmtF(powerStepPct, 1)}%" else "Off"
             ),
-            SnapshotFieldEntry(KEY_SMOOTH_POWER, if (smoothPowerLimit) "On" else "Off"),
             SnapshotFieldEntry(KEY_RAM_PIN, ramText),
             SnapshotFieldEntry(KEY_STUTTER_HUNTER, hunterText),
             SnapshotFieldEntry(KEY_GAME_THREADS, if (gameThreadControllerEnabled) "On" else "Off"),
@@ -146,7 +144,6 @@ data class SessionTweakSnapshot(
             "pw=${f2(powerLimitWatts)}",
             "ps=$powerSustainMs",
             "pst=${f1(powerStepPct)}",
-            "sm=${b(smoothPowerLimit)}",
             "rp=${b(ramPinMax)}",
             "rpg=${b(ramPinGameOnly)}",
             "she=${b(stutterHunterEnabled)}",
@@ -176,7 +173,6 @@ data class SessionTweakSnapshot(
         const val KEY_TEMP_REACTION = "temp_reaction"
         const val KEY_POWER_LIMIT = "power_limit"
         const val KEY_POWER_TIMING = "power_timing"
-        const val KEY_SMOOTH_POWER = "smooth_power"
         const val KEY_RAM_PIN = "ram_pin"
         const val KEY_STUTTER_HUNTER = "stutter_hunter"
         const val KEY_GAME_THREADS = "game_threads"
@@ -224,7 +220,6 @@ data class SessionTweakSnapshot(
                 powerLimitWatts = pt.limitWatts,
                 powerSustainMs = pt.sustainMs,
                 powerStepPct = pt.stepPct,
-                smoothPowerLimit = pt.smoothPowerLimit,
                 ramPinMax = cfg.ramPinMax,
                 ramPinGameOnly = cfg.ramPinGameOnly,
                 stutterHunterEnabled = cfg.stutterHunter.enabled,
@@ -278,7 +273,6 @@ data class SessionTweakSnapshot(
                 powerLimitWatts = fl("pw", 6f),
                 powerSustainMs = lg("ps", 2000L),
                 powerStepPct = fl("pst", 3f),
-                smoothPowerLimit = bl("sm", true),
                 ramPinMax = bl("rp", false),
                 ramPinGameOnly = bl("rpg", true),
                 stutterHunterEnabled = bl("she", false),

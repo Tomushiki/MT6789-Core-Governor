@@ -232,15 +232,8 @@
     <string name="agree_enable_desc">Cả hai giới hạn đều được kết hợp: mức cắt mạnh hơn là cơ sở và mức cắt yếu hơn vẫn được chia thêm. Tắt = giới hạn thấp nhất sẽ thắng một mình (hành vi cũ).</string>
     <string name="agree_blend">Giới hạn yếu hơn cộng thêm</string>
     <string name="agree_blend_desc">Bao nhiêu phần cắt của giới hạn yếu hơn được thêm vào bên trên giới hạn mạnh hơn. Ở mức 0, giới hạn thấp nhất sẽ thắng một mình; ở đầu cả hai gần như cộng lại.</string>
-    <string name="budget_header">NGÂN SÁCH GIỚI HẠN MỀM MẠI</string>
-    <string name="budget_enable">Giới hạn trơn tru nhận biết ngân sách</string>
-    <string name="budget_enable_desc">Bộ giới hạn mượt mà có kế hoạch từ các giới hạn nhiệt và năng lượng với nhau. Nhiệt giữ nguyên ý nghĩa tần số, công suất giữ mức watt và cả hai đều được nghe thấy. Năng lượng không được sử dụng trong khi lượt rút dưới giới hạn sẽ được lưu lại trong giây lát và dành cho khoảng trống ngắn hơn. Cần bật giới hạn năng lượng mượt mà. Tắt = hành vi trơn tru trước đó.</string>
     <string name="budget_over">Thêm khoảng không từ năng lượng tiết kiệm</string>
     <string name="budget_over_desc">Hầu hết một bộ phận có thể chạy vượt quá mức năng lượng dự kiến ​​trong khi năng lượng tiết kiệm được vẫn tồn tại. Khoản tiết kiệm là khoảng một giây trong ngân sách chưa sử dụng và sẽ hết khi chi tiêu, do đó mức trung bình vẫn ở mức giới hạn. 0 = không bao giờ vượt quá ngân sách.</string>
-    <string name="power_split_enable">Phân chia CPU/GPU nhận biết năng lượng</string>
-    <string name="power_split_enable_desc">Tách giới hạn công suất giữa CPU và GPU khỏi ước tính của chính mô hình nguồn ở tần số và tải hiện tại, thay vì phỏng đoán dựa trên tải. Các ước tính được chia tỷ lệ theo số watt đo được trừ đi mức cho phép còn lại của điện thoại (màn hình, radio; được học từ từ) và ngân sách watt được chia sẻ theo cùng một tỷ lệ để các bộ phận cùng nhau duy trì ở giới hạn của bạn. Một phần mô hình chưa biết rõ nhưng vẫn giữ nguyên suy đoán cũ. Cần giới hạn công suất nhận biết thành phần; ngân sách watt cũng cần giới hạn trơn tru nhận biết ngân sách. Tắt = hành vi trước đó.</string>
-    <string name="smart_priority_enable">Ưu tiên nguồn điện thông minh</string>
-    <string name="smart_priority_enable_desc">Khi phải cắt giảm giới hạn năng lượng, trước tiên hãy hạ thấp cụm CPU nặng nền, sau đó đến các bộ phận có khoảng trống dự phòng và cuối cùng là cụm trò chơi / GPU nền trước. Khoảng trống giải phóng được trao cho những gì trò chơi cần. Sử dụng bản đồ sức mạnh đã học và ước tính nền giá rẻ cho mỗi cụm từ quá trình quét hiện có; các dự đoán chỉ hoạt động hơi sớm khi sai số mô hình gần đây nhỏ và kết quả rút ra được đo luôn có tiếng nói cuối cùng. Cần bật nguồn. Tắt = hành vi trước đó.</string>
     <string name="power_split_live">Hiện tại: CPU %1$.1f W · GPU %2$.1f W · phần còn lại của điện thoại %3$.1f W</string>
     <string name="power_split_waiting">Giới hạn công suất đang hoạt động nhưng mô hình chưa đủ tự tin cho sự phân chia thực sự. Hiện tại, phỏng đoán dựa trên tải được sử dụng.</string>
     <string name="scores_header">Bảng xếp hạng cộng đồng</string>

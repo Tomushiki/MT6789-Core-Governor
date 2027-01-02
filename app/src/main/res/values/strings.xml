@@ -186,7 +186,7 @@
     <string name="monitor_actual_mhz">actual %1$d MHz</string>
     <string name="monitor_range_mhz">Range: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">Cap: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (gpufreqv2 OPP Pinning)</string>
+    <string name="monitor_gpu_header">GPU (OPP Pinning)</string>
     <string name="monitor_probe">probe</string>
     <string name="monitor_gpu_load">Load %1$d%% (smooth %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">target %1$dM • idx %2$d (pos %3$d)</string>
@@ -466,7 +466,7 @@
     <string name="tuning_gpu_min_freq">GPU Minimum Frequency</string>
     <string name="tuning_gpu_min_desc">Lowest GPU OPP position allowed in %1$s mode.</string>
     <string name="tuning_gpu_max_freq">GPU Maximum Frequency</string>
-    <string name="tuning_gpu_max_desc">Highest GPU OPP position pinned via /proc/gpufreqv2/fix_target_opp_index.</string>
+    <string name="tuning_gpu_max_desc">Highest GPU OPP position pinned via /proc/gpufreq*.</string>
     <string name="tuning_control_header">CONTROL LOOP &amp; RESPONSE (%1$s)</string>
     <string name="tuning_poll_interval">Poll Interval</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -491,7 +491,7 @@
     <string name="tuning_gpu_ramp_down">GPU Ramp-Down Speed (%1$s)</string>
     <string name="tuning_gpu_ramp_down_desc">Controls how slowly GPU OPP index steps down after GPU load drops.</string>
     <string name="tuning_launch_burst">Normal Mode Launch Burst</string>
-    <string name="tuning_launch_burst_desc">Briefly boosts to top allowed clock on app switch or sudden load spike, then settles back.</string>
+    <string name="tuning_launch_burst_desc">Briefly boosts to top allowed clock on app switch or sudden load spike, then settles back. Pauses under sustained heavy load.</string>
     <string name="tuning_launch_burst_dur">Launch Burst Duration</string>
     <string name="tuning_launch_burst_dur_desc">Length of the launch burst window (up to 2000 ms) before settling to normal scaling.</string>
     <string name="tuning_burst_batt_gate">No burst on low battery</string>
@@ -617,20 +617,14 @@
     <string name="power_live_disch">Live: %1$s W</string>
     <string name="power_live_unknown">Live: -- W</string>
     <string name="power_enable">Enable Power Throttling</string>
-    <string name="power_enable_desc">Gently steps down clock caps when sustained wattage stays above your budget to prevent heat buildup.</string>
+    <string name="power_enable_desc">Keeps battery draw under the watt limit. Part of Phoenix Boost: needs Phoenix Boost on and a calibrated phone.</string>
     <string name="power_comp_aware">Smart split by component</string>
-    <string name="power_smooth_min_conf">Smooth limit: minimum model confidence</string>
-    <string name="power_smooth_min_conf_desc">Average model confidence needed before the smooth limit alternates between two steps. Lower = it kicks in sooner (less exact), higher = it waits for a better-trained model. The log shows the current average when it is not active.</string>
-    <string name="power_smooth_fix_drift">Smooth limit: fix kernel overrides</string>
-    <string name="power_smooth_fix_drift_desc">When the kernel or vendor code changes the frequency limits behind the smooth limit, write the value again (at most every 0.4 s per cluster, never while a temperature cap is active). Off = the override stays until the next switch. The log shows how many were fixed (CpuDrift).</string>
-    <string name="power_smooth">Smooth power limit</string>
-    <string name="power_smooth_desc">Instead of parking on one frequency step, switch quickly between two neighbouring steps so the average power lands on the limit. A separate fast timer does the switching, so it works with any normal poll interval. Also smooths thermal caps (no watt-based trim there). Needs a confident power model; otherwise the normal limit is used. See the log (SmoothLimit).</string>
     <string name="power_comp_aware_desc">When power is over the limit, throttle the heavier consumer (CPU or GPU, and the busiest CPU cluster) more.</string>
     <string name="power_limit">Power Budget Limit</string>
-    <string name="power_limit_desc">Average device wattage threshold above which the sustain timer begins counting.</string>
+    <string name="power_limit_desc">The watts Phoenix Boost holds over time. Short bursts may go above it for the sustain time.</string>
     <string name="power_sustain">Sustain Time Above Limit</string>
     <string name="power_sustain_val">%1$s s</string>
-    <string name="power_sustain_desc">How long draw must stay above the watt limit before reducing the cap by one step.</string>
+    <string name="power_sustain_desc">How long Phoenix Boost may draw above the watt limit (up to 1.5× of it) before pulling clocks back to the limit. Longer suits bursty work; 50 ms is nearly strict.</string>
     <string name="power_step">Throttle Step Size</string>
     <string name="power_step_desc">Small percentage cut applied per step while power remains over budget.</string>
     <string name="power_release">Slow Release Step</string>
@@ -692,9 +686,9 @@
     <string name="opp_refresh_cd">Refresh OPP table</string>
     <string name="opp_empty">No GPU OPP entries parsed yet. Ensure root is granted and refresh.</string>
     <string name="opp_probe_btn">Probe OPP Table</string>
-    <string name="opp_raw_header">LIVE /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">LIVE /proc/gpufreq*</string>
     <string name="opp_parsed">Parsed: %1$s • %2$s</string>
-    <string name="opp_empty_raw">Tap Refresh or start CoreGovernor to inspect live /proc/gpufreqv2/gpufreq_status output.</string>
+    <string name="opp_empty_raw">Tap Refresh or start CoreGovernor to inspect live /proc/gpufreq* output.</string>
     <string name="opp_ged_load">GED Load: %1$s</string>
     <string name="opp_real_detail">Real OPP Index: [%1$d]  •  Volt: %2$s</string>
     <string name="opp_pill_live">LIVE</string>
@@ -713,6 +707,8 @@
     <string name="system_proc_header">PROCESS MONITOR</string>
     <string name="system_proc_desc">Sorted by CPU use (% of one core). Culprits are apps that kept using a lot of CPU in the background for about 30 seconds. Stopping an app is done with root, and it may start again by itself. Core system processes are protected and cannot be stopped.</string>
     <string name="system_culprit_sensitivity">Culprit sensitivity</string>
+    <string name="proc_name">Name</string>
+    <string name="proc_memory">Memory</string>
     <string name="system_sens_high">High</string>
     <string name="system_sens_medium">Medium</string>
     <string name="system_sens_low">Low</string>
@@ -989,7 +985,6 @@
     <string name="snap_power_limit">Power limit</string>
     <string name="snap_power_timing">Power timing</string>
     <string name="snap_ram_pin">RAM pin max</string>
-    <string name="snap_smooth_power">Smooth power limit</string>
     <string name="snap_stutter_hunter">Stutter Hunter</string>
     <string name="snap_temp_curve">Temp curve</string>
     <string name="snap_temp_reaction">Temp reaction</string>
@@ -1524,16 +1519,8 @@
     <string name="agree_enable_desc">Both limits are combined: the stronger cut is the base and the weaker one still adds a share. Off = the lowest cap wins alone (old behaviour).</string>
     <string name="agree_blend">Weaker limit adds</string>
     <string name="agree_blend_desc">How much of the weaker limit\'s cut is added on top of the stronger one. At zero the lowest cap wins alone; at the top the two nearly add up.</string>
-    <!-- v5.3.2 budget-aware smooth limit -->
-    <string name="budget_header">SMOOTH LIMIT BUDGET</string>
-    <string name="budget_enable">Budget-aware smooth limit</string>
-    <string name="budget_enable_desc">The smooth limiter plans from the thermal and power limits together. Thermal keeps its frequency meaning, power keeps its watt budget, and both are heard. Energy left unused while the draw is under the limit is saved for a moment and spent on brief extra headroom. Needs Smooth power limit on. Off = the previous smooth behaviour.</string>
     <string name="budget_over">Extra headroom from saved energy</string>
     <string name="budget_over_desc">Most a part may run above its power budget while saved energy lasts. The save is about one second of unused budget and runs out as it is spent, so the average stays at the limit. 0 = never above the budget.</string>
-    <string name="power_split_enable">Power-aware CPU/GPU split</string>
-    <string name="power_split_enable_desc">Splits the power limit between CPU and GPU from the power model\'s own estimates at the current frequency and load, instead of a load-based guess. The estimates are scaled to the measured watts minus a rest-of-phone allowance (screen, radios; learned slowly), and the watt budget is shared in the same proportion so the parts together stay at your limit. A part the model does not know well yet keeps the old guess. Needs Component-aware power limit; the watt budget also needs the budget-aware smooth limit. Off = the previous behaviour.</string>
-    <string name="smart_priority_enable">Smart power priority</string>
-    <string name="smart_priority_enable_desc">When the power limit has to cut, lower background-heavy CPU clusters first, then parts with spare headroom, and the foreground game cluster / GPU last. Freed headroom is handed to what the game needs. Uses the learned power map and a cheap per-cluster background estimate from the existing scan; predictions act slightly early only while the recent model error is small, and the measured draw always has the final say. Needs power throttling on. Off = the previous behaviour.</string>
     <string name="power_split_live">Now: CPU %1$.1f W · GPU %2$.1f W · rest of phone %3$.1f W</string>
     <string name="power_split_waiting">The power limit is active, but the model is not confident enough yet for a real split. The load-based guess is used for now.</string>
     <string name="scores_header">Community leaderboard</string>
@@ -1603,8 +1590,9 @@
     <string name="ram_compressed">ZRAM and Zswap pool</string>
     <string name="ram_kernel">Kernel</string>
     <string name="ram_other">Drivers, GPU and other</string>
-    <string name="ram_top">Biggest processes</string>
-    <string name="ram_explain">Free is RAM holding nothing. Available also counts cache Android can take back. In use = Total minus Available. Process sizes include shared pages, so they overlap.</string>
+    <string name="ram_swap_used">Swap used</string>
+    <string name="ram_swap_total">Swap total</string>
+    <string name="ram_explain">Free is RAM holding nothing. Available also counts cache Android can take back. In use = Total minus Available. Swap is memory moved out of RAM to ZRAM or a swap file.</string>
     <string name="ram_swap_title">Swap and compression</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->
@@ -1677,10 +1665,54 @@
     <string name="energy_orch_desc">Shifts CPU and GPU limits to whichever is the bottleneck. Needs calibration.</string>
     <string name="phoenix_boost_badge">PHOENIX BOOST TECHNOLOGY</string>
     <string name="phoenix_boost_title">Phoenix Boost</string>
-    <string name="phoenix_boost_desc">Holds a base clock under throttling and boosts above it on demand. Needs a calibrated phone. The emergency temperature cutoff can still go lower.</string>
+    <string name="phoenix_boost_desc">Holds a base clock under throttling, boosts above it on demand, and runs the power limit. Needs a calibrated phone. The emergency temperature cutoff can still go lower.</string>
+    <string name="phoenix_app_focus" translatable="false">App focus</string>
+    <string name="phoenix_app_focus_desc" translatable="false">Spare power follows the CPU cores and GPU the app on screen is working hardest.</string>
     <string name="phoenix_boost_budget">Sustained power budget</string>
     <string name="phoenix_boost_budget_desc">Watts the phone can hold without getting hotter and hotter. Auto uses your power limit, or about half of full load. Never goes above the power limit.</string>
     <string name="phoenix_boost_waiting">Waiting for the governor to run on a calibrated phone.</string>
-    <string name="phoenix_boost_driving">Driving the power limit: about %1$s W of %2$s W. Smooth limit is handled here.</string>
+    <string name="phoenix_boost_driving">Driving the power limit: about %1$s W of %2$s W.</string>
     <string name="phoenix_boost_over">Even the lowest clocks exceed this budget.</string>
+    <string name="nav_resources" translatable="false">Resources</string>
+    <string name="res_performance" translatable="false">Performance</string>
+    <string name="res_processes" translatable="false">Processes</string>
+    <string name="res_disk" translatable="false">Disk</string>
+    <string name="res_network" translatable="false">Network</string>
+    <string name="res_cores" translatable="false">%1$d cores</string>
+    <string name="res_read_write" translatable="false">Read %1$s · Write %2$s</string>
+    <string name="res_down_up" translatable="false">Download %1$s · Upload %2$s</string>
+    <string name="res_scale" translatable="false">Graph top: %1$s</string>
+    <!-- v12.25: per-core grid, GPU block and per-app disk/network columns (English-only technical labels) -->
+    <string name="res_gpu" translatable="false">GPU</string>
+    <string name="res_gpu_sub" translatable="false">Graphics engine</string>
+    <string name="res_gpu_util" translatable="false">Utilization</string>
+    <string name="res_gpu_avg" translatable="false">Average</string>
+    <string name="res_gpu_peak" translatable="false">Peak</string>
+    <string name="res_gpu_clock" translatable="false">Clock</string>
+    <string name="res_gpu_window" translatable="false">last %1$d s</string>
+    <string name="res_gpu_no_node" translatable="false">No GPU load node exposed by this kernel</string>
+    <string name="res_gpu_clock_no_node" translatable="false">No GPU clock node exposed by this kernel</string>
+    <string name="res_swap_summary" translatable="false">Swap %1$s</string>
+    <string name="res_swap_label" translatable="false">Swap</string>
+    <string name="res_swap_off" translatable="false">No swap</string>
+    <string name="res_cores_summary" translatable="false">%1$d logical processors · %2$d core blocks</string>
+    <string name="res_cluster_efficiency" translatable="false">Efficiency cores</string>
+    <string name="res_cluster_performance" translatable="false">Performance cores</string>
+    <string name="res_cluster_prime" translatable="false">Prime cores</string>
+    <string name="res_cluster_all" translatable="false">All cores</string>
+    <string name="res_col_mem" translatable="false">Mem</string>
+    <string name="res_col_disk" translatable="false">Disk</string>
+    <string name="res_col_net" translatable="false">Net</string>
+    <string name="res_hist_label" translatable="false">History</string>
+    <string name="res_hist_live" translatable="false">Live 90 s</string>
+    <string name="res_hist_5" translatable="false">5 min</string>
+    <string name="res_hist_10" translatable="false">10 min</string>
+    <string name="res_hist_window" translatable="false">Showing the last %1$d min · oldest samples evict automatically</string>
+    <string name="res_hw_title" translatable="false">Hardware</string>
+    <string name="res_hw_chipset" translatable="false">Chipset</string>
+    <string name="res_hw_gpu" translatable="false">GPU</string>
+    <string name="res_hw_cpu" translatable="false">CPU</string>
+    <string name="res_hw_ram" translatable="false">RAM</string>
+    <string name="res_hw_detecting" translatable="false">Detecting hardware…</string>
+    <string name="res_hw_unknown" translatable="false">Unknown</string>
 </resources>

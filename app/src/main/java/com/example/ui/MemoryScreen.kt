@@ -136,14 +136,32 @@ fun MemoryScreen(
     // v5.7.0: four pages so the tab opens on one short list instead of ten cards. The page is held by the caller,
     // so it survives switching to another tab and back.
     Column(modifier.fillMaxWidth()) {
-        MemoryPageBar(page, onPage)
+        MemoryPageBar(if (page == 2 || page == 3) page else 1, onPage)
+        if (busy) Text(stringResource(R.string.mem_working), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary)
+        if (note != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onDismissNote) { Text("OK") }
+        }
         when (page) {
-            0 -> UsagePage(
-                snap, busy, note, onRefresh, onDismissNote, bootApply,
-                onBootApply = { lastApplied = "boot"; onBootApply(it) },
-                zwbSaved = zwbSaved, zwbLifetimeBytes = zwbLifetimeBytes, lastApplied = lastApplied
+            2 -> KernelPage(
+                snap, busy,
+                onApplyVm = { a, b, c, d, e -> lastApplied = "vm"; onApplyVm(a, b, c, d, e) },
+                kswapdPrefs = kswapdPrefs,
+                onApplyKswapd = { a, b, c, d -> lastApplied = "kswapd"; onApplyKswapd(a, b, c, d) },
+                onResetKswapd = { lastApplied = "kswapd"; onResetKswapd() },
+                artPrefs = artPrefs,
+                onApplyArt = { a, b -> lastApplied = "art"; onApplyArt(a, b) },
+                onResetArt = { lastApplied = "art"; onResetArt() },
+                dexOpt = dexOpt,
+                lastApplied = lastApplied
             )
-            1 -> SwapPage(
+            3 -> LmkPage(
+                snap, lmkPrefs, busy, relaxInAppControl,
+                onApply = { lastApplied = "lmk"; onApplyLmk(it) },
+                onReset = { lastApplied = "lmk"; onResetLmk() },
+                lastApplied = lastApplied
+            )
+            else -> SwapPage(
                 snap, busy,
                 onApplyZram = { a, b -> lastApplied = "zram"; onApplyZram(a, b) },
                 onApplySwapFile = { p, s -> lastApplied = "swapfile"; onApplySwapFile(p, s) },
@@ -162,25 +180,9 @@ fun MemoryScreen(
                 zwbRates = zwbRates,
                 zwbLifetimeBytes = zwbLifetimeBytes,
                 onResetZwbLifetime = onResetZwbLifetime,
-                lastApplied = lastApplied
-            )
-            2 -> KernelPage(
-                snap, busy,
-                onApplyVm = { a, b, c, d, e -> lastApplied = "vm"; onApplyVm(a, b, c, d, e) },
-                kswapdPrefs = kswapdPrefs,
-                onApplyKswapd = { a, b, c, d -> lastApplied = "kswapd"; onApplyKswapd(a, b, c, d) },
-                onResetKswapd = { lastApplied = "kswapd"; onResetKswapd() },
-                artPrefs = artPrefs,
-                onApplyArt = { a, b -> lastApplied = "art"; onApplyArt(a, b) },
-                onResetArt = { lastApplied = "art"; onResetArt() },
-                dexOpt = dexOpt,
-                lastApplied = lastApplied
-            )
-            else -> LmkPage(
-                snap, lmkPrefs, busy, relaxInAppControl,
-                onApply = { lastApplied = "lmk"; onApplyLmk(it) },
-                onReset = { lastApplied = "lmk"; onResetLmk() },
-                lastApplied = lastApplied
+                lastApplied = lastApplied,
+                bootApply = bootApply,
+                onBootApply = { lastApplied = "boot"; onBootApply(it) }
             )
         }
     }
@@ -193,11 +195,11 @@ private fun MemoryPageBar(page: Int, onPage: (Int) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         listOf(
-            R.string.mem_tab_usage to "mem_sub_usage",
             R.string.mem_tab_swap to "mem_sub_swap",
             R.string.mem_tab_kernel to "mem_sub_kernel",
             R.string.mem_tab_lmk to "mem_sub_lmk"
-        ).forEachIndexed { i, (res, tag) ->
+        ).forEachIndexed { index, (res, tag) ->
+            val i = index + 1
             FilterChip(
                 selected = page == i,
                 onClick = { onPage(i) },
@@ -329,23 +331,15 @@ private fun SwapPipelineCard(snap: MemSnapshot) {
 }
 
 @Composable
-private fun UsagePage(
-    snap: MemSnapshot,
-    busy: Boolean,
-    note: String?,
-    onRefresh: () -> Unit,
-    onDismissNote: () -> Unit,
-    bootApply: Boolean,
-    onBootApply: (Boolean) -> Unit,
+internal fun MemoryUsageSection(
+    snapshot: MemSnapshot?,
     zwbSaved: ZramWbSetup?,
     zwbLifetimeBytes: Long,
-    lastApplied: String
+    onRefresh: () -> Unit
 ) {
-    MemoryPage {
-        item {
-            RamUsageCard((snap.zramMemUsedBytes + if (snap.zswap.enabled) snap.zswap.poolBytes else 0L) / 1024L, onRefresh)
-        }
-        item {
+    val snap = snapshot ?: MemSnapshot()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RamUsageCard((snap.zramMemUsedBytes + if (snap.zswap.enabled) snap.zswap.poolBytes else 0L) / 1024L, onRefresh)
             val swapTitle = stringResource(R.string.ram_swap_title)
             val swapSummary = stringResource(R.string.mem_swap_line, fmtKb(snap.swapTotalKb - snap.swapFreeKb), fmtKb(snap.swapTotalKb))
             CollapsibleCard(title = swapTitle, summary = swapSummary, defaultExpanded = true) {
@@ -388,19 +382,8 @@ private fun UsagePage(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    if (busy) {
-                        Text(stringResource(R.string.mem_working), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                    if (note != null) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            TextButton(onClick = onDismissNote) { Text("OK") }
-                        }
-                    }
                 }
             }
-        }
-        item { BootCard(bootApply, onBootApply, defaultExpanded = lastApplied == "boot") }
     }
 }
 
@@ -425,7 +408,9 @@ private fun SwapPage(
     zwbRates: WbRates,
     zwbLifetimeBytes: Long,
     onResetZwbLifetime: () -> Unit,
-    lastApplied: String
+    lastApplied: String,
+    bootApply: Boolean,
+    onBootApply: (Boolean) -> Unit
 ) {
     // v6.3: live counters refresh about every 2 s only while the Swap page is composed (visible).
     LaunchedEffect(snap.zwbSupported) {
@@ -448,6 +433,7 @@ private fun SwapPage(
             )
         }
         item { SwapFileCard(snap, busy, onApplySwapFile, defaultExpanded = lastApplied == "swapfile") }
+        item { BootCard(bootApply, onBootApply, defaultExpanded = lastApplied == "boot") }
         item {
             ZswapCard(
                 snap, zswapSaved, busy, onApplyZswap, onForgetZswap, onRefreshZswap,

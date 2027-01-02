@@ -127,7 +127,7 @@ fun ChargeGuardCard() {
 }
 
 @Composable
-private fun AppPickerDialog(
+internal fun AppPickerDialog(
     title: String,
     selected: Set<String>,
     includeSystem: Boolean,

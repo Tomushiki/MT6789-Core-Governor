@@ -190,7 +190,6 @@ object SessionComparisonLogic {
     private val FIELD_ORDER = listOf(
         SessionTweakSnapshot.KEY_POWER_LIMIT,
         SessionTweakSnapshot.KEY_POWER_TIMING,
-        SessionTweakSnapshot.KEY_SMOOTH_POWER,
         SessionTweakSnapshot.KEY_TEMP_THROTTLE,
         SessionTweakSnapshot.KEY_TEMP_REDUCTION,
         SessionTweakSnapshot.KEY_TEMP_CURVE,
@@ -372,7 +371,6 @@ object TweakImpactAnalyzer {
     private val RANKED_KEYS = listOf(
         SessionTweakSnapshot.KEY_POWER_LIMIT,
         SessionTweakSnapshot.KEY_POWER_TIMING,
-        SessionTweakSnapshot.KEY_SMOOTH_POWER,
         SessionTweakSnapshot.KEY_TEMP_THROTTLE,
         SessionTweakSnapshot.KEY_TEMP_CURVE,
         SessionTweakSnapshot.KEY_CPU_HEADROOM,

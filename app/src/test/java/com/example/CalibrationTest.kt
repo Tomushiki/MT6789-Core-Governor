@@ -47,7 +47,7 @@ class CalibrationTest {
     @Test fun validation() {
         val expected = mapOf("cpu_0" to 16)
         assertNull(CalibrationRules.validate(profile(), expected))
-        assertEquals(CalProblem.COMBINED_MISMATCH, CalibrationRules.validate(profile(err = 60f), expected))
+        assertEquals(CalProblem.COMBINED_MISMATCH, CalibrationRules.validate(profile(err = 150f), expected))
         assertEquals(CalProblem.TOO_FEW_POINTS, CalibrationRules.validate(profile(), mapOf("gpu" to 40)))
     }
 

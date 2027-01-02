@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -38,9 +42,12 @@ import kotlin.math.roundToInt
 
 /** v12.0.0: the Phoenix Boost badge, switch, budget and the clocks it has worked out. */
 @Composable
-fun PhoenixBoostCard(config: GovernorConfig, onSet: (Boolean, Float) -> Unit) {
+fun PhoenixBoostCard(config: GovernorConfig, onSet: (Boolean, Float) -> Unit, onSetAppFocus: (Boolean) -> Unit, onSetBurstOvershoot: (Int) -> Unit) {
     val solution by PhoenixBoostStatus.solution.collectAsStateWithLifecycle()
     val drive by PhoenixBoostStatus.drive.collectAsStateWithLifecycle()
+    val rows by PhoenixBoostStatus.scenarios.collectAsStateWithLifecycle()
+    val measured by PhoenixBoostStatus.measured.collectAsStateWithLifecycle()
+    var showAll by rememberSaveable { mutableStateOf(false) }
     EcuCard(accentBorder = MaterialTheme.colorScheme.primary) {
         Column {
             Text(
@@ -68,22 +75,60 @@ fun PhoenixBoostCard(config: GovernorConfig, onSet: (Boolean, Float) -> Unit) {
                     onValueChange = { onSet(true, (it * 2f).roundToInt() / 2f) },
                     testTag = "phoenix_boost_budget"
                 )
+                SettingSliderRow(
+                    title = stringResource(R.string.phoenix_burst_over),
+                    valueText = "+${config.burstOvershootPct}%",
+                    explanation = stringResource(R.string.phoenix_burst_over_desc),
+                    value = config.burstOvershootPct.toFloat(),
+                    valueRange = 0f..50f,
+                    onValueChange = { onSetBurstOvershoot(it.roundToInt()) },
+                    testTag = "phoenix_burst_over"
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.phoenix_app_focus),
+                    explanation = stringResource(R.string.phoenix_app_focus_desc),
+                    checked = config.phoenixAppFocus,
+                    onCheckedChange = onSetAppFocus,
+                    testTag = "phoenix_app_focus"
+                )
                 val s = solution
                 if (s == null) {
                     Text(stringResource(R.string.phoenix_boost_waiting), style = MaterialTheme.typography.bodySmall)
                 } else {
-                    s.baseKhz.forEach { (id, khz) ->
-                        val name = if (id == "gpu") "GPU" else "CPU " + id.removePrefix("cpu_")
+                    (if (showAll) rows else rows.take(3)).forEach { row ->
+                        val load = row.scenario
                         Text(
-                            text = String.format(Locale.US, "%s  BASE %.2f GHz", name, khz / 1_000_000f),
+                            text = stringResource(
+                                R.string.phoenix_row_title, stringResource(scenarioName(load.key)),
+                                (load.cpuLoad * 100).roundToInt(), (load.gpuLoad * 100).roundToInt(),
+                                String.format(Locale.US, "%.1f", row.solution.estimatedW),
+                                String.format(Locale.US, "%.1f", row.solution.budgetW)
+                            ),
                             style = MaterialTheme.typography.titleSmall
                         )
+                        Text(
+                            text = row.solution.baseKhz.entries.joinToString("  ·  ") { (id, khz) ->
+                                val name = if (id == "gpu") "GPU" else "CPU " + id.removePrefix("cpu_")
+                                String.format(Locale.US, "%s %.2f", name, khz / 1_000_000f)
+                            } + " GHz",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
-                    Text(
-                        text = String.format(Locale.US, "%.1f W / %.1f W", s.estimatedW, s.budgetW),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (rows.size > 3) {
+                        TextButton(onClick = { showAll = !showAll }) {
+                            Text(stringResource(if (showAll) R.string.phoenix_show_less else R.string.phoenix_show_more))
+                        }
+                    }
+                    measured?.let { (watts, correction) ->
+                        Text(
+                            stringResource(
+                                R.string.phoenix_measured, String.format(Locale.US, "%.1f", watts),
+                                String.format(Locale.US, "%.2f", correction)
+                            ),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     drive?.let { (predicted, limit) ->
                         Text(
                             text = stringResource(
@@ -106,4 +151,14 @@ fun PhoenixBoostCard(config: GovernorConfig, onSet: (Boolean, Float) -> Unit) {
             }
         }
     }
+}
+
+private fun scenarioName(key: String): Int = when (key) {
+    "full" -> R.string.phoenix_sc_full
+    "game" -> R.string.phoenix_sc_game
+    "cpu_heavy" -> R.string.phoenix_sc_cpu_heavy
+    "balanced" -> R.string.phoenix_sc_balanced
+    "cpu_only" -> R.string.phoenix_sc_cpu_only
+    "gpu_only" -> R.string.phoenix_sc_gpu_only
+    else -> R.string.phoenix_sc_light
 }

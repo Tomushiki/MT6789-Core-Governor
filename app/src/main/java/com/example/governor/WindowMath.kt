@@ -39,14 +39,3 @@ internal fun upperBoundLong(sorted: List<Long>, key: Long): Int {
     }
     return lo
 }
-
-/**
- * v5.5.3: the part of an ascending [sorted] ladder inside [minKhz]..[maxKhz] inclusive, as a read-only view (no copy).
- * Same result as `sorted.filter { it in minKhz..maxKhz }`: an empty range (min > max) or no match gives an empty list.
- */
-internal fun ladderInRange(sorted: List<Long>, minKhz: Long, maxKhz: Long): List<Long> {
-    if (minKhz > maxKhz || sorted.isEmpty()) return emptyList()
-    val lo = lowerBoundLong(sorted, minKhz)
-    val hi = upperBoundLong(sorted, maxKhz)
-    return if (lo >= hi) emptyList() else sorted.subList(lo, hi)
-}

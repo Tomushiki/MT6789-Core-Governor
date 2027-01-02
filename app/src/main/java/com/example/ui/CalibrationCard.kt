@@ -92,7 +92,7 @@ private fun ProfileSummary(p: CalibrationProfile) {
     }
     p.halfShare.forEach { (id, share) -> Note(stringResource(R.string.cal_half, id, (share * 100f).toInt())) }
     p.combined.forEach {
-        Note(stringResource(R.string.cal_combined_row, it.clockPct, it.loadPct, it.measuredMw.toInt(), it.predictedMw.toInt()))
+        Note(stringResource(R.string.cal_mix_row, it.clockPct, it.loadPct, it.gpuClockPct, it.gpuLoadPct, it.measuredMw.toInt(), it.predictedMw.toInt()))
     }
     if (p.clampedCount > 0) Note(stringResource(R.string.cal_clamped_note))
     if (p.ignoredSafety) Note(stringResource(R.string.bench_marked_unsafe), error = true)

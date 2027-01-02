@@ -183,7 +183,7 @@
     <string name="monitor_actual_mhz">thực tế %1$d MHz</string>
     <string name="monitor_range_mhz">Dải: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">Trần: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (Cố định OPP gpufreqv2)</string>
+    <string name="monitor_gpu_header">GPU (Cố định OPP)</string>
     <string name="monitor_probe">quét</string>
     <string name="monitor_gpu_load">Tải %1$d%% (mượt %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">mục tiêu %1$dM • idx %2$d (vị trí %3$d)</string>
@@ -457,7 +457,7 @@
     <string name="tuning_gpu_min_freq">Tần số GPU tối thiểu</string>
     <string name="tuning_gpu_min_desc">Vị trí OPP GPU thấp nhất cho phép trong chế độ %1$s.</string>
     <string name="tuning_gpu_max_freq">Tần số GPU tối đa</string>
-    <string name="tuning_gpu_max_desc">Vị trí OPP GPU cao nhất được ghim qua /proc/gpufreqv2/fix_target_opp_index.</string>
+    <string name="tuning_gpu_max_desc">Vị trí OPP GPU cao nhất được ghim qua /proc/gpufreq*.</string>
     <string name="tuning_control_header">VÒNG LẶP ĐIỀU KHIỂN &amp; PHẢN HỒI (%1$s)</string>
     <string name="tuning_poll_interval">Chu kỳ lấy mẫu</string>
     <string name="tuning_poll_interval_val">%1$d ms</string>
@@ -578,7 +578,6 @@
     <string name="power_live_disch">Hiện tại: %1$s W</string>
     <string name="power_live_unknown">Hiện tại: -- W</string>
     <string name="power_enable">Bật giảm xung theo công suất</string>
-    <string name="power_enable_desc">Hạ nhẹ trần xung khi công suất duy trì vượt mức cho phép để tránh tích nhiệt.</string>
     <string name="power_comp_aware">Chia thông minh theo linh kiện</string>
     <string name="power_comp_aware_desc">Khi vượt ngưỡng công suất, siết mạnh hơn thành phần ăn điện nhiều hơn (CPU hoặc GPU và cụm CPU bận nhất).</string>
     <string name="power_limit">Giới hạn công suất</string>
@@ -644,9 +643,9 @@
     <string name="opp_refresh_cd">Làm mới bảng OPP</string>
     <string name="opp_empty">Chưa phân tích được mục GPU OPP nào. Đảm bảo đã cấp root và làm mới.</string>
     <string name="opp_probe_btn">Quét bảng OPP</string>
-    <string name="opp_raw_header">TRỰC TIẾP /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">TRỰC TIẾP /proc/gpufreq*</string>
     <string name="opp_parsed">Đã phân tích: %1$s • %2$s</string>
-    <string name="opp_empty_raw">Chạm Làm mới hoặc chạy CoreGovernor để xem kết quả /proc/gpufreqv2/gpufreq_status trực tiếp.</string>
+    <string name="opp_empty_raw">Chạm Làm mới hoặc chạy CoreGovernor để xem kết quả /proc/gpufreq* trực tiếp.</string>
     <string name="opp_ged_load">Tải GED: %1$s</string>
     <string name="opp_real_detail">Chỉ số OPP thực: [%1$d]  •  Áp: %2$s</string>
     <string name="opp_pill_live">TRỰC TIẾP</string>
@@ -840,7 +839,6 @@
     <string name="snap_power_limit">Giới hạn công suất</string>
     <string name="snap_power_timing">Thời gian giữ công suất</string>
     <string name="snap_ram_pin">Ghim RAM tối đa</string>
-    <string name="snap_smooth_power">Giới hạn công suất mượt</string>
     <string name="snap_stutter_hunter">Săn giật khung hình</string>
     <string name="snap_temp_curve">Đường cong nhiệt</string>
     <string name="snap_temp_reaction">Phản ứng nhiệt</string>
@@ -1164,14 +1162,15 @@
     <string name="ram_available">Khả dụng</string>
     <string name="ram_free">Trống</string>
     <string name="ram_total">Tổng</string>
+    <string name="ram_swap_used">Swap đã dùng</string>
+    <string name="ram_swap_total">Tổng swap</string>
     <string name="ram_apps">Ứng dụng và dịch vụ</string>
     <string name="ram_cache">Tệp đệm (có thể thu hồi)</string>
     <string name="ram_shared">Bộ nhớ dùng chung và bộ đệm đồ họa</string>
     <string name="ram_compressed">Vùng ZRAM và Zswap</string>
     <string name="ram_kernel">Kernel</string>
     <string name="ram_other">Trình điều khiển, GPU và khác</string>
-    <string name="ram_top">Tiến trình lớn nhất</string>
-    <string name="ram_explain">Trống là RAM không chứa gì. Khả dụng gồm cả bộ đệm Android có thể thu hồi. Đang dùng = Tổng trừ Khả dụng. Kích thước tiến trình gồm trang dùng chung nên bị chồng lấn.</string>
+    <string name="ram_explain">Trống là RAM không chứa gì. Khả dụng gồm cả bộ đệm Android có thể thu hồi. Đang dùng = Tổng trừ Khả dụng.</string>
     <string name="ram_swap_title">Hoán đổi và nén</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->

@@ -10,4 +10,6 @@
     <string name="tuning_group_common">Común</string>
     <string name="tuning_group_advanced">Avanzado</string>
     <string name="tuning_group_advanced_desc">Bucle de sondeo, gobernadores base, extras de impulso e hilos por juego.</string>
+    <string name="phoenix_burst_over">Exceso de ráfaga</string>
+    <string name="phoenix_burst_over_desc">Cuánto puede superar una ráfaga el límite de vatios mientras otra parte está limitada.</string>
 </resources>

@@ -183,7 +183,7 @@
     <string name="monitor_actual_mhz">aktual %1$d MHz</string>
     <string name="monitor_range_mhz">Rentang: %1$d–%2$d MHz</string>
     <string name="monitor_cap_mhz">Batas: %1$d MHz</string>
-    <string name="monitor_gpu_header">GPU (Pinning OPP gpufreqv2)</string>
+    <string name="monitor_gpu_header">GPU (Pinning OPP)</string>
     <string name="monitor_probe">pindai</string>
     <string name="monitor_gpu_load">Beban %1$d%% (halus %2$d%%) • %3$s</string>
     <string name="monitor_gpu_target">target %1$dM • idx %2$d (pos %3$d)</string>
@@ -457,7 +457,7 @@
     <string name="tuning_gpu_min_freq">Frekuensi GPU Minimum</string>
     <string name="tuning_gpu_min_desc">Posisi OPP GPU terendah yang diizinkan pada mode %1$s.</string>
     <string name="tuning_gpu_max_freq">Frekuensi GPU Maksimum</string>
-    <string name="tuning_gpu_max_desc">Posisi OPP GPU tertinggi yang dikunci melalui /proc/gpufreqv2/fix_target_opp_index.</string>
+    <string name="tuning_gpu_max_desc">Posisi OPP GPU tertinggi yang dikunci melalui /proc/gpufreq*.</string>
     <string name="tuning_control_header">LOOP KONTROL &amp; RESPONS (%1$s)</string>
     <string name="tuning_poll_interval">Interval Polling</string>
     <string name="tuning_poll_interval_val">%1$d md</string>
@@ -578,7 +578,6 @@
     <string name="power_live_disch">Langsung: %1$s W</string>
     <string name="power_live_unknown">Langsung: -- W</string>
     <string name="power_enable">Aktifkan Pembatasan Daya</string>
-    <string name="power_enable_desc">Menurunkan batas frekuensi perlahan saat daya bertahan di atas anggaran untuk mencegah penumpukan panas.</string>
     <string name="power_comp_aware">Pembagian pintar per komponen</string>
     <string name="power_comp_aware_desc">Saat daya melebihi batas, batasi konsumen lebih berat (CPU atau GPU, dan klaster CPU tersibuk) lebih banyak.</string>
     <string name="power_limit">Batas Anggaran Daya</string>
@@ -644,9 +643,9 @@
     <string name="opp_refresh_cd">Segarkan tabel OPP</string>
     <string name="opp_empty">Belum ada entri OPP GPU. Pastikan izin root diberikan lalu segarkan.</string>
     <string name="opp_probe_btn">Pindai Tabel OPP</string>
-    <string name="opp_raw_header">LANGSUNG /proc/gpufreqv2/gpufreq_status</string>
+    <string name="opp_raw_header">LANGSUNG /proc/gpufreq*</string>
     <string name="opp_parsed">Terurai: %1$s • %2$s</string>
-    <string name="opp_empty_raw">Ketuk Segarkan atau jalankan CoreGovernor untuk melihat keluaran langsung /proc/gpufreqv2/gpufreq_status.</string>
+    <string name="opp_empty_raw">Ketuk Segarkan atau jalankan CoreGovernor untuk melihat keluaran langsung /proc/gpufreq*.</string>
     <string name="opp_ged_load">Beban GED: %1$s</string>
     <string name="opp_real_detail">Indeks OPP Asli: [%1$d]  •  Volt: %2$s</string>
     <string name="opp_pill_live">LANGSUNG</string>
@@ -840,7 +839,6 @@
     <string name="snap_power_limit">Batas daya</string>
     <string name="snap_power_timing">Waktu batas daya</string>
     <string name="snap_ram_pin">Kunci RAM maks</string>
-    <string name="snap_smooth_power">Batas daya halus</string>
     <string name="snap_stutter_hunter">Pemburu Patah-patah</string>
     <string name="snap_temp_curve">Kurva suhu</string>
     <string name="snap_temp_reaction">Reaksi suhu</string>
@@ -1164,14 +1162,15 @@
     <string name="ram_available">Tersedia</string>
     <string name="ram_free">Bebas</string>
     <string name="ram_total">Total</string>
+    <string name="ram_swap_used">Swap terpakai</string>
+    <string name="ram_swap_total">Total swap</string>
     <string name="ram_apps">Aplikasi dan layanan</string>
     <string name="ram_cache">File cache (bisa diambil kembali)</string>
     <string name="ram_shared">Memori bersama dan buffer grafis</string>
     <string name="ram_compressed">Pool ZRAM dan Zswap</string>
     <string name="ram_kernel">Kernel</string>
     <string name="ram_other">Driver, GPU, dan lainnya</string>
-    <string name="ram_top">Proses terbesar</string>
-    <string name="ram_explain">Bebas adalah RAM kosong. Tersedia juga mencakup cache yang bisa diambil Android. Terpakai = Total dikurangi Tersedia. Ukuran proses mencakup halaman bersama sehingga tumpang tindih.</string>
+    <string name="ram_explain">Bebas adalah RAM kosong. Tersedia juga mencakup cache yang bisa diambil Android. Terpakai = Total dikurangi Tersedia.</string>
     <string name="ram_swap_title">Swap dan kompresi</string>
 
     <!-- v9.0.0 FramePacer (experimental, off by default) -->
